@@ -17,7 +17,6 @@ class ApplicationDescriptorTests(unittest.TestCase):
     def test_shared_channels_preserve_application_identity(self):
         for name, attribute, source in (
             ("bitwarden", "bitwarden-desktop", "nixpkgs-weekly"),
-            ("element", "element-desktop", "nixpkgs-unstable"),
             ("nextcloud", "nextcloud-client", "nixpkgs-weekly"),
             ("libreoffice", "libreoffice", "nixpkgs-weekly"),
         ):
@@ -32,6 +31,26 @@ class ApplicationDescriptorTests(unittest.TestCase):
                 })
                 function = evaluate(f'builtins.isFunction ((import {ROOT}/modules/apps/{name}/_feature.nix).configuration 3)')
                 self.assertTrue(function)
+
+    def test_categorized_apps_still_share_the_unstable_provider(self):
+        apps = {
+            "firefox": ("firefox", "Browsers"),
+            "ungoogled-chromium": ("ungoogled-chromium", "Browsers"),
+            "element": ("element-desktop", "Team chat"),
+            "lazygit": ("lazygit", "Terminal tools"),
+            "lazyssh": ("lazyssh", "Terminal tools"),
+        }
+        for name, (attribute, category) in apps.items():
+            with self.subTest(name=name):
+                feature = evaluate(f'builtins.removeAttrs (import {ROOT}/modules/apps/{name}/_feature.nix) ["configuration"]')
+                package = feature["metadata"]["package"]
+                self.assertEqual((package["name"], package["category"]), (name, category))
+                app = feature["metadata"]["application"]
+                self.assertEqual(app["provider"], "nix")
+                self.assertEqual(app["input"], "nixpkgs-unstable")
+                self.assertEqual(app["attribute"], attribute)
+                self.assertEqual(app["declaration"], f"nix:nixpkgs-unstable:{attribute}")
+                self.assertIn("providers/nixpkgs-unstable", feature["dependencies"])
 
     def test_non_graphical_helper_does_not_add_graphics_dependency(self):
         result = evaluate(f'''builtins.removeAttrs (import {ROOT}/modules/profiles/composition/_nix-application-feature.nix {{

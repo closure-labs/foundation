@@ -59,6 +59,7 @@ in {
     lib.mapAttrs (
       _: package: {
         inherit (package) description label name order;
+        category = package.category or null;
         foundations = domainCatalog.foundationNames;
       }
     )

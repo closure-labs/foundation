@@ -16,7 +16,8 @@ if ! jq -e '
   ((.catalog.classifications // {}) | type == "object") and
   all(.catalog.roles[]; (.label | type == "string") and (.order | type == "number") and
     (.classification == null or (.classification | type == "string"))) and
-  all(.catalog.packages[]; (.label | type == "string") and (.description | type == "string") and (.order | type == "number")) and
+  all(.catalog.packages[]; (.label | type == "string") and (.description | type == "string") and
+    (.order | type == "number") and (.category == null or (.category | type == "string"))) and
   all((.catalog.classifications // {})[]; .label | type == "string")
 ' <<<"$context" >/dev/null; then
   echo 'The locked Foundation editor catalog is invalid.' >&2
@@ -49,10 +50,10 @@ role_rows=$(jq -ce --slurpfile profile "$current" '
   ] | flatten
 ' "$catalog")
 package_rows=$(jq -ce --slurpfile profile "$current" '
-  [.packages | to_entries | sort_by(.value.order, .key)[] |
+  [.packages | to_entries | sort_by(.value.category == null, .value.category, .value.order, .key)[] |
     .key as $id | .value as $package |
     [(((($profile[0].packages // []) | index($id)) != null) | if . then "TRUE" else "FALSE" end),
-     $package.label, $package.description, $id]
+     ($package.category // ""), $package.label, $package.description, $id]
   ] | flatten
 ' "$catalog")
   capability_rows=$(jq -ce --slurpfile profile "$current" '
@@ -69,9 +70,9 @@ roles=$(zenity --list --checklist \
   --hide-column=4 --print-column=4 --separator=, "${rows[@]}") || exit 0
 mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$package_rows")
 packages=$(zenity --list --checklist \
-  --title='Configure Foundation packages' --text='Select optional Nix packages.' \
-  --column='Use' --column='Package' --column='Description' --column='id' \
-  --hide-column=4 --print-column=4 --separator=, "${rows[@]}") || exit 0
+  --title='Configure Foundation packages' --text='Select packages to include independently of roles and capabilities.' \
+  --column='Use' --column='Category' --column='Package' --column='Description' --column='id' \
+  --hide-column=5 --print-column=5 --separator=, "${rows[@]}") || exit 0
 mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$capability_rows")
 capabilities=$(zenity --list --checklist \
   --title='Additional capabilities' \
