@@ -85,9 +85,11 @@ branch before dispatching again.
 
 Repository administrators enable the merge queue on `main` through an active
 branch ruleset. Keep independent approval, stale-approval dismissal and the
-GitHub Actions `CI gate` required. The existing CI workflow runs full
-validation on `merge_group`. Once the queue is active, use **Merge when ready**
-after approval to let GitHub queue the PR and check the combined commit.
+GitHub Actions `CI gate` required. With the queue active, clear **Require
+branches to be up to date before merging** so approved commits can enter the
+queue as `main` moves. GitHub runs full validation on the combined commit
+through `merge_group`. Allow enough queue time for the full CI run. Use
+**Merge when ready** after approval to let GitHub queue the PR.
 
 ## Scheduled Tack updates
 
