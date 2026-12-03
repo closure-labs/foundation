@@ -1,6 +1,13 @@
 {
   "id" = "apps/firefox";
   "metadata" = {
+    package = {
+      name = "firefox";
+      label = "Firefox";
+      description = "Mozilla web browser";
+      category = "Browsers";
+      order = 145;
+    };
     "application" = {
       "attribute" = "firefox";
       "declaration" = "nix:nixpkgs-unstable:firefox";

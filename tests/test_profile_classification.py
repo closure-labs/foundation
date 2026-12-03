@@ -159,7 +159,7 @@ else:
         return result, events
 
     def test_accept_preserves_ids_checked_state_and_single_apply(self):
-        result, events = self.run_selector()
+        result, events = self.run_selector(SELECTOR_PACKAGES="firefox,jj,uv")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([x[0] for x in events], ["zenity", "zenity", "zenity", "foundation-home-apply", "zenity", "foundation-home-apply"])
         roles = events[0]
@@ -181,15 +181,19 @@ else:
         ])
         self.assertIn("Personal", roles)
         packages = events[1]
-        start = packages.index("FALSE")
-        rows = packages[start:]
-        self.assertEqual(rows[3::4], [
+        self.assertIn("--column=Category", packages)
+        self.assertIn("--hide-column=5", packages)
+        self.assertIn("--print-column=5", packages)
+        rows = packages[packages.index("FALSE"):]
+        ids = rows[4::5]
+        self.assertEqual(ids, [
+            "firefox", "ungoogled-chromium", "element", "lazygit", "lazyssh",
             "hack-font", "herdr", "jj", "opencode", "uv", "1password", "1password-cli",
             "zoom", "chatgpt-desktop", "claude-desktop", "codex-cli", "claude-code",
-            "lazygit", "lazyssh", "ungoogled-chromium",
         ])
-        self.assertEqual(rows[0::4], ["FALSE"] * 4 + ["TRUE"] + ["FALSE"] * 10)
-        self.assertEqual(events[-1], ["foundation-home-apply", "--roles", "developer,support", "--packages", "jj,uv", "--capabilities", "recording", "--approve-preview", "a" * 64])
+        self.assertEqual(rows[1::5], ["Browsers", "Browsers", "Team chat", "Terminal tools", "Terminal tools"] + [""] * 12)
+        self.assertEqual(rows[0::5], ["TRUE" if package == "uv" else "FALSE" for package in ids])
+        self.assertEqual(events[-1], ["foundation-home-apply", "--roles", "developer,support", "--packages", "firefox,jj,uv", "--capabilities", "recording", "--approve-preview", "a" * 64])
 
     def test_cancel_either_dialog_never_applies(self):
         for stage, count in (("roles", 1), ("packages", 2)):
@@ -213,23 +217,27 @@ else:
         catalog = copy.deepcopy(self.catalog)
         catalog["roles"] = {"support": {**catalog["roles"]["support"], "label": "Custom Support", "classification": None}}
         catalog["packages"] = {"uv": catalog["packages"]["uv"]}
+        catalog["packages"]["uv"].pop("category")
         self.catalog_path.write_text(json.dumps(catalog))
         result, events = self.run_selector()
         self.assertEqual(result.returncode, 0, result.stderr)
         start = events[0].index("FALSE")
         self.assertEqual(events[0][start:], ["FALSE", "", "Custom Support", "support"])
         start = events[1].index("TRUE")
-        self.assertEqual(events[1][start:], ["TRUE", "uv", "Python package and project manager", "uv"])
+        self.assertEqual(events[1][start:], ["TRUE", "", "uv", "Python package and project manager", "uv"])
 
     def test_missing_or_invalid_catalog_fails_before_dialogs(self):
         malformed_role = copy.deepcopy(self.catalog)
         malformed_role["roles"]["developer"]["label"] = []
         malformed_package = copy.deepcopy(self.catalog)
         malformed_package["packages"]["uv"]["description"] = 42
+        malformed_package_category = copy.deepcopy(self.catalog)
+        malformed_package_category["packages"]["firefox"]["category"] = []
         malformed_category = copy.deepcopy(self.catalog)
         malformed_category["classifications"]["professional"]["label"] = []
         for contents in (None, "not JSON", "{}", json.dumps(malformed_role),
-                         json.dumps(malformed_package), json.dumps(malformed_category)):
+                         json.dumps(malformed_package), json.dumps(malformed_package_category),
+                         json.dumps(malformed_category)):
             with self.subTest(contents=contents):
                 if contents is None:
                     self.catalog_path.unlink(missing_ok=True)
