@@ -35,6 +35,11 @@ Without that evidence, CI runs full validation. Rename detection is disabled so 
 
 Manual runs, merge groups, release calls and explicit checkout overrides always validate fully. Focused runs request affected build checks plus generated-file checks. Nix's derivation cache determines what actually rebuilds.
 
+Pull requests and merge groups use the configured Nix substituters and run the
+same build and evaluation steps. The CI workflow skips Magic Nix Cache on
+these temporary refs so its cache uploads do not delay the required `CI gate`.
+Main branch builds still use Magic Nix Cache.
+
 Focused changes to the shared Nixpkgs provider, home constructor or public
 exports also run the Nix contract suite. Default profile matrices alone do not
 exercise restrictive package policies, invalid constructor inputs or explicit
@@ -80,9 +85,11 @@ branch before dispatching again.
 
 Repository administrators enable the merge queue on `main` through an active
 branch ruleset. Keep independent approval, stale-approval dismissal and the
-GitHub Actions `CI gate` required. The existing CI workflow runs full
-validation on `merge_group`. Once the queue is active, use **Merge when ready**
-after approval to let GitHub queue the PR and check the combined commit.
+GitHub Actions `CI gate` required. With the queue active, clear **Require
+branches to be up to date before merging** so approved commits can enter the
+queue as `main` moves. GitHub runs full validation on the combined commit
+through `merge_group`. Allow enough queue time for the full CI run. Use
+**Merge when ready** after approval to let GitHub queue the PR.
 
 ## Scheduled Tack updates
 
