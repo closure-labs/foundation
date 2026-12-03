@@ -62,6 +62,28 @@ The command writes the manifest and [diagram](ARCHITECTURE.md). Drift fails CI. 
 
 See [module conventions](MODULES.md) before changing dependency declarations. Record validation results in the pull request rather than adding temporary reports to the documentation tree.
 
+## Review and merge
+
+`main` requires a GitHub approval and the GitHub Actions `CI gate`. GitHub
+records `/decider approve <sha>` as a comment in Foundation. Ask an eligible
+reviewer to approve a maintainer-authored PR through GitHub's **Approve** action.
+
+When the maintainer is the only available reviewer, dispatch **Open Decider
+review handoff** from `main` with their original PR number and full head SHA.
+The configured Decider App opens a separate PR at that exact commit. Review
+and approve the App-authored PR in GitHub, then close the original once the
+handoff is verified. The workflow leaves approval and merging to humans.
+
+A rerun at the same commit returns the existing open handoff. For a new
+revision, close the previous handoff and delete its `decider/pr-<number>`
+branch before dispatching again.
+
+Repository administrators enable the merge queue on `main` through an active
+branch ruleset. Keep independent approval, stale-approval dismissal and the
+GitHub Actions `CI gate` required. The existing CI workflow runs full
+validation on `merge_group`. Once the queue is active, use **Merge when ready**
+after approval to let GitHub queue the PR and check the combined commit.
+
 ## Scheduled Tack updates
 
 `lock-update.yml` checks every four hours (23 minutes past the hour, UTC), and

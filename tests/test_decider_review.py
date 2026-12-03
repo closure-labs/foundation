@@ -1,0 +1,74 @@
+import importlib.util
+from pathlib import Path
+import subprocess
+import unittest
+from unittest.mock import call, patch
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/open-decider-review.py'
+SPEC = importlib.util.spec_from_file_location('open_decider_review', SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+REPO = 'closure-labs/foundation'
+ACTOR = 'maintainer'
+BOT = 'cl-decider[bot]'
+SHA = 'a' * 40
+OTHER_SHA = 'b' * 40
+BRANCH = 'decider/pr-63'
+URL = f'https://github.com/{REPO}/pull/64'
+
+
+class DeciderReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.source = {
+            'state': 'open', 'draft': False, 'user': {'login': ACTOR},
+            'title': 'Title', 'body': 'Body', 'base': {'ref': 'main'},
+            'head': {'sha': SHA, 'repo': {'full_name': REPO}},
+        }
+        self.handoff = {'user': {'login': BOT}, 'head': {'sha': SHA}, 'html_url': URL}
+
+    def run_handoff(self, sha=SHA):
+        return MODULE.open_review(REPO, '63', sha, ACTOR, BOT)
+
+    def test_creates_a_branch_at_the_exact_commit_and_opens_review(self):
+        with patch.object(MODULE, 'api', side_effect=[self.source, [], {}, self.handoff]) as api:
+            self.assertEqual(self.run_handoff(), URL)
+        self.assertEqual(api.call_args_list[2:], [
+            call(f'repos/{REPO}/git/refs', 'POST', {'ref': f'refs/heads/{BRANCH}', 'sha': SHA}),
+            call(f'repos/{REPO}/pulls', 'POST', {
+                'base': 'main', 'head': BRANCH, 'title': 'Title',
+                'body': f'Review handoff for #63 at `{SHA}`.\n\nBody',
+            }),
+        ])
+
+    def test_stale_head_and_other_authors_are_rejected_before_writes(self):
+        with patch.object(MODULE, 'api', return_value=self.source) as api:
+            with self.assertRaisesRegex(ValueError, 'open, ready, same-repository PR'):
+                self.run_handoff(OTHER_SHA)
+            api.assert_called_once()
+            api.reset_mock()
+            self.source['user']['login'] = 'someone-else'
+            with self.assertRaisesRegex(ValueError, 'open, ready, same-repository PR'):
+                self.run_handoff()
+            api.assert_called_once()
+
+    def test_matching_existing_handoff_is_reused(self):
+        with patch.object(MODULE, 'api', side_effect=[self.source, [self.handoff]]) as api:
+            self.assertEqual(self.run_handoff(), URL)
+            self.assertEqual(api.call_count, 2)
+
+    def test_wrong_existing_branch_is_never_moved(self):
+        collision = subprocess.CalledProcessError(1, 'gh api')
+        results = [self.source, [], collision, {'object': {'sha': OTHER_SHA}}]
+        with patch.object(MODULE, 'api', side_effect=results) as api:
+            with self.assertRaisesRegex(ValueError, 'branch already points to a different commit'):
+                self.run_handoff()
+            self.assertEqual(api.call_count, 4)
+
+    def test_matching_branch_from_interrupted_run_is_reused(self):
+        collision = subprocess.CalledProcessError(1, 'gh api')
+        results = [self.source, [], collision, {'object': {'sha': SHA}}, self.handoff]
+        with patch.object(MODULE, 'api', side_effect=results) as api:
+            self.assertEqual(self.run_handoff(), URL)
+            self.assertEqual(api.call_args.args[:2], (f'repos/{REPO}/pulls', 'POST'))
