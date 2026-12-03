@@ -35,6 +35,11 @@ Without that evidence, CI runs full validation. Rename detection is disabled so 
 
 Manual runs, merge groups, release calls and explicit checkout overrides always validate fully. Focused runs request affected build checks plus generated-file checks. Nix's derivation cache determines what actually rebuilds.
 
+Pull requests and merge groups use the configured Nix substituters and run the
+same build and evaluation steps. The CI workflow skips Magic Nix Cache on
+these temporary refs so its cache uploads do not delay the required `CI gate`.
+Main branch builds still use Magic Nix Cache.
+
 Focused changes to the shared Nixpkgs provider, home constructor or public
 exports also run the Nix contract suite. Default profile matrices alone do not
 exercise restrictive package policies, invalid constructor inputs or explicit
