@@ -1,6 +1,6 @@
 {
   "id" = "home/commands";
   "metadata" = { };
-  "dependencies" = [ "hosts/camera/ipu7" ];
+  "dependencies" = [ "hosts/bootloader" "hosts/camera/ipu7" ];
   "schemaDependencies" = { };
 }

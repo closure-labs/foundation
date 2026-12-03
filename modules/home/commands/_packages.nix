@@ -23,6 +23,7 @@
       version = pkgs.lib.removeSuffix "\n" (builtins.readFile ../../../VERSION);
     }));
 in rec {
+  bootloader = import ../../hosts/bootloader/_package.nix { inherit pkgs; };
   camera = import ../../hosts/camera/ipu7/_package.nix { inherit pkgs; };
   profileCatalog = homeCatalog;
   homeProfile = import ../../../lib/profile.nix {
@@ -43,7 +44,7 @@ in rec {
     name = "foundation";
     text = ''
       usage() {
-        echo 'Usage: foundation home <check|apply|update|init|profile|configure|migrate|status|camera> [arguments]'
+        echo 'Usage: foundation home <check|apply|update|init|profile|configure|migrate|status|camera|bootloader> [arguments]'
       }
       case "''${1:-}" in
         -h|--help) usage; exit 0 ;;
@@ -53,6 +54,7 @@ in rec {
       case "''${1:-}" in
         -h|--help) usage; exit 0 ;;
         camera) shift; exec ${camera}/bin/foundation-camera "$@" ;;
+        bootloader) shift; exec ${bootloader}/bin/foundation-bootloader "$@" ;;
         check) shift; ${camera}/bin/foundation-camera || echo "Camera check needs attention; continuing configuration build." >&2; exec ${homeApply}/bin/foundation-home-apply --check "$@" ;;
         apply) shift; exec ${homeApply}/bin/foundation-home-apply "$@" ;;
         update) shift; exec ${homeUpdate}/bin/foundation-home-update "$@" ;;
