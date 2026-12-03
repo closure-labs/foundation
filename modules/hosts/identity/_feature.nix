@@ -1,7 +1,7 @@
 {
   "id" = "hosts/identity";
   "metadata" = { };
-  "dependencies" = [ ];
+  "dependencies" = [ "hosts/bootloader" ];
   "schemaDependencies" = { };
   configuration = schema: import ./_home.nix;
 }

@@ -27,9 +27,12 @@ def main():
         assert {key for key in actual["environment"] if key.startswith("FINITE_GPU_")} == markers
         assert actual["batteryPercentage"] is (True if laptop else None)
         assert ("finite-dell-xps-9350-panel" in actual["services"]) == is_dell
+        assert "foundation-bootloader" in actual["bootloaderActivation"]
         assert (actual["dellGrubActivation"] is not None) == is_dell
         assert actual["dellGrubOptOut"] is False
         if is_dell:
+            assert "foundationBootloader" in actual["dellGrubAfter"]
+            assert '"$foundation_bootloader" == grub' in actual["dellGrubActivation"]
             assert "install --dry-run" in actual["dellGrubActivation"]
         assert "wireplumber/wireplumber.conf.d/50-finite-dell-ipu7.conf" not in actual["files"]
         assert (actual["ipu7Activation"] is not None) == declared["camera"]

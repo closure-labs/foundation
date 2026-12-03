@@ -2,6 +2,7 @@
 import importlib.util
 from pathlib import Path
 import os
+import runpy
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,49 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('dell_grub', ROOT / 'modules/hosts/models/dell-xps-9350/_assets/grub-console.py')
 grub = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(grub)
+PROBE = ROOT / 'modules/hosts/bootloader/_assets/bootloader.py'
+
+
+class BootloaderTests(unittest.TestCase):
+    def test_active_bootloader_controls_dell_grub_on_the_same_hardware(self):
+        digest = 'composefs.digest=v1-sha512-12:' + 'a' * 128
+        systemd = 'systemd-boot 262'
+        uki = 'systemd-stub 262'
+        cases = (
+            (digest, False, systemd, uki, 'systemd-boot-uki'),
+            ('rw', True, None, None, 'grub'),
+            ('rw', True, 'GRUB 2.12', None, 'grub'),
+            ('rw', True, systemd, None, 'unknown'),
+            ('rw', False, None, None, 'unknown'),
+            (digest, False, 'GRUB 2.12', uki, 'unknown'),
+            (digest, False, systemd, None, 'unknown'),
+            (digest, True, systemd, uki, 'unknown'),
+            (f'{digest} composefs.digest=?optional', False, systemd, uki, 'unknown'),
+        )
+        for cmdline, ostree, loader, stub, expected in cases:
+            with self.subTest(cmdline=cmdline, ostree=ostree, loader=loader, stub=stub), \
+                    tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                dmi = root / 'sys/class/dmi/id'
+                dmi.mkdir(parents=True)
+                (dmi / 'sys_vendor').write_text('Dell Inc.\n')
+                (dmi / 'product_name').write_text('XPS 13 9350\n')
+                (root / 'proc').mkdir()
+                (root / 'proc/cmdline').write_text(cmdline)
+                if ostree:
+                    (root / 'run').mkdir()
+                    (root / 'run/ostree-booted').touch()
+                probe = runpy.run_path(str(PROBE))
+                variables = root / probe['EFI_VARIABLES']
+                variables.mkdir(parents=True)
+                for name, value in (('LoaderInfo', loader), ('StubInfo', stub)):
+                    if value is not None:
+                        variable = variables / f"{name}-{probe['BOOT_LOADER_GUID']}"
+                        variable.write_bytes(b'\x07\0\0\0' + (value + '\0').encode('utf-16-le'))
+                (root / PROBE.name).write_bytes(PROBE.read_bytes())
+                with patch.object(grub, '__file__', str(root / 'grub-console.py')):
+                    self.assertEqual(probe['bootloader_aspect'](root), expected)
+                    self.assertEqual(grub.supported(root), expected == 'grub')
 
 
 class GrubTests(unittest.TestCase):

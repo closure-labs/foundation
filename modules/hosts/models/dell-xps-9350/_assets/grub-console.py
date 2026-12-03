@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import stat
 import subprocess
 import sys
@@ -55,15 +56,16 @@ def atomic(path, data, mode=0o644, uid=0, gid=0):
             os.unlink(name)
 
 
-def supported():
+def supported(root=Path('/')):
     try:
+        probe = runpy.run_path(str(Path(__file__).with_name('bootloader.py')))
         return (
-            Path('/sys/firmware/efi').is_dir()
-            and Path('/run/ostree-booted').exists()
-            and Path('/sys/class/dmi/id/sys_vendor').read_text().strip() == 'Dell Inc.'
-            and Path('/sys/class/dmi/id/product_name').read_text().strip() == 'XPS 13 9350'
+            (root / 'sys/firmware/efi').is_dir()
+            and probe['bootloader_aspect'](root) == 'grub'
+            and (root / 'sys/class/dmi/id/sys_vendor').read_text().strip() == 'Dell Inc.'
+            and (root / 'sys/class/dmi/id/product_name').read_text().strip() == 'XPS 13 9350'
         )
-    except OSError:
+    except (OSError, UnicodeError):
         return False
 
 
@@ -223,7 +225,7 @@ def main():
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     if args.action == 'install' and not supported():
-        print('Skipping Dell GRUB console: requires Dell XPS 13 9350, EFI and OSTree.')
+        print('Skipping Dell GRUB console: requires a Dell XPS 13 9350 booted through EFI GRUB on OSTree.')
         return
     if args.dry_run:
         print(f'Dry run: would {args.action} Dell GRUB graphical console in /boot/grub2; no sudo or writes.')

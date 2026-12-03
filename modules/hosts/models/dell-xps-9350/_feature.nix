@@ -9,7 +9,7 @@
       "order" = 30;
     };
   };
-  "dependencies" = [ ];
+  "dependencies" = [ "hosts/bootloader" ];
   "schemaDependencies" = { };
   configuration = schema: import ./_home.nix;
 }

@@ -9,10 +9,14 @@ Dell firmware.
 
 ## Activation and administrator access
 
-A normal Home Manager activation with `host.model = "dell-xps-9350"` runs
-`foundation-dell-grub install`. It first checks the actual Dell model, EFI and
-OSTree host markers. Unsupported hosts are skipped. Evaluation, building and
-Home Manager dry runs do not request sudo or change the boot partition.
+During `foundation home apply`, `foundation home update`, and direct Home
+Manager switches, Foundation detects the active boot path at activation time.
+`foundation home bootloader` reports `grub`, `systemd-boot-uki`, or `unknown`.
+The UKI result requires the sealed composefs command line and EFI loader and
+stub identifiers. The Dell GRUB aspect runs `foundation-dell-grub install`
+only for `grub` with `host.model = "dell-xps-9350"`. The installer repeats the
+check and verifies the actual Dell model and EFI before requesting sudo.
+Evaluation and builds are independent of the workstation's boot path.
 
 Before sudo, the command explains that it will manage the console override,
 font and backup in `/boot/grub2`. It invokes the fixed Nix-store installer and
