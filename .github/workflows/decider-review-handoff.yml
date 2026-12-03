@@ -1,0 +1,51 @@
+name: Open Decider review handoff
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Your open Foundation pull request against main
+        required: true
+        type: string
+      head_sha:
+        description: Full commit SHA to hand off for review
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: decider-review-handoff-${{ inputs.pull_request }}
+  cancel-in-progress: false
+
+jobs:
+  handoff:
+    if: github.repository == 'closure-labs/foundation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create repository-scoped Decider token
+        id: decider
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DECIDER_CLIENT }}
+          private-key: ${{ secrets.DECIDER_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Verify Decider identity and open the review handoff
+        env:
+          APP_SLUG: ${{ steps.decider.outputs.app-slug }}
+          EXPECTED_BOT: ${{ vars.DECIDER_BOT_LOGIN }}
+          GH_TOKEN: ${{ steps.decider.outputs.token }}
+          SOURCE_PR: ${{ inputs.pull_request }}
+          EXPECTED_HEAD: ${{ inputs.head_sha }}
+        run: |
+          test -n "$EXPECTED_BOT"
+          test "${APP_SLUG}[bot]" = "$EXPECTED_BOT"
+          python3 scripts/open-decider-review.py
