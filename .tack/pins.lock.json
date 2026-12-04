@@ -22,52 +22,52 @@
     "type": "github",
     "owner": "csoftware-arigpt",
     "repo": "nixos-chatgpt",
-    "rev": "2aee8f609dee737680a181b2bfa8bed77c640bd6",
-    "narHash": "sha256-rb26cdt4o2AUKTIdl8SE+JOyg3JS6ES7Wnr/9PolSlE=",
-    "lastModified": 1796227988,
+    "rev": "a6bf813c7113793bd216a5611a4b7e0b56ccecdc",
+    "narHash": "sha256-z0Rq2PR+kV6e+jmgoAOQiw5O9Mn8PSLx4gDC2nY9BNo=",
+    "lastModified": 1796321710,
     "public": true
   },
   "claude-code": {
     "type": "github",
     "owner": "ryoppippi",
     "repo": "nix-claude-code",
-    "rev": "990109826b4a7ffb56636583b354d2eda83282f7",
-    "narHash": "sha256-v5FdIYnU0+jdEnhC9ej69kM2nltUW6K37i94YuIvugc=",
-    "lastModified": 1796166064,
+    "rev": "e49d9b4d6b48217ee087c7bb665035c4bf3143c0",
+    "narHash": "sha256-KtIrpwLZHBZAEb4ledtpK2p/pwIhHh7RYbkg4e4+sqs=",
+    "lastModified": 1796407268,
     "public": true
   },
   "claude-desktop": {
     "type": "github",
     "owner": "aaddrick",
     "repo": "claude-desktop-debian",
-    "rev": "74ecb9c226e0e56834f012ecf33d589f20cfb932",
-    "narHash": "sha256-SvghQ3AXcfxPLNLBQdQozq0Y6BBFXcyrJSM+dASbLLk=",
-    "lastModified": 1796005152,
+    "rev": "62aafc662269785f4e148a58cb177c3d96c1cd2a",
+    "narHash": "sha256-WUtH7li+hVuxTMNzpdDsXj88pgcJwsGfRNhiQGLXPHI=",
+    "lastModified": 1796260909,
     "public": true
   },
   "codex-cli-nix": {
     "type": "github",
     "owner": "sadjow",
     "repo": "codex-cli-nix",
-    "rev": "1d62d50f2e2cda12ff1cbeebc81b9386ef11d1b9",
-    "narHash": "sha256-3Dw0YdQfvqqqP7UUaJY864UJ+rHPtscKw/+d8e8E8u4=",
-    "lastModified": 1796181333,
+    "rev": "36c2183cc060813fdd4259c8e7f536fef929ae1b",
+    "narHash": "sha256-rGiD0Lyd9Dz0i4QA7dnSLcOQ1aNuugSffBTJvZ946QU=",
+    "lastModified": 1796350529,
     "public": true
   },
   "den": {
     "type": "github",
     "owner": "denful",
     "repo": "den",
-    "rev": "e52998ab8ecf49f7490686b76fb8e18319b633d9",
-    "narHash": "sha256-cMd3ms/S7i6ZXwpuUDJOCQIRfCxoFZi2swyE1cbLsiw=",
-    "lastModified": 1796024480,
+    "rev": "9a1929742dde9ad1b23a8d0575482bbc23c7161a",
+    "narHash": "sha256-eJgpcZQksZZaqTEBs1icDssHSOWPkCnY9XZqUBjAWLc=",
+    "lastModified": 1796422778,
     "public": true
   },
   "determinate": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/determinate/3.24.3/01a1f12b-29f0-7623-8ebb-9b32a98f9538/source.tar.gz?rev=49968eb8f0f1a3c9c8790e9ead7ce7b5196f6c0f&revCount=458",
-    "narHash": "sha256-cIFgw0dKxzQULB8OSVLsXSrKfPfWzfzJA17rss9dqCg=",
-    "lastModified": 1795047501
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/determinate/3.24.5/01a242ec-eaa5-7693-a078-2a3e09434a17/source.tar.gz?rev=74beb03c2e07da1c2d34380d19b9c4fcf9e1d655&revCount=460",
+    "narHash": "sha256-9fDojxDYOxz3cHePIJUJZyshsix1+K8nl1OSpHkJjQk=",
+    "lastModified": 1796419154
   },
   "devenv": {
     "type": "github",
