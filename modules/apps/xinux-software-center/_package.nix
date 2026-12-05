@@ -1,6 +1,6 @@
 {
   pkgs,
-  foundationCommand ? null,
+  foundationCommand,
 }: let
   inherit (pkgs) lib;
   source = pkgs.fetchFromGitHub {
@@ -32,73 +32,86 @@
       runHook postInstall
     '';
   };
-in pkgs.stdenv.mkDerivation {
-  pname = "xinux-software-center";
-  version = "0.5.0";
-  src = source;
-  patches = [./_foundation.patch];
-
-  cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+  gui = pkgs.stdenv.mkDerivation {
+    pname = "xinux-software-center";
+    version = "0.5.0";
     src = source;
-    hash = "sha256-wBP+GURaH4jJ/Uu/xyjSPOr4bBlPfLlu9UBDytigjhs=";
-  };
-  nativeBuildInputs = with pkgs; [
-    appstream
-    cargo
-    desktop-file-utils
-    gettext
-    glib
-    meson
-    ninja
-    pkg-config
-    rustPlatform.cargoSetupHook
-    rustc
-    wrapGAppsHook4
-  ];
-  buildInputs = with pkgs; [
-    adwaita-icon-theme
-    aws-lc
-    gdk-pixbuf
-    glib
-    gtk4
-    gtksourceview5
-    libadwaita
-    librsvg
-    libxml2
-    openssl
-    sqlite
-    wayland
-  ];
+    patches = [./_foundation.patch];
 
-  postPatch = ''
-    substituteInPlace src/lib.rs \
-      --replace-fail './result/share/app-info' '${appstreamData}/share/app-info'
-    substituteInPlace src/meson.build \
-      --replace-fail "cargo_env = [ 'CARGO_HOME=' + meson.project_build_root() / 'cargo-home' ]" 'cargo_env = []' \
-      --replace-fail "cargo, 'build'," "cargo, 'build', '--offline', '--locked', '--package', 'nix-software-center',"
-    substituteInPlace meson.build \
-      --replace-fail "subdir('nsc-helper/src')" "" \
-      --replace-fail "dependency('polkit-gobject-1', version: '>= 0.103')" ""
-    sed -i '/^# Policy file$/,/^# GSchema$/{ /^# GSchema$/!d; }' data/meson.build
-    substituteInPlace data/uz.xinux.NixSoftwareCenter.desktop.in.in \
-      --replace-fail 'Name=Software Center' 'Name=Nix Software Center'
-  '';
-  preBuild = ''
-    export CARGO_BUILD_JOBS="$NIX_BUILD_CORES"
-    export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
-  '';
-  preFixup = ''
-    gappsWrapperArgs+=(
-      --set-default GDK_BACKEND wayland,x11
-      --prefix PATH : ${lib.makeBinPath (lib.optional (foundationCommand != null) foundationCommand ++ [pkgs.gtk3 pkgs.sqlite])}
-    )
-  '';
+    cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+      src = source;
+      hash = "sha256-wBP+GURaH4jJ/Uu/xyjSPOr4bBlPfLlu9UBDytigjhs=";
+    };
+    nativeBuildInputs = with pkgs; [
+      appstream
+      cargo
+      desktop-file-utils
+      gettext
+      glib
+      meson
+      ninja
+      pkg-config
+      rustPlatform.cargoSetupHook
+      rustc
+      wrapGAppsHook4
+    ];
+    buildInputs = with pkgs; [
+      adwaita-icon-theme
+      aws-lc
+      gdk-pixbuf
+      glib
+      gtk4
+      gtksourceview5
+      libadwaita
+      librsvg
+      libxml2
+      openssl
+      sqlite
+      wayland
+    ];
 
-  meta = {
-    description = "GTK software catalog for Nixpkgs with Foundation Home Manager integration";
-    homepage = "https://github.com/xinux-org/software-center";
-    license = lib.licenses.gpl3Only;
-    mainProgram = "nix-software-center";
-    platforms = ["x86_64-linux"];
+    postPatch = ''
+      substituteInPlace src/lib.rs \
+        --replace-fail './result/share/app-info' '${appstreamData}/share/app-info'
+      substituteInPlace src/meson.build \
+        --replace-fail "cargo_env = [ 'CARGO_HOME=' + meson.project_build_root() / 'cargo-home' ]" 'cargo_env = []' \
+        --replace-fail "cargo, 'build'," "cargo, 'build', '--offline', '--locked', '--package', 'nix-software-center',"
+      # Foundation applies user changes through Home Manager.
+      substituteInPlace meson.build \
+        --replace-fail "subdir('nsc-helper/src')" "" \
+        --replace-fail "dependency('polkit-gobject-1', version: '>= 0.103')" ""
+      sed -i '/^# Policy file$/,/^# GSchema$/{ /^# GSchema$/!d; }' data/meson.build
+      substituteInPlace data/uz.xinux.NixSoftwareCenter.desktop.in.in \
+        --replace-fail 'Name=Software Center' 'Name=Nix Software Center'
+    '';
+    preBuild = ''
+      export CARGO_BUILD_JOBS="$NIX_BUILD_CORES"
+      export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
+    '';
+    preFixup = ''
+      gappsWrapperArgs+=(
+        --set-default GDK_BACKEND wayland,x11
+        --prefix PATH : ${lib.makeBinPath [pkgs.gtk3 pkgs.sqlite]}
+      )
+    '';
+
+    meta = {
+      description = "GTK software catalog for Nixpkgs with Foundation Home Manager integration";
+      homepage = "https://github.com/xinux-org/software-center";
+      license = lib.licenses.gpl3Only;
+      mainProgram = "nix-software-center";
+      platforms = ["x86_64-linux"];
+    };
   };
-}
+in
+  pkgs.symlinkJoin {
+    inherit (gui) name pname version meta;
+    paths = [gui];
+    nativeBuildInputs = [pkgs.makeWrapper];
+
+    postBuild = ''
+      rm "$out/bin/nix-software-center"
+      makeWrapper "${gui}/bin/nix-software-center" "$out/bin/nix-software-center" \
+        --prefix PATH : "${lib.makeBinPath [foundationCommand]}"
+    '';
+  }
