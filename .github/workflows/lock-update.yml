@@ -2,7 +2,7 @@ name: Propose Tack input updates
 
 on:
   schedule:
-    - cron: '23 */4 * * *'
+    - cron: '23 16 * * *'
     - cron: '41 8 * * 1'
   workflow_dispatch:
     inputs:
@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: update-nix-dependencies
@@ -37,16 +38,23 @@ jobs:
   resolve:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 30
     outputs:
       changed: ${{ steps.changes.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Preserve approved and queued rolling proposals
+        if: env.UPDATE_MODE == 'rolling'
+        id: rolling
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-rolling-proposal.py
       - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
-      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        if: steps.rolling.outputs.refresh != 'false'
       - name: Resolve input changes with Tack
+        if: steps.rolling.outputs.refresh != 'false'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -58,15 +66,15 @@ jobs:
           esac
       - name: Detect changed pins
         id: changes
+        if: steps.rolling.outputs.refresh != 'false'
         run: |
+          git diff --exit-code -- . ':(exclude).tack/pins.toml' ':(exclude).tack/pins.lock.json'
           if ! git diff --quiet -- .tack/pins.toml .tack/pins.lock.json; then
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
-      - name: Validate the proposed dependency pins
+      - name: Check the consistency of the proposed pins
         if: steps.changes.outputs.changed == 'true'
-        run: |
-          nix develop --no-update-lock-file path:.#ci --command bash tests/ci.sh
-          bash tests/nix-check.sh
+        run: python3 tests/check-tack-pins.py flake.lock .tack/pins.toml .tack/pins.lock.json
       - name: Stage only the two validated pin files
         if: steps.changes.outputs.changed == 'true'
         run: |
@@ -121,7 +129,14 @@ jobs:
             exit 1
           fi
           printf 'branch=%s\nsummary=%s\n' "$branch" "$summary" >> "$GITHUB_OUTPUT"
+      - name: Recheck the rolling proposal before publishing
+        if: env.UPDATE_MODE == 'rolling'
+        id: rolling
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-rolling-proposal.py
       - name: Create repository-scoped Decider token
+        if: steps.rolling.outputs.refresh != 'false'
         id: decider
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -132,6 +147,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Verify Decider identity
+        if: steps.rolling.outputs.refresh != 'false'
         env:
           APP_SLUG: ${{ steps.decider.outputs.app-slug }}
           EXPECTED_BOT: ${{ vars.DECIDER_BOT_LOGIN }}
@@ -139,6 +155,7 @@ jobs:
           test -n "$EXPECTED_BOT"
           test "${APP_SLUG}[bot]" = "$EXPECTED_BOT"
       - name: Open a reviewed dependency update
+        if: steps.rolling.outputs.refresh != 'false'
         id: pr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
@@ -152,10 +169,8 @@ jobs:
           commit-message: 'chore(deps): ${{ steps.proposal.outputs.summary }}'
           title: 'chore(deps): ${{ steps.proposal.outputs.summary }}'
           body: |
-            Tack resolved these inputs. Fixtures, workflow lint, the default-profile
-            build, and selectable-profile evaluation passed before proposal creation.
-
-            The normal PR and merge-queue gates still apply. Rolling updates
+            Tack resolved these inputs and the pin declarations match the lock.
+            PR and merge-queue CI run the full validation. Rolling updates
             enable approval-gated auto-merge; stable-series and exact-pin
             proposals require a maintainer to queue them after approval.
       - name: Enable approval-gated auto-merge for rolling updates

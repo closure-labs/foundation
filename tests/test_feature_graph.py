@@ -45,7 +45,7 @@ class Features(unittest.TestCase):
             "roles": ["developer", "sales", "trainer", "support", "executive", "it", "family", "media", "creative", "gaming"],
             "machines": ["generic", "laptop", "desktop"],
             "cpu": ["generic", "intel", "amd"],
-            "gpu": ["intel-integrated", "intel-discrete", "amd-integrated", "amd-discrete"],
+            "gpu": ["intel-integrated", "intel-discrete", "amd-integrated", "amd-discrete", "nvidia-discrete"],
             "models": ["generic", "dell-xps-9350"],
         }
         for group, prefix in (("roles", "roles"), ("machines", "hosts/machines"),

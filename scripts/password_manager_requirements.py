@@ -16,6 +16,7 @@ from pathlib import Path
 STORE = re.compile(r"/nix/store/[a-z0-9]{32}-[A-Za-z0-9+._?=-]+")
 HEX = re.compile(r"[a-f0-9]{64}")
 HOST_ROOT = Path("/var/lib/finite/password-managers/1password")
+HOST_INSTALLER = Path("/usr/libexec/finite/password-manager-setup")
 
 
 def read_requirement(activation):
@@ -56,7 +57,7 @@ def read_requirement(activation):
 
 
 def approval_command(activation, value):
-    args = ["sudo", "/usr/libexec/finite/password-manager-setup", "install",
+    args = ["sudo", str(HOST_INSTALLER), "install",
             "--requirement", str((Path(activation) / "foundation-password-managers.json").resolve(strict=True)),
             "--approve-package", value["package"],
             "--approve-helper-sha256", value["helperSha256"],
@@ -148,8 +149,10 @@ def check_host_requirements(activation):
     except (OSError, KeyError, ValueError) as error:
         reason = str(error)
     if reason is not None:
-        raise ValueError(
-            "1Password needs its administrator-installed browser helper before activation. "
-            + reason + ". Review the exact package and hashes, then run: "
-            + approval_command(activation, value)
-        )
+        if HOST_INSTALLER.is_file():
+            remedy = "Review the exact package and hashes, then run: " + approval_command(activation, value)
+        else:
+            remedy = (f"The Finite installer at {HOST_INSTALLER} is unavailable on this host. "
+                      "Ask your administrator to provision the generation's foundation-password-managers.json requirement, "
+                      "or set foundation.passwordManagers.enable = false to use 1Password without Foundation's browser integration.")
+        raise ValueError(f"1Password needs its administrator-installed browser helper before activation. {reason}. {remedy}")

@@ -2,7 +2,12 @@
 { contract }:
 let
   definitions = {
-    base = { label = "Base"; order = 0; capabilities = contract.commonCapabilities; };
+    base = {
+      label = "Base";
+      order = 0;
+      capabilities = contract.commonCapabilities;
+      desktopApplications = contract.desktopApplications or {};
+    };
     office = {
       label = "Office"; order = 10;
       capabilities = [ "office" "mail" "presentations" "pdf-tools" "notes" "file-sync" "executive-links" "trainer-links" ];
@@ -53,14 +58,17 @@ let
     let
       capabilities = d.capabilities or [];
       applications = unique (
-        concat (name: contract.capabilities.${name}.applications) capabilities ++ (d.standalone or [])
+        concat (name: contract.capabilities.${name}.applications) capabilities
+        ++ builtins.concatLists (builtins.attrValues (d.desktopApplications or {}))
+        ++ (d.standalone or [])
       );
     in {
       inherit (d) label order;
       inherit applications capabilities;
       common = group == "base";
       optionalPackages = builtins.filter (id: builtins.hasAttr id contract.optionalPackages) applications;
-    } // builtins.listToAttrs (map (name: {
+    } // (if d ? desktopApplications then { inherit (d) desktopApplications; } else {})
+      // builtins.listToAttrs (map (name: {
       inherit name;
       value = builtins.filter (id: kind id == name) applications;
     }) [ "graphical" "binaries" "launchers" "other" ])) definitions;

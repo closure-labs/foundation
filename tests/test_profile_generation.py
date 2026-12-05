@@ -15,7 +15,7 @@ from test_profile_classification import evaluate, ROLE_NAMES
 
 def options(**changes):
     values = dict(foundation="bluefin", hardware=None, roles="", packages="", capabilities="",
-                  system=None, form_factor=None, cpu=None, gpus=None, model=None, camera=None, fingerprint=None)
+                  system=None, desktop=None, form_factor=None, cpu=None, gpus=None, model=None, camera=None, fingerprint=None)
     return argparse.Namespace(**{**values, **changes})
 
 
@@ -66,6 +66,18 @@ class ProfileGeneration(unittest.TestCase):
         self.assertFalse(value["host"]["camera"])
         self.assertTrue(value["host"]["fingerprint"])
 
+    def test_workstation_platforms_supply_desktop_defaults_independently_of_roles(self):
+        for foundation, desktop in (("finite", "gnome"), ("bluefin", "gnome"), ("bluefin-dx", "gnome"),
+                                    ("silverblue", "gnome"), ("bazzite", "kde")):
+            with self.subTest(foundation=foundation):
+                value = home.generate_profile(options(foundation=foundation, roles="developer",
+                                                      hardware="generic-x86_64"))
+                self.assertEqual(value["foundation"], foundation)
+                self.assertEqual(value["host"]["desktop"], desktop)
+                self.assertEqual(value["roles"], ["developer"])
+        value = home.generate_profile(options(foundation="bazzite", desktop="gnome"))
+        self.assertEqual(value["host"]["desktop"], "gnome")
+
     def test_structured_dell_and_mixed_vendor_desktop(self):
         dell = home.generate_profile(options(form_factor="laptop", cpu="intel", gpus="intel-integrated",
                                              model="dell-xps-9350", camera=True, fingerprint=True))
@@ -78,7 +90,7 @@ class ProfileGeneration(unittest.TestCase):
         cases = [("--roles", "family,family"), ("--roles", "unknown"), ("--roles", "family,"),
                  ("--capabilities", "office,office"), ("--capabilities", "unknown"),
                  ("--packages", "uv,uv"), ("--packages", "unknown"),
-                 ("--gpus", "amd-discrete,amd-discrete"), ("--gpus", "nvidia-discrete"),
+                 ("--gpus", "amd-discrete,amd-discrete"), ("--gpus", "nvidia-integrated"),
                  ("--system", "aarch64-linux"), ("--form-factor", "phone"),
                  ("--hardware", "dell-xps-9350-intel", "--cpu", "amd"),
                  ("--roles", '${builtins.abort "PROFILE_DATA_EXECUTED"}')]
@@ -141,6 +153,8 @@ class ProfileGeneration(unittest.TestCase):
         self.assertEqual(current["foundations"]["bluefin"]["profiles"], {"generic-x86_64": "finite"})
         self.assertIn("recording", current["capabilities"])
         self.assertIn("amd-discrete", current["hosts"]["gpus"])
+        self.assertEqual(current["foundations"]["finite"]["desktop"], "gnome")
+        self.assertEqual(current["foundations"]["bazzite"]["desktop"], "kde")
 
     def test_catalog_rejects_unsupported_profile_schemas(self):
         for schema in (1, 2, 4):

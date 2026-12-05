@@ -76,8 +76,10 @@ in
     (lib.mkIf enabled {
       home.file.".mozilla/native-messaging-hosts/com.1password.1password.json".text =
         builtins.toJSON firefoxManifest;
-      xdg.configFile."chromium/NativeMessagingHosts/com.1password.1password.json".text =
-        builtins.toJSON chromiumManifest;
+      xdg.configFile = lib.genAttrs [
+        "chromium/NativeMessagingHosts/com.1password.1password.json"
+        "ungoogled-chromium/NativeMessagingHosts/com.1password.1password.json"
+      ] (_: { text = builtins.toJSON chromiumManifest; });
       home.extraBuilderCommands = lib.mkAfter ''
         ln -s ${integration.requirement} "$out/foundation-password-managers.json"
       '';

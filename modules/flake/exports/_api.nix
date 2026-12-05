@@ -80,8 +80,9 @@ in {
     releaseInfo ? sourceInfo,
   }: let
     metadata = pkgs.writeText "foundation-source.json" (builtins.toJSON releaseInfo);
+    source = import ../../../lib/helper-source.nix ../../..;
   in
     pkgs.runCommand "foundation-consumer-${version}" {nativeBuildInputs = [pkgs.python3];} ''
-      python3 ${../../..}/scripts/home.py template --source ${../../..} --metadata ${metadata} --output "$out"
+      python3 ${source}/scripts/home.py template --source ${source} --metadata ${metadata} --output "$out"
     '';
 }

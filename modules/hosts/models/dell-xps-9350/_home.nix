@@ -1,8 +1,10 @@
 {
   lib,
   pkgs,
+  foundationHost ? { },
   ...
 }: let
+  gnome = (foundationHost.desktop or "gnome") == "gnome";
   panelPolicy = pkgs.writeShellApplication {
     name = "foundation-dell-xps-9350-panel-policy";
     runtimeInputs = with pkgs; [coreutils gawk glib gnugrep];
@@ -11,10 +13,12 @@
 in {
   imports = [ ./_grub.nix ];
   home.sessionVariables.FINITE_HARDWARE = "dell-xps-9350-intel";
-  xdg.configFile."finite/dell-xps-9350-panel.conf".source = ./_assets/rootfs/usr/share/finite/dell-xps-9350-panel.conf;
-  home.packages = lib.mkOrder 710 [panelPolicy];
+  xdg.configFile."finite/dell-xps-9350-panel.conf" = lib.mkIf gnome {
+    source = ./_assets/rootfs/usr/share/finite/dell-xps-9350-panel.conf;
+  };
+  home.packages = lib.mkIf gnome (lib.mkOrder 710 [panelPolicy]);
 
-  systemd.user.services.finite-dell-xps-9350-panel = {
+  systemd.user.services.finite-dell-xps-9350-panel = lib.mkIf gnome {
     Unit = {
       Description = "Apply Dell XPS 13 9350 AC/battery panel policy";
       After = ["graphical-session-pre.target"];

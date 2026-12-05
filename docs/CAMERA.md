@@ -5,9 +5,12 @@ Foundation owns the shared WirePlumber policy for IPU7 cameras. It hides raw IPU
 capture nodes and the unusable HM1092 infrared stream from desktop applications.
 It does not package or select a private IPA binary.
 
-Profiles with `host.camera = true` enable the installer during activation. The
-installer checks for a bound IPU7 controller on the target workstation. It
-explains why sudo is needed before installing:
+`host.camera = true` selects user-level camera configuration. Run the installer
+explicitly if the host requires the shared policy. To opt into recurring
+installation during Home Manager activation, add
+`foundation.ipu7.system.enable = true;` to the personal configuration. The
+installer checks for a bound IPU7 controller and explains why sudo is needed
+before installing:
 
 ```text
 /etc/wireplumber/wireplumber.conf.d/50-foundation-ipu7.conf
@@ -30,9 +33,9 @@ nix run .#ipu7-system -- install
 nix run .#ipu7-system -- uninstall
 ```
 
-Opt out with `foundation.ipu7.system.enable = false;` before uninstalling to
-prevent the next activation from reinstalling. Removing the aspect or rolling
-back a Home Manager generation does not undo root-owned system files.
+If you enabled activation-time installation, set
+`foundation.ipu7.system.enable = false;` before uninstalling. Removing the aspect
+or rolling back a Home Manager generation leaves root-owned system files in place.
 
 ## Camera check
 

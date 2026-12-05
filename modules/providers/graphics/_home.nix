@@ -7,7 +7,7 @@
   fonts.fontconfig.enable = true;
 
   # A cold Flatpak install exceeded sd-switch's two-minute default in the VM.
-  # Keep activation synchronous so installation failures still fail the switch.
+  # Allow sd-switch to wait for the managed installation during activation.
   systemd.user.servicesStartTimeoutMs = 15 * 60 * 1000;
 
   # The generic-Linux default appends the manager's inherited value on every
@@ -28,8 +28,8 @@
     gpu.enable = false;
     nixGL = {
       packages = inputs.nixGL.packages;
-      defaultWrapper = "mesa";
-      vulkan.enable = false;
+      defaultWrapper = lib.mkDefault "mesa";
+      vulkan.enable = lib.mkDefault false;
     };
   };
 

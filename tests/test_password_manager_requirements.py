@@ -84,11 +84,25 @@ class HostRequirements(unittest.TestCase):
 
     def test_missing_host_helper_reports_exact_review_command_without_running_it(self):
         self.write()
-        with patch.object(requirements.grp, "getgrnam", side_effect=KeyError("onepassword")):
+        installer = self.generation / "password-manager-setup"
+        installer.touch()
+        installer.chmod(0o755)
+        with patch.object(requirements, "HOST_INSTALLER", installer), \
+             patch.object(requirements.grp, "getgrnam", side_effect=KeyError("onepassword")):
             with self.assertRaisesRegex(ValueError, "--approve-wrapper-sha256") as error:
                 requirements.check_host_requirements(self.generation)
         self.assertIn(self.value["helperSha256"], str(error.exception))
         self.assertIn(str(self.generation), str(error.exception))
+
+    def test_stock_host_without_finite_installer_reports_available_choices(self):
+        self.write()
+        installer = self.generation / "missing-password-manager-setup"
+        with patch.object(requirements, "HOST_INSTALLER", installer), \
+             patch.object(requirements.grp, "getgrnam", side_effect=KeyError("onepassword")):
+            with self.assertRaisesRegex(ValueError, "foundation.passwordManagers.enable = false") as error:
+                requirements.check_host_requirements(self.generation)
+        self.assertIn("foundation-password-managers.json", str(error.exception))
+        self.assertNotIn("sudo", str(error.exception))
 
     def test_only_matching_root_owned_setgid_helper_satisfies_requirement(self):
         self.write()

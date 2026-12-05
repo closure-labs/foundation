@@ -1,5 +1,7 @@
 """Structural normalization and staged revision validation contracts."""
+import contextlib
 import copy
+import io
 import json
 import os
 import pwd
@@ -31,14 +33,14 @@ class NormalizationTests(unittest.TestCase):
         value["local"] = {"literal": "${untouched}", "enabled": True}
         value["identity"]["extra"] = "preserve"
         expected = copy.deepcopy(value)
-        expected["host"] = evaluate(f'(import {ROOT}/lib/hosts.nix).defaults')
+        expected["host"] = evaluate(f'(import {ROOT}/lib/hosts.nix).normalize {{}}')
         expected.update(roles=["developer", "it"], packages=["jj", "uv"])
         self.assertEqual(self.normalize(value), expected)
         self.assertEqual(self.normalize(expected), expected)
 
     def test_empty_selections_are_valid(self):
         value = {**profile(), "roles": [], "packages": []}
-        self.assertEqual(self.normalize(value), {**value, "host": evaluate(f'(import {ROOT}/lib/hosts.nix).defaults')})
+        self.assertEqual(self.normalize(value), {**value, "host": evaluate(f'(import {ROOT}/lib/hosts.nix).normalize {{}}')})
 
     def test_malformed_or_unsupported_profiles_fail_clearly(self):
         cases = [None, [], {}, *({**profile(), **change} for change in (
@@ -130,6 +132,31 @@ class StagedValidationTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         home.validate_staged_profile(self.stage)
 
+    def test_finite_image_editions_accept_the_preset_and_their_legacy_lineage(self):
+        for edition, lineage in home.FINITE_IMAGE_BASES.items():
+            for marker_base in (lineage, "finite"):
+                with self.subTest(edition=edition, marker_base=marker_base):
+                    home.write_json(self.running, {"profile": edition, "foundation": marker_base,
+                                                   "hardware": "generic-x86_64"})
+                    for accepted in ("finite", lineage):
+                        home.validate_runtime_profile({**self.value, "foundation": accepted}, self.catalog)
+                    for wrong in ("silverblue", "bazzite", "bluefin" if lineage == "bluefin-dx" else "bluefin-dx"):
+                        with self.assertRaisesRegex(ValueError, "running Finite image"):
+                            home.validate_runtime_profile({**self.value, "foundation": wrong}, self.catalog)
+
+    def test_stock_platform_and_desktop_detection_is_advisory(self):
+        output = io.StringIO()
+        with patch.object(home, "read_os_release", return_value={"ID": "fedora", "VARIANT_ID": "silverblue"}), \
+             patch.dict(os.environ, XDG_CURRENT_DESKTOP="KDE"), contextlib.redirect_stderr(output):
+            home.validate_runtime_profile({**self.value, "host": {"desktop": "gnome"}}, self.catalog)
+        self.assertIn("detected host is silverblue", output.getvalue())
+        self.assertIn("current desktop is kde", output.getvalue())
+
+    def test_os_release_is_read_as_data(self):
+        release = self.base / "os-release"
+        release.write_text('ID="FEDORA"\nVARIANT_ID=silverblue # comment\nNAME="Bluefin"\n')
+        self.assertEqual(home.read_os_release(release), {"ID": "fedora", "VARIANT_ID": "silverblue"})
+
     def test_schema_two_is_rejected_before_target_evaluation_without_writes(self):
         home.write_json(self.stage / "profile.json", {**self.value, "schema": 2})
         before = home.tree_digest(self.stage)
@@ -146,6 +173,7 @@ class StagedValidationTests(unittest.TestCase):
         (activation / "activate").touch()
         def capture(command):
             self.assertEqual(home.read_json(self.stage / "profile.json"), normalized)
+            Path(command[command.index("--out-link") + 1]).symlink_to(activation)
             return str(activation)
         with patch.object(home, "validate_staged_profile", return_value=normalized), patch.object(home, "capture_build", side_effect=capture):
             self.assertEqual(home.build(self.stage), activation)
@@ -229,7 +257,7 @@ class StagedValidationTests(unittest.TestCase):
         before = home.tree_digest(root)
         def check_stage(stage):
             self.assertEqual(home.read_json(stage / "profile.json"), {**value, "roles": ["media"], "packages": [],
-                "host": evaluate(f'(import {ROOT}/lib/hosts.nix).defaults')})
+                "host": evaluate(f'(import {ROOT}/lib/hosts.nix).normalize {{}}')})
         change = {"profile": value, "roles": ["media"], "packages": []}
         preview = evaluate(f'(import {ROOT}/lib/profile-changes.nix {{catalog = domain;}}) {home.nix_value(change)}')
         with patch.object(home, "prepare_profile_change", return_value={"preview": preview}), patch.object(home, "installed_info", return_value=INFO), patch.object(home, "build", side_effect=check_stage) as build, patch.object(home, "prepare_generation") as brew:

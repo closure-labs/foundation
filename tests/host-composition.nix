@@ -4,25 +4,34 @@
 }: let
   home = foundation.lib.mkHomeConfiguration {inherit profile;};
   c = home.config;
+  host = builtins.fromJSON c.xdg.configFile."finite/host.json".text;
+  isDell = host.model == "dell-xps-9350";
+  adminOptIn = (foundation.lib.mkHomeConfiguration {
+    inherit profile;
+    modules = [ ({ lib, ... }: {
+      foundation = lib.optionalAttrs isDell { dellGrub.enable = true; }
+        // lib.optionalAttrs host.camera { ipu7.system.enable = true; };
+    }) ];
+  }).config.home.activation;
+  composition = foundation.lib.resolveProfile profile;
 in {
   drv = home.activationPackage.drvPath;
-  host = builtins.fromJSON c.xdg.configFile."finite/host.json".text;
+  inherit host;
   environment = c.home.sessionVariables;
   services = builtins.attrNames c.systemd.user.services;
+  determinateModule = builtins.elem "providers/determinate" c.foundation.featureIds;
+  preparation = home.pkgs.lib.hasInfix "foundation-prepare" c.home.extraBuilderCommands;
+  packageNames = map home.pkgs.lib.getName c.home.packages;
+  desktopProviders = home.pkgs.lib.genAttrs [ "extension-manager" "refine" "steam" "lutris" ] (
+    name: composition.applications.${name}.provider or null
+  );
+  hostDeclarations = builtins.filter (home.pkgs.lib.hasPrefix "host:") composition.declarations;
   bootloaderActivation = c.home.activation.foundationBootloader.data;
   dellGrubActivation = c.home.activation.foundationDellGrub.data or null;
-  dellGrubAfter = c.home.activation.foundationDellGrub.after or [ ];
-  dellGrubOptOut = if (c.home.sessionVariables.FINITE_HOST_MODEL or "") == "dell-xps-9350"
-    then builtins.hasAttr "foundationDellGrub" (foundation.lib.mkHomeConfiguration {
-      inherit profile;
-      modules = [ { foundation.dellGrub.enable = false; } ];
-    }).config.home.activation
-    else false;
   ipu7Activation = c.home.activation.foundationIpu7.data or null;
-  ipu7OptOut = builtins.hasAttr "foundationIpu7" (foundation.lib.mkHomeConfiguration {
-    inherit profile;
-    modules = [ { foundation.ipu7.system.enable = false; } ];
-  }).config.home.activation;
+  dellGrubOptIn = if isDell then adminOptIn.foundationDellGrub.data else null;
+  dellGrubOptInAfter = if isDell then adminOptIn.foundationDellGrub.after else [ ];
+  ipu7OptIn = if host.camera then adminOptIn.foundationIpu7.data else null;
   files = builtins.attrNames c.xdg.configFile;
   batteryPercentage = c.dconf.settings."org/gnome/desktop/interface".show-battery-percentage or null;
   nixgl = c.targets.genericLinux.nixGL.packages != null;

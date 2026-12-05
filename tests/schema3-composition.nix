@@ -28,7 +28,7 @@
       raw =
         if (app.recipe or null) == "finite-ghostty"
         then import ../modules/apps/ghostty/_package.nix {pkgs = home.pkgs;}
-        else if (app.recipe or null) == "zoom-gnome-media-keys"
+        else if (app.recipe or null) == "zoom-gnome-media-keys" && plan.profile.host.desktop == "gnome"
         then sources.nixpkgs-weekly.zoom-us.override {targetPkgs = p: [p.gnome-settings-daemon];}
         else if app.input == "ai"
         then foundation.lib.inputs.${app.pin}.packages.x86_64-linux.${app.attribute}

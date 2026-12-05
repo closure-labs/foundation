@@ -6,6 +6,8 @@
       "name" = "bluefin-dx";
       "order" = 20;
       "template" = "home-bluefin-dx";
+      "osFeature" = "hosts/os/bluefin";
+      "desktop" = "gnome";
     };
   };
   "dependencies" = [ ];

@@ -1,6 +1,6 @@
 # Dell XPS 13 9350 GRUB console
 
-The Dell model aspect enables GRUB's graphical terminal on EFI OSTree hosts
+The Dell model aspect offers GRUB's graphical terminal on EFI OSTree hosts
 using bootupd's `console.cfg` override. On the tested workstation, the native
 EFI console swept the cursor across the screen for 2–3 seconds before the menu
 countdown started. Explicit native console output did not help; graphical
@@ -9,13 +9,13 @@ Dell firmware.
 
 ## Activation and administrator access
 
-During `foundation home apply`, `foundation home update`, and direct Home
-Manager switches, Foundation detects the active boot path at activation time.
 `foundation home bootloader` reports `grub`, `systemd-boot-uki`, or `unknown`.
 The UKI result requires the sealed composefs command line and EFI loader and
-stub identifiers. The Dell GRUB aspect runs `foundation-dell-grub install`
-only for `grub` with `host.model = "dell-xps-9350"`. The installer repeats the
-check and verifies the actual Dell model and EFI before requesting sudo.
+stub identifiers. Run `foundation-dell-grub install` explicitly for a one-time
+change. To opt into recurring installation during Home Manager activation, add
+`foundation.dellGrub.enable = true;` to the personal configuration for the
+Dell model. That activation step runs the installer only for `grub`. The
+installer checks the actual Dell model, EFI and boot path before requesting sudo.
 Evaluation and builds are independent of the workstation's boot path.
 
 Before sudo, the command explains that it will manage the console override,
@@ -78,14 +78,15 @@ nix run github:closure-labs/foundation#dell-grub -- install
 nix run github:closure-labs/foundation#dell-grub -- uninstall
 ```
 
-These commands become available after this change merges. Pin a reviewed
-revision when applying boot changes. In this checkout use `nix run .#dell-grub`.
+Pin a reviewed revision when applying boot changes. In this checkout use
+`nix run .#dell-grub`.
 The flake app uses the same hardware checks, explanation and sudo request.
 It does not require selecting the Dell aspect in a personal profile.
 
 ## Disable and uninstall
 
-First opt out in your personal module so the next activation does not reinstall:
+If you enabled activation-time installation, turn it off in your personal
+module so the next activation leaves the manually restored configuration in place:
 
 ```nix
 foundation.dellGrub.enable = false;

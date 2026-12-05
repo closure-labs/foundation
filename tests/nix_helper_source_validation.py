@@ -9,11 +9,18 @@ from test_home import ROOT, home
 
 
 def evaluate(source, checks=True):
-    expression = 'let f = builtins.getFlake ' + home.nix_value("path:" + str(source)) + '; in { '
+    expression = 'let f = builtins.getFlake ' + home.nix_value("path:" + str(source)) + ''';
+        profile = builtins.fromJSON (builtins.readFile (f.outPath + "/profile.json"));
+        configured = f.homeConfigurations.${profile.identity.username};
+        installed = builtins.filter (package: configured.pkgs.lib.getName package == "foundation") configured.config.home.packages;
+        in {
+    '''
     expression += 'helper = toString (import (f.outPath + "/lib/helper-source.nix") f.outPath); '
     if checks:
         expression += 'checks = builtins.mapAttrs (_: d: d.drvPath) f.checks.x86_64-linux; '
         expression += 'metadata = f.lib.sourceInfo; narHash = f.narHash; init = f.packages.x86_64-linux.home-init.drvPath; '
+        expression += 'installed = map (package: package.drvPath) installed; '
+        expression += 'expected = (f.lib.mkApplications { pkgs = configured.pkgs; }).foundation.drvPath; '
     expression += '}'
     return json.loads(subprocess.check_output(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression], text=True))
 
@@ -30,10 +37,11 @@ def main():
         helper = Path(before["helper"])
         for name in ("scripts/home.py", "lib/generate-profile.nix", "lib/profile-capabilities.json", "lib/profile-drafts/contract.nix",
                      "flake.lock", "profile.json", "customize.nix", "modules/local.nix", "legacy-managed.json", "VERSION",
-                     "foundation.json", "LICENSE", "NOTICE", "ORIGIN.md", "templates/default/customize.nix"):
+                     "foundation.json", "LICENSE", "NOTICE", "ORIGIN.md", "templates/default/customize.nix",
+                     "templates/default/modules/local.nix"):
             assert (helper / name).is_file(), name
         for name in (".tack", "flake.nix", "README.md", "tests", "templates/default/flake.nix",
-                     "templates/default/profile.json", "templates/default/modules", "scripts/ci_plan.py", "modules/ci"):
+                     "templates/default/profile.json", "scripts/ci_plan.py", "modules/ci"):
             assert not (helper / name).exists(), name
         source.joinpath("README.md").write_text("Documentation-only change.\n")
         flake = source / "flake.nix"
@@ -41,18 +49,23 @@ def main():
         source.joinpath("scripts/ci_plan.py").write_text("# CI-only change.\n")
         after = evaluate(source)
         assert after["helper"] == before["helper"]
-        assert {k:v for k,v in after["checks"].items() if k not in ("check-tack-pins", "ci-graph", "consumer-template")} == {k:v for k,v in before["checks"].items() if k not in ("check-tack-pins", "ci-graph", "consumer-template")}, (before["checks"], after["checks"])
+        # profile-command exercises the real installPackages entry, which also
+        # references the Home Manager package set containing the installed CLI.
+        provenance_checks = {"check-tack-pins", "ci-graph", "home", "profile-command"}
+        assert {k:v for k,v in after["checks"].items() if k not in provenance_checks} == {k:v for k,v in before["checks"].items() if k not in provenance_checks}, (before["checks"], after["checks"])
         assert before["metadata"]["narHash"] == before["narHash"]
         assert after["metadata"]["narHash"] == after["narHash"]
         assert before["narHash"] != after["narHash"]
         assert before["init"] != after["init"], "Published initializer must retain exact full-source provenance"
+        assert before["installed"] == [before["expected"]] and after["installed"] == [after["expected"]]
+        assert before["installed"] != after["installed"], "Installed initializer must retain exact full-source provenance"
         settings = source / "modules/apps/espanso/_settings.nix"
         settings.write_text(settings.read_text() + "\n# Unselected home settings.\n")
         assert evaluate(source, checks=False)["helper"] == after["helper"]
         script = source / "scripts/home.py"
         script.write_text(script.read_text() + "\n# Runtime helper change.\n")
         assert evaluate(source, checks=False)["helper"] != after["helper"]
-        print("Helper bundle: five check derivations ignore docs/flake comments/CI-only files; runtime changes invalidate it; full-source provenance retained", flush=True)
+        print("Helper bundle: filtered checks ignore docs/flake comments/CI-only files; runtime changes invalidate it; both initializers retain full-source provenance", flush=True)
 
 
 if __name__ == "__main__":

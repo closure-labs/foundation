@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-while IFS= read -r -d '' file; do
-  nix-instantiate --parse "$file" >/dev/null
-done < <(find . -path ./.git -prune -o -path ./.jj -prune -o -name '*.nix' -type f -print0)
+find . -path ./.git -prune -o -path ./.jj -prune -o -name '*.nix' -type f -print0 |
+  xargs -0 -r nix-instantiate --parse >/dev/null
 
 for file in modules/home/commands/_assets/finite-* modules/home/commands/_assets/foundation-* modules/hosts/models/dell-xps-9350/_assets/dell-xps-9350-panel-policy tests/*.sh; do
   bash -n "$file"
@@ -23,18 +23,6 @@ PY
 python3 tests/check-tack-pins.py flake.lock .tack/pins.toml .tack/pins.lock.json
 bash tests/brew-providers.sh
 bash tests/dell-panel-policy.sh
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_dell_grub.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_ipu7_camera.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_ipu7_system.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_home.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_bluefin_preparation.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_password_manager_requirements.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_profile_classification.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_profile_validation.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_profile_capabilities.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_profile_drafts.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_profile_editor.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_host_profiles.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_profile_generation.py
 for aspect in tests/aspects-*.sh; do bash "$aspect"; done
+python3 -m unittest discover -s tests -p 'test_*.py'
 printf 'Foundation checks passed\n'

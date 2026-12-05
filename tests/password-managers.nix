@@ -74,6 +74,8 @@ let
   chromium =
     builtins.fromJSON
       selected.xdg.configFile."chromium/NativeMessagingHosts/com.1password.1password.json".text;
+  ungoogledChromium = builtins.fromJSON
+    selected.xdg.configFile."ungoogled-chromium/NativeMessagingHosts/com.1password.1password.json".text;
   contract = {
     absentNoRequirement = absent.foundation.passwordManagers.onePassword.requirement == null;
     absentNoManifests = absent.home.file == { } && absent.xdg.configFile == { };
@@ -85,6 +87,7 @@ let
     explicitResolvesAmbiguity = allValid explicit;
     sameVersionedHost =
       fx.path == chromium.path && lib.hasPrefix "/var/lib/finite/password-managers/1password/" fx.path;
+    ungoogledChromiumUsesSeparateProfile = ungoogledChromium == chromium;
     expectedFirefoxOrigins =
       builtins.length fx.allowed_extensions == 3
       && builtins.elem "{d634138d-c276-4fc8-924b-40a0ea21d284}" fx.allowed_extensions;

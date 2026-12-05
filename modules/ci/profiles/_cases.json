@@ -146,6 +146,52 @@
     }
   },
   "hosts": {
+    "silverblue-desktop": {
+      "schema": 3,
+      "foundation": "silverblue",
+      "roles": ["developer"],
+      "packages": [],
+      "identity": {
+        "username": "dale",
+        "homeDirectory": "/var/home/dale"
+      },
+      "host": {"formFactor": "desktop"}
+    },
+    "bazzite-desktop": {
+      "schema": 3,
+      "foundation": "bazzite",
+      "roles": [],
+      "packages": [],
+      "capabilities": ["steam", "lutris"],
+      "identity": {
+        "username": "dale",
+        "homeDirectory": "/var/home/dale"
+      },
+      "host": {"formFactor": "desktop", "cpu": "amd", "gpus": ["amd-discrete"]}
+    },
+    "bazzite-hybrid": {
+      "schema": 3,
+      "foundation": "bazzite",
+      "roles": [],
+      "packages": [],
+      "capabilities": ["steam", "lutris"],
+      "identity": {
+        "username": "dale",
+        "homeDirectory": "/var/home/dale"
+      },
+      "host": {"formFactor": "laptop", "cpu": "intel", "gpus": ["intel-integrated", "nvidia-discrete"]}
+    },
+    "finite-reference": {
+      "schema": 3,
+      "foundation": "finite",
+      "roles": [],
+      "packages": [],
+      "identity": {
+        "username": "dale",
+        "homeDirectory": "/var/home/dale"
+      },
+      "host": {}
+    },
     "generic": {
       "schema": 3,
       "foundation": "bluefin",

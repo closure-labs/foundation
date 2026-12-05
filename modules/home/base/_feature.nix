@@ -27,7 +27,6 @@
     "profiles/generation"
     "profiles/editing"
     "home/construction"
-    "providers/determinate"
     "providers/flatpak"
     "apps/firefox"
     "providers/graphics"

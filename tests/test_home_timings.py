@@ -88,7 +88,8 @@ class Timings(unittest.TestCase):
 
     def test_enabled_build_keeps_resource_limits_and_one_realization_command(self):
         with tempfile.TemporaryDirectory() as directory:
-            stage = Path(directory)
+            stage = Path(directory) / "home-manager"
+            stage.mkdir()
             profile = {"identity": {"username": "fixture"}}
             (stage / "profile.json").write_text(json.dumps(profile))
             activation = stage / "generation"
@@ -97,6 +98,9 @@ class Timings(unittest.TestCase):
             commands = []
             def execute(command, timeout):
                 commands.append(command)
+                link = Path(command[command.index("--out-link") + 1])
+                link.unlink(missing_ok=True)
+                link.symlink_to(activation)
                 return subprocess.CompletedProcess(command, 0, str(activation), "")
             for enabled in ("", "1"):
                 with patch.dict(os.environ, FOUNDATION_TIMINGS=enabled, FOUNDATION_BUILD_MEMORY_MAX="5G"), \

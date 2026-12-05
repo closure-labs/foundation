@@ -51,14 +51,19 @@ def main():
         inherit profile;
         modules = [{ xdg.configHome = "/var/home/finite/custom config"; foundation.configRoot = "/shared root/a#b"; }];
       };
+      existingHome = f.lib.mkHomeConfiguration {
+        inherit profile;
+        modules = [({ lib, ... }: { home.stateVersion = lib.mkDefault "25.11"; })];
+      };
       in {
         nh = (builtins.parseFlakeRef home.config.programs.nh.homeFlake).path;
         cli = home.config.home.sessionVariables.FINITE_HOME_FLAKE_PATH;
         stateVersion = home.config.home.stateVersion;
+        existingStateVersion = existingHome.config.home.stateVersion;
       }'''
     real = subprocess.check_output(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression], text=True)
-    assert json.loads(real) == {"nh": "/shared root/a#b", "cli": "/shared root/a#b", "stateVersion": "26.05"}, real
-    print("Config roots: XDG default, shared explicit absolute path, no default environment override, NH-only override and invalid types", flush=True)
+    assert json.loads(real) == {"nh": "/shared root/a#b", "cli": "/shared root/a#b", "stateVersion": "26.05", "existingStateVersion": "25.11"}, real
+    print("Config roots and Home Manager state: XDG and explicit path overrides, compatibility default and existing state version", flush=True)
 
 
 if __name__ == "__main__":

@@ -189,25 +189,25 @@ class ConsumerTests(unittest.TestCase):
 
     def test_template_copies_are_editable_without_changing_sources_or_existing_files(self):
         source = self.base / "read-only-source"
-        (source / "modules").mkdir(parents=True)
-        (source / "templates/default").mkdir(parents=True)
-        relatives = ("profile.json", "customize.nix", "modules/local.nix")
-        sources = {relative: source / ("templates/default/customize.nix" if relative == "customize.nix" else relative)
-                   for relative in relatives}
-        for relative in relatives:
-            path = sources[relative]
+        sources = {
+            "profile.json": source / "profile.json",
+            "customize.nix": source / "templates/default/customize.nix",
+            "modules/local.nix": source / "templates/default/modules/local.nix",
+        }
+        for path in sources.values():
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("original\n")
             path.chmod(0o444)
         output = self.base / "editable-template"
         home.make_template(source, INFO, output, LOCK)
-        for relative in relatives:
+        for relative in sources:
             with self.subTest(relative=relative):
                 destination = output / relative
                 self.assertEqual(destination.stat().st_mode & 0o777, 0o644)
                 destination.write_text("personal\n")
                 destination.chmod(0o440)
         home.make_template(source, INFO, output, LOCK)
-        for relative in relatives:
+        for relative in sources:
             with self.subTest(relative=relative):
                 self.assertEqual(sources[relative].read_text(), "original\n")
                 self.assertEqual(sources[relative].stat().st_mode & 0o777, 0o444)
@@ -220,18 +220,28 @@ class ConsumerTests(unittest.TestCase):
         self.assertIn("foundationPackageSets.nixpkgs-weekly", expected)
         self.assertNotIn("legacyPackages", expected)
 
-    def test_helper_bundle_retains_only_the_required_customization_template(self):
+    def test_new_consumer_pins_state_version_and_migration_uses_the_compatibility_default(self):
+        template = (ROOT / "templates/default/modules/local.nix").read_text()
+        self.assertIn('home.stateVersion = "26.05";', template)
+        self.assertEqual((self.root / "modules/local.nix").read_text(), template)
+        migrated = self.base / "migrated-template"
+        home.make_template(ROOT, INFO, migrated, LOCK, seed_state_version=False)
+        self.assertEqual((migrated / "modules/local.nix").read_text(), (ROOT / "modules/local.nix").read_text())
+
+    def test_helper_bundle_retains_only_the_required_personal_templates(self):
         # This store-copy-only evaluation needs no Nixpkgs, builds or flake fetches.
         # Keep it in fixtures so even focused helper edits check the actual bundle.
         expression = 'let source = builtins.toPath ' + home.nix_value(str(ROOT)) + '; in toString (import (source + "/lib/helper-source.nix") source)'
         helper = Path(json.loads(subprocess.check_output([
             "nix-instantiate", "--eval", "--read-write-mode", "--strict", "--json", "--expr", expression,
         ], text=True)))
-        self.assertEqual(sorted(path.name for path in (helper / "templates/default").iterdir()), ["customize.nix"])
+        self.assertEqual(sorted(str(path.relative_to(helper / "templates/default"))
+                                for path in (helper / "templates/default").rglob("*.nix")),
+                         ["customize.nix", "modules/local.nix"])
         output = self.base / "packaged-template"
         home.make_template(helper, INFO, output, LOCK)
-        self.assertEqual((output / "customize.nix").read_bytes(),
-                         (ROOT / "templates/default/customize.nix").read_bytes())
+        for name in ("customize.nix", "modules/local.nix"):
+            self.assertEqual((output / name).read_bytes(), (ROOT / "templates/default" / name).read_bytes())
 
     def test_templates_preserve_dangling_personal_symlinks(self):
         for relative in ("profile.json", "customize.nix", "modules/local.nix"):
@@ -540,6 +550,7 @@ class ConsumerTests(unittest.TestCase):
         self.assertEqual(home.tree_digest(self.root), digest)
 
     def test_default_build_budget_supports_full_schema_three_profiles(self):
+        (self.base / "activation").symlink_to(self.activation)
         with patch.dict(os.environ), patch.object(home, "validate_staged_profile", return_value=home.read_json(self.root / "profile.json")), patch.object(home, "capture_build", return_value=str(self.activation)) as capture:
             os.environ.pop("FOUNDATION_BUILD_MEMORY_MAX", None)
             self.assertEqual(home.build(self.root), self.activation)
@@ -551,6 +562,7 @@ class ConsumerTests(unittest.TestCase):
         self.assertEqual(command[command.index("--cores") + 1], "1")
 
     def test_explicit_build_budget_retains_job_core_and_swap_limits(self):
+        (self.base / "activation").symlink_to(self.activation)
         for budget in ("6G", "4096M"):
             with self.subTest(budget=budget), patch.dict(os.environ, FOUNDATION_BUILD_MEMORY_MAX=budget), patch.object(home, "validate_staged_profile", return_value=home.read_json(self.root / "profile.json")), patch.object(home, "capture_build", return_value=str(self.activation)) as capture:
                 self.assertEqual(home.build(self.root), self.activation)
@@ -560,6 +572,55 @@ class ConsumerTests(unittest.TestCase):
             self.assertIn("MemorySwapMax=512M", command)
             self.assertEqual(command[command.index("--max-jobs") + 1], "1")
             self.assertEqual(command[command.index("--cores") + 1], "1")
+
+    def test_candidate_root_survives_preparation_stage_rename_and_rollback(self):
+        root = self.base / "another-home"
+        previous = self.base / "previous-generation"
+        metadata = self.base / "source.json"
+        home.write_json(metadata, INFO)
+        profile = {**home.read_json(self.root / "profile.json"), "identity": {}}
+        activation_links = []
+        phases = []
+
+        def realize(command):
+            link = Path(command[command.index("--out-link") + 1])
+            self.assertNotIn("--no-link", command)
+            self.assertEqual(link.parent.parent, root.parent)
+            self.assertTrue((link.parent / "home-manager/profile.json").is_file())
+            link.symlink_to(self.activation)
+            activation_links.append(link)
+            return str(self.activation)
+
+        def prepare(activation):
+            self.assertEqual(activation_links[0].resolve(strict=True), activation)
+            self.assertFalse(root.exists())
+            phases.append("prepare")
+
+        def activate(command):
+            self.assertEqual(activation_links[0].resolve(strict=True), self.activation)
+            if command == [str(self.activation / "activate")]:
+                self.assertTrue((root / "profile.json").is_file())
+                self.assertFalse((activation_links[0].parent / "home-manager").exists())
+                phases.append("activate")
+                raise subprocess.CalledProcessError(1, command)
+            self.assertEqual(command, [str(previous / "activate")])
+            phases.append("rollback")
+
+        with (
+            patch.dict(os.environ, FINITE_FOUNDATION_METADATA=str(metadata)),
+            patch.object(home, "capture", return_value=json.dumps(profile)),
+            patch.object(home, "capture_build", side_effect=realize),
+            patch.object(home, "validate_staged_profile", side_effect=lambda stage: home.read_json(stage / "profile.json")),
+            patch.object(home, "prepare_generation", side_effect=prepare),
+            patch.object(home, "previous_generation", return_value=previous),
+            patch.object(home, "run", side_effect=activate),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            home.initialize(root, self.root / "profile.json")
+
+        self.assertEqual(phases, ["prepare", "activate", "rollback"])
+        self.assertFalse(root.exists())
+        self.assertFalse(activation_links[0].parent.exists())
 
     def test_killed_build_reports_used_budget_without_retrying(self):
         failure = subprocess.CalledProcessError(-signal.SIGKILL, ["nix", "build"])

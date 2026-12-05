@@ -72,7 +72,7 @@ def main():
                 selected_bytes = selected.joinpath("flake.nix").read_bytes()
                 expected = copy.deepcopy(value)
                 expected.update(roles=(["future"] if candidate else []) + ["developer", "it"], packages=["jj", "uv"], capabilities=value.get("capabilities", []),
-                                host={"system": "x86_64-linux", "formFactor": "generic", "cpu": "generic", "gpus": [],
+                                host={"system": "x86_64-linux", "desktop": "gnome", "formFactor": "generic", "cpu": "generic", "gpus": [],
                                       "model": "generic", "camera": False, "fingerprint": False})
                 # Mutable local inputs must never supply unlocked content. Nix may
                 # reject the changed path or reuse its already cached locked source.
@@ -107,7 +107,7 @@ def main():
                     home.write_json(stage / "profile.json", value)
                     actual = home.validate_staged_profile(stage)
                     assert actual == {**value, "roles": ["family", "creative"], "packages": ["jj", "uv"],
-                        "host": {"system": "x86_64-linux", "formFactor": "generic", "cpu": "generic", "gpus": [],
+                        "host": {"system": "x86_64-linux", "desktop": "gnome", "formFactor": "generic", "cpu": "generic", "gpus": [],
                                  "model": "generic", "camera": False, "fingerprint": False}}
                     assert home.read_json(stage / "profile.json") == value
                     assert stage.joinpath("flake.lock").read_bytes() == lock_bytes

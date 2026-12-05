@@ -34,6 +34,7 @@ in {
     lib.mapAttrs (
       _: foundation: {
         inherit (foundation) name template;
+        desktop = foundation.desktop or "gnome";
         profiles = lib.mapAttrs (_: profile: profile.name) (foundation.profiles or {});
         hardware = domainCatalog.homeHardwareNames;
         packages = packageNames;

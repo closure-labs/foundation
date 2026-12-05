@@ -4,11 +4,14 @@ Foundation creates a personal Home Manager flake at `~/.config/home-manager`. It
 
 ## 1. Check your host
 
-Use an x86_64 Linux desktop running Bluefin or Bluefin DX, with:
+Use an x86_64 desktop account, a graphical session, and Nix with `nix-command` and `flakes` enabled. The desktop session and its systemd user manager need a persistent, host-visible `/nix/store`. An isolated Toolbox or rootless store can generate profiles, but native activation requires host-visible generation paths.
 
-- Nix installed and `nix-command` and `flakes` enabled.
-- Homebrew available at `/home/linuxbrew/.linuxbrew`.
-- A regular desktop account and graphical session for Flatpak and the selector.
+| Preset | Image and setup |
+| --- | --- |
+| `finite` | Finite and Finite Dev. The image owns the persistent Nix store and first-login setup. |
+| `bluefin` / `bluefin-dx` | Bluefin Classic and existing Classic DX images. Provision host-visible Nix and retain Bluefin's stock Brew setup at `/home/linuxbrew/.linuxbrew`. Dakota needs separate qualification. |
+| `silverblue` | Fedora Silverblue GNOME. Provision host-visible Nix with SELinux enforcing. The profile has no Homebrew prerequisite. |
+| `bazzite` | Bazzite KDE Desktop Mode. Provision host-visible Nix and retain the image's gaming runtime. Gaming Mode and physical GPU variants require separate validation. |
 
 Run Foundation commands as your desktop user, not with `sudo`. If `~/.config/home-manager` already exists, use [Configuration](CONFIGURATION.md) or the [migration instructions](MIGRATION.md#adopt-foundation-in-a-legacy-configuration).
 
@@ -18,7 +21,7 @@ For a household desktop:
 
 ```sh
 nix run github:closure-labs/foundation/main#home-profile -- \
-  --foundation bluefin --roles family,media --form-factor desktop \
+  --foundation finite --roles family,media --form-factor desktop \
   --format json > "$HOME/foundation-profile.json"
 ```
 
@@ -26,12 +29,12 @@ For a work laptop:
 
 ```sh
 nix run github:closure-labs/foundation/main#home-profile -- \
-  --foundation bluefin-dx --roles developer --packages jj \
+  --foundation silverblue --roles developer --packages jj \
   --form-factor laptop --cpu intel --gpus intel-integrated \
   --format json > "$HOME/foundation-profile.json"
 ```
 
-Choose flags that match your machine; Foundation does not detect hardware. The generator fills in your current account identity. It prints a profile without initializing or activating a home. JSON and the default YAML output are both accepted by the initializer.
+Choose flags that match your machine. The generator fills in your current account identity. It reads a Finite image marker when available and reports a mismatch on recognized stock desktops without using detection to select the profile. JSON and the default YAML output are both accepted by the initializer.
 
 Review [roles, capabilities and host values](PROFILES.md) before continuing. Keep the profile file outside the configuration directory that initialization will create.
 
@@ -51,9 +54,15 @@ nix run github:closure-labs/foundation/main#home-init -- \
   --profile "$HOME/foundation-profile.json"
 ```
 
-Initialization creates the personal flake, provisions required shared Homebrew tools, and activates the built generation. Its `flake.nix` tracks `main`, while `flake.lock` records the exact Foundation revision, content hash and dependency pins. Later commits are adopted only through an explicit update; a version release is not required.
+Initialization creates the personal flake, runs any image-specific generation preparation, and activates the built generation. Its `flake.nix` tracks `main`, while `flake.lock` records the exact Foundation revision, content hash and dependency pins. Later commits are adopted through an explicit update.
 
 After activation, open a new terminal and follow [Configuration](CONFIGURATION.md) to change selections and add personal settings.
+
+## Qualify a workstation image
+
+Record the image digest or deployment commit and the Foundation revision. On a fresh, disposable installation, complete the prerequisite Nix setup and activate Foundation from the actual graphical desktop. Run `bash tests/atomic-desktop-smoke.sh` from a checkout of that revision, then run `foundation home apply` again and repeat the smoke check. Reboot into the same image and repeat it to verify the user service environment and store paths persist. Open a sandboxed application's file picker and start a screen-share session to exercise the selected portal backend.
+
+Before testing rollback, apply a second generation with a harmless change to personal configuration. From the same desktop account, activate the prior generation and pass its recorded store path to `bash tests/atomic-desktop-smoke.sh /nix/store/…-home-manager-generation`. Compare the output and the installed Flatpak lists across the two runs. On Bazzite, check the desktop launcher lists one Steam and one Lutris, then launch them through the desktop. Use a physical machine for Gaming Mode, Vulkan, NVIDIA and hybrid graphics. The Finite image repository already exercises the fresh and image-upgrade paths in its qualification VMs.
 
 ## Use a source checkout
 
@@ -70,4 +79,4 @@ FINITE_HOME_FLAKE_PATH="$PWD" nix run path:.#foundation -- home check
 FINITE_HOME_FLAKE_PATH="$PWD" nix run path:.#foundation -- home apply
 ```
 
-The second command activates the checkout and provisions shared Brew tools. Maintain its source and dependency pins explicitly; staged updates target importing personal flakes. See [Configuration](CONFIGURATION.md#pin-a-source-checkout) for an immutable local input instead.
+The second command activates the checkout and runs preparation for its declared image. Maintain its source and dependency pins explicitly. Staged updates target importing personal flakes. See [Configuration](CONFIGURATION.md#pin-a-source-checkout) for an immutable local input.

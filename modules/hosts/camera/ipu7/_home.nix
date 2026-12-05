@@ -1,12 +1,11 @@
-{ config, lib, pkgs, foundationHost ? null, ... }:
+{ config, lib, pkgs, ... }:
 let
   installer = import ./_system-package.nix { inherit pkgs; };
 in {
-  options.foundation.ipu7.system.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = foundationHost != null && foundationHost.camera;
-    description = "Install the shared IPU7 camera policy through an explained sudo request; unchanged policy skips sudo.";
-  };
+  options.foundation.ipu7.system.enable = lib.mkEnableOption ''
+    activation-time installation of the shared IPU7 camera policy.
+    Installation can request sudo to manage root-owned WirePlumber files
+  '';
   config = {
     home.packages = [ installer ];
     # Hardware detection is runtime-only. No capture or legacy repair occurs.
