@@ -95,6 +95,13 @@ This policy does not manage Flatpak, Homebrew or independently supplied inputs.
 
 The catalog envelope version and profile schema are distinct. Read `profileSchema` and `profileCapabilities` when selecting a writer or editor; do not infer support from the envelope version. Only schema-3 home profiles are supported; older consumers must replace their profile before updating (see [Migration](MIGRATION.md)).
 
+The current catalog adds `packageGroups`, keyed by IDs such as `base`,
+`office` and `media`. Each group includes its label, display order,
+common-profile flag, application IDs, selectable capability and package IDs,
+and the graphical, binary, launcher and other subsets. Package and
+capability records reference their category with `group`. These fields are
+additive and do not add a profile schema field or change activation.
+
 Change previews accept optional `roles`, `packages` and `capabilities` arguments. They describe changes; the controller owns approval, building and activation. The CLI's approval token binds the preview to its exact configuration and locked source.
 
 The pure entry points under [lib/](../lib/) remain compatible façades over feature-owned implementations. Profile generation evaluates bundled normalization without evaluating the full flake or fetching Nixpkgs.

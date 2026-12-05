@@ -34,7 +34,26 @@ Examples of capabilities you can add without selecting another role:
 | `steam`, `heroic`, `lutris` | Individual game launchers |
 | `chromium`, `camera-controls` | Chromium, camera controls |
 
-Optional package IDs are `hack-font`, `herdr`, `jj`, `opencode` and `uv`.
+### Browse package groups
+
+`foundation home configure` groups both the packages and capability pickers
+by use. For example, **Office** includes the Mail capability (Thunderbird)
+and Presentations (Marp); **Media** includes VLC, OBS and Kdenlive; and
+**Development** includes command-line choices such as Jujutsu and uv.
+**Base** lists the common applications included in every profile, including
+Firefox, Neovim, Bitwarden and its CLI, and the existing desktop utilities.
+
+The group is a browsing category, not a new install-all switch. Choose
+individual capabilities, standalone packages or roles as before. Existing
+profiles keep their selections and providers. The catalog distinguishes
+graphical applications, binaries, launchers and other entries:
+
+```sh
+nix eval path:.#lib.homeCatalog.packageGroups --json
+```
+
+This inventory covers Foundation's application catalog, not every executable
+in Home Manager's dependency closure or tools installed by the host OS.
 
 Use the [configuration selector](CONFIGURATION.md#change-roles-and-applications) to browse the catalog for your locked Foundation release. Contributors can inspect the complete [capability declarations](../modules/capabilities/) and [application declarations](../modules/apps/). Removing an explicit capability does not remove an application still required by a role.
 

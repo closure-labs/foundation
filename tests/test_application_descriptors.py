@@ -19,6 +19,7 @@ class ApplicationDescriptorTests(unittest.TestCase):
             ("bitwarden", "bitwarden-desktop", "nixpkgs-weekly"),
             ("nextcloud", "nextcloud-client", "nixpkgs-weekly"),
             ("libreoffice", "libreoffice", "nixpkgs-weekly"),
+            ("thunderbird", "thunderbird", "nixpkgs"),
         ):
             with self.subTest(name=name):
                 descriptor = evaluate(f'builtins.removeAttrs (import {ROOT}/modules/apps/{name}/_feature.nix) ["configuration"]')

@@ -38,6 +38,34 @@ def evaluate(expression, check=True):
 
 
 class CatalogTests(unittest.TestCase):
+    def test_groups_cover_catalog_and_report_existing_base(self):
+        data = evaluate(f'''let
+          catalog = import {ROOT}/lib/profile-catalog.nix {{ domainCatalog = domain; inherit lib; version = "fixture"; }};
+          composition = import {ROOT}/lib/profile-drafts {{ catalog = domain; }};
+          default = builtins.fromJSON (builtins.readFile {ROOT}/profile.json);
+        in {{
+          inherit (catalog) packageGroups capabilities packages;
+          base = (composition.resolve default).applicationIds;
+          applications = builtins.attrNames composition.contract.applications;
+        }}''')
+        groups = data["packageGroups"]
+        self.assertEqual(groups["base"]["applications"], data["base"])
+        self.assertEqual([name for name, group in groups.items() if group["common"]], ["base"])
+        self.assertEqual(sorted(app for group in groups.values() for app in group["applications"]),
+                         data["applications"])
+        self.assertEqual(sorted(pkg for group in groups.values() for pkg in group["optionalPackages"]),
+                         sorted(data["packages"]))
+        for group in groups.values():
+            self.assertEqual(sorted(sum([group[k] for k in ("graphical", "binaries", "launchers", "other")], [])),
+                             group["applications"])
+        self.assertIn("thunderbird", groups["office"]["graphical"])
+        self.assertIn("obs", groups["media"]["graphical"])
+        self.assertIn("jj", groups["development"]["binaries"])
+        self.assertIn("bitwarden-cli", groups["base"]["binaries"])
+        self.assertIn("hack-font", groups["desktop"]["other"])
+        self.assertEqual(data["capabilities"]["mail"]["group"], "office")
+        self.assertEqual(data["packages"]["uv"]["group"], "development")
+
     def test_all_existing_work_roles_are_professional(self):
         data = evaluate("{ inherit (domain) classifications classificationNames; catalog = project domain; }")
         self.assertEqual(data["classificationNames"], ["professional", "personal"])
@@ -187,11 +215,13 @@ else:
         rows = packages[packages.index("FALSE"):]
         ids = rows[4::5]
         self.assertEqual(ids, [
-            "firefox", "ungoogled-chromium", "element", "lazygit", "lazyssh",
-            "hack-font", "herdr", "jj", "opencode", "uv", "1password", "1password-cli",
-            "zoom", "chatgpt-desktop", "claude-desktop", "codex-cli", "claude-code",
+            "firefox", "lazygit", "herdr", "jj", "uv", "lazyssh", "ungoogled-chromium",
+            "hack-font", "element", "zoom", "1password", "1password-cli", "opencode",
+            "chatgpt-desktop", "claude-desktop", "codex-cli", "claude-code",
         ])
-        self.assertEqual(rows[1::5], ["Browsers", "Browsers", "Team chat", "Terminal tools", "Terminal tools"] + [""] * 12)
+        self.assertEqual(rows[1::5], ["Base"] + ["Development"] * 4 + ["IT and support"]
+                         + ["Desktop and browsers"] * 2 + ["Communication"] * 2
+                         + ["Security"] * 2 + ["AI"] * 5)
         self.assertEqual(rows[0::5], ["TRUE" if package == "uv" else "FALSE" for package in ids])
         self.assertEqual(events[-1], ["foundation-home-apply", "--roles", "developer,support", "--packages", "firefox,jj,uv", "--capabilities", "recording", "--approve-preview", "a" * 64])
 
@@ -217,6 +247,9 @@ else:
         catalog = copy.deepcopy(self.catalog)
         catalog["roles"] = {"support": {**catalog["roles"]["support"], "label": "Custom Support", "classification": None}}
         catalog["packages"] = {"uv": catalog["packages"]["uv"]}
+        # A new editor can still use a previously published catalog.
+        catalog.pop("packageGroups")
+        catalog["packages"]["uv"].pop("group")
         catalog["packages"]["uv"].pop("category")
         self.catalog_path.write_text(json.dumps(catalog))
         result, events = self.run_selector()
@@ -270,7 +303,12 @@ else:
         self.assertEqual(result.returncode, 0, result.stderr)
         dialog = events[2]
         rows = dialog[dialog.index("FALSE"):]
-        checked = dict(zip(rows[3::4], rows[0::4]))
+        self.assertIn("--column=Category", dialog)
+        checked = dict(zip(rows[4::5], rows[0::5]))
+        groups = dict(zip(rows[4::5], rows[1::5]))
+        self.assertEqual(groups["mail"], "Office")
+        self.assertEqual(groups["recording"], "Media")
+        self.assertEqual(groups["essentials"], "Base")
         self.assertEqual(checked["office"], "FALSE")
         self.assertEqual(checked["essentials"], "FALSE")
         self.assertEqual(checked["recording"], "TRUE")
