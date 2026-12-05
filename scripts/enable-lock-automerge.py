@@ -17,6 +17,8 @@ def validate(pr, files, rules, bot, repository):
         raise ValueError('Unexpected dependency PR identity or branches')
     if not files or not set(files) <= {'.tack/pins.toml', '.tack/pins.lock.json'}:
         raise ValueError('Dependency PR changes unexpected files')
+    if not any(r['type'] == 'merge_queue' for r in rules):
+        raise ValueError('main must require the merge queue in an active ruleset')
     reviews = [r['parameters'] for r in rules if r['type'] == 'pull_request']
     checks = [c for r in rules if r['type'] == 'required_status_checks'
               for c in r['parameters']['required_status_checks']]
@@ -42,7 +44,7 @@ def main():
     validate(pr, files, api(f'repos/{repo}/rules/branches/main'),
              os.environ['EXPECTED_BOT'], repo)
     subprocess.run(['gh', 'pr', 'merge', str(number), '--repo', repo, '--auto',
-                    '--squash', '--match-head-commit', pr['head']['sha']], check=True)
+                    '--match-head-commit', pr['head']['sha']], check=True)
 
 
 if __name__ == '__main__':

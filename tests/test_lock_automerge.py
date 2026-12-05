@@ -17,7 +17,7 @@ class LockAutoMergeTests(unittest.TestCase):
             {'type': 'pull_request', 'parameters': {'required_approving_review_count': 1,
              'dismiss_stale_reviews_on_push': True}},
             {'type': 'required_status_checks', 'parameters': {'required_status_checks': [
-             {'context': 'CI gate', 'integration_id': 15368}]}}]
+             {'context': 'CI gate', 'integration_id': 15368}]}}, {'type': 'merge_queue'}]
 
     def validate(self, files=None):
         module.validate(self.pr, files or ['.tack/pins.lock.json'], self.rules,
@@ -41,7 +41,7 @@ class LockAutoMergeTests(unittest.TestCase):
 
     def test_missing_protection(self):
         original = copy.deepcopy(self.rules)
-        for rules in [[], original[:1], original[1:]]:
+        for rules in [[], original[:2], original[1:], [original[0], original[2]]]:
             self.rules = rules
             with self.assertRaises(ValueError):
                 self.validate()

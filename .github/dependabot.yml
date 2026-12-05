@@ -1,4 +1,5 @@
 version: 2
+# Tack input proposals are owned by lock-update.yml; this bot updates Actions only.
 updates:
   - package-ecosystem: github-actions
     directory: /
