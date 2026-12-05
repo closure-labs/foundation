@@ -27,6 +27,7 @@ MAIN_BRANCH = "main"
 CORE = {"den", "gen", "devenv", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "home-manager", "determinate", "nix-flatpak", "nixGL"}
 EXCLUDED = {".git", ".jj", ".agents", ".aws", ".codex", ".direnv", ".devenv", "result"}
 REFERENCE = re.compile(r'^(\s*(?:inputs\.)?foundation\.url = ")github:closure-labs/foundation/(main|latest-release|[a-f0-9]{40}|v[0-9]+\.[0-9]+\.[0-9]+)(";)$', re.MULTILINE)
+SOFTWARE_ATTRIBUTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_+'-]*(?:\.[A-Za-z0-9_][A-Za-z0-9_+'-]*)*")
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -679,13 +680,13 @@ def read_editor(root, *, preview=False, roles=None, packages=None, capabilities=
         return result
 
 
-def build(stage):
+def build(stage, *, normalize=True):
     memory_max = os.environ.get("FOUNDATION_BUILD_MEMORY_MAX", "5G")
     if not re.fullmatch(r"[1-9][0-9]*[MG]", memory_max):
         raise ValueError("FOUNDATION_BUILD_MEMORY_MAX must be a positive M or G budget, such as 5G")
     submitted = read_json(stage / "profile.json")
     profile = validate_staged_profile(stage)
-    if profile != submitted:
+    if normalize and profile != submitted:
         write_staged_profile(stage, profile)
     installable = f"{path_flake(stage)}#homeConfigurations.{profile['identity']['username']}.activationPackage"
     # The staging tree can be renamed during activation. Keep its generation
@@ -733,7 +734,7 @@ def prepare_generation(activation):
 
 
 @timing("commit-and-activation")
-def commit_stage(root, stage, original, activation, replace_tree=False, expected_profile_hash=None, replace_customization=False):
+def commit_stage(root, stage, original, activation, replace_tree=False, expected_profile_hash=None, replace_customization=False, *, profile_only=False):
     if (tree_digest(root) if root.exists() else None) != original:
         raise ValueError("Configuration changed during the build; nothing installed")
     if expected_profile_hash is not None and profile_hash(root) != expected_profile_hash:
@@ -743,6 +744,8 @@ def commit_stage(root, stage, original, activation, replace_tree=False, expected
     backup = root.with_name(root.name + ".previous." + stamp)
     consumer = root.exists() and not replace_tree
     committed_files = ("flake.nix", "flake.lock", "foundation.json", "finite-template.json", "profile.json")
+    if profile_only:
+        committed_files = ("profile.json",)
     # An explicitly reviewed workstation conversion can include its GUI bindings.
     # Ordinary updates and role edits leave this user-owned module untouched.
     if replace_customization:
@@ -1112,6 +1115,61 @@ def apply(root, roles=None, packages=None, check=False, capabilities=None, previ
                 commit_stage(root, stage, original, activation, expected_profile_hash=raw_hash)
 
 
+def valid_software_attribute(name):
+    return isinstance(name, str) and len(name) <= 255 and SOFTWARE_ATTRIBUTE.fullmatch(name) is not None
+
+
+def software_packages(root):
+    profile = read_json(root / "profile.json")
+    require_helper_schema(profile)
+    packages = profile.get("softwarePackages", [])
+    if (not isinstance(packages, list) or not all(map(valid_software_attribute, packages))
+            or len(packages) != len(set(packages))):
+        raise ValueError("Invalid Foundation softwarePackages list: use unique Nixpkgs attribute paths")
+    return profile, sorted(packages)
+
+
+def software_source(root):
+    # Match the consumer's lock, even if the installed helper is newer.
+    expression = "let root = builtins.getFlake " + nix_value(path_flake(root.resolve())) + ''';
+      target = root.inputs.foundation or root;
+    in if (target.lib.profileCapabilities.softwarePackages or 0) != 1
+    then throw "Update the consumer's Foundation input before using its software center"
+    else toString target.lib.inputs.nixpkgs.outPath'''
+    source = capture(["nix", "eval", "--impure", "--raw", "--no-update-lock-file", "--expr", expression])
+    if not Path(source).is_absolute() or "\n" in source:
+        raise ValueError("The locked Foundation input did not return a Nixpkgs source path")
+    return source
+
+
+def edit_software(root, action, name, *, check=False):
+    if action not in ("install", "remove") or not valid_software_attribute(name):
+        raise ValueError("Expected a Nixpkgs attribute path, such as ripgrep or kdePackages.kate")
+    with locked(root):
+        original = tree_digest(root)
+        raw_hash = profile_hash(root)
+        with tempfile.TemporaryDirectory(prefix=".foundation-software-", dir=root.parent) as temp:
+            stage = Path(temp) / "home-manager"
+            copy_configuration(root, stage)
+            profile, installed = software_packages(stage)
+            selected = set(installed)
+            if action == "install":
+                selected.add(name)
+            else:
+                selected.discard(name)
+            updated = sorted(selected)
+            if updated == installed:
+                return
+            software_source(stage)
+            write_staged_profile(stage, {**profile, "softwarePackages": updated})
+            activation = build(stage, normalize=False)
+            if tree_digest(root) != original or profile_hash(root) != raw_hash:
+                raise ValueError("Configuration changed during the build; nothing installed")
+            if not check:
+                prepare_generation(activation)
+                commit_stage(root, stage, original, activation, expected_profile_hash=raw_hash, profile_only=True)
+
+
 def status(root, machine=False, notify=False, review=False):
     lock = read_json(root / "flake.lock")
     if "foundation" not in lock["nodes"][lock["root"]].get("inputs", {}):
@@ -1207,6 +1265,14 @@ def main():
     item = sub.add_parser("template")
     for field in ("source", "metadata", "output"):
         item.add_argument("--" + field, required=True, type=Path)
+    software = sub.add_parser("software", help="Manage software selected from Foundation's locked stable Nixpkgs")
+    software_commands = software.add_subparsers(dest="software_command", required=True)
+    software_commands.add_parser("list", help="List software center selections as JSON")
+    software_commands.add_parser("source", help="Print the locked stable Nixpkgs source path")
+    for action in ("install", "remove"):
+        operation = software_commands.add_parser(action)
+        operation.add_argument("attribute")
+        operation.add_argument("--check", action="store_true", help="Build the candidate generation without activating")
     args = parser.parse_args()
     try:
         if args.command == "profile":
@@ -1243,6 +1309,13 @@ def main():
                 result = apply(root, args.roles, args.packages, args.check, args.capabilities, args.preview, args.approve_preview)
                 if args.preview:
                     print(json.dumps(result, sort_keys=True))
+        elif args.command == "software":
+            if args.software_command == "list":
+                print(json.dumps(software_packages(root)[1]))
+            elif args.software_command == "source":
+                print(software_source(root))
+            else:
+                edit_software(root, args.software_command, args.attribute, check=args.check)
         else:
             status(root, args.json, args.notify, args.review)
         return 0

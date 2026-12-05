@@ -26,6 +26,10 @@ inputs: let
       home-update = applications.homeUpdate;
       home-migrate = applications.homeMigrate;
       app-status = applications.appStatus;
+      xinux-software-center = import ../../apps/xinux-software-center/_package.nix {
+        pkgs = inputs.nixpkgs-unstable.legacyPackages.${system};
+        foundationCommand = applications.foundation;
+      };
     };
     apps.${system} = let
       app = package: { type = "app"; program = pkgs.lib.getExe package; };

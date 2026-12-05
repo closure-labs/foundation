@@ -61,6 +61,11 @@ in
       "flake/exports"
       "home/commands"
     ];
+    xinux-software-center = check [
+      "apps/xinux-software-center"
+      "home/commands"
+      "home/construction"
+    ];
   };
   fullChecks = plans.full.checks;
 }

@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Offer Xinux Software Center as an optional GTK package browser. Store selections use Foundation's Home Manager generation and its locked Nixpkgs.
+
 - Group the Home Manager application catalog and configuration picker by use, including a shared Base group. Existing profile choices and package providers are unchanged.
 
 - Move Foundation inputs to Tack with independently updateable app groups and opt-in 1Password, Zoom, and AI packages.

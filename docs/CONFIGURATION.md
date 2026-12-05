@@ -34,6 +34,14 @@ foundation home apply --roles developer,creative --packages jj --capabilities re
 
 See [Profiles and hardware](PROFILES.md) for the available choices and [Migration](MIGRATION.md) for older profiles.
 
+## Browse Nixpkgs with Xinux Software Center
+
+Select **Nix Software Center** under **Desktop and browsers** in `foundation home configure`, then build and apply the selection. Open **Nix Software Center** from your desktop menu. The GTK launcher prefers Wayland when available.
+
+Install and remove applications from the software center to update `softwarePackages` in your personal `profile.json`. Foundation resolves those Nixpkgs attributes through its locked stable package set and uses the usual build-before-activation transaction. Keep hand-written package choices, graphics and package overrides, and other settings in `customize.nix`.
+
+The first launch after a Nixpkgs revision change indexes that revision and caches the result locally. Use `foundation home software list` to inspect the packages managed by the software center. The normal Foundation update workflow advances the pinned package set and applies the resulting generation.
+
 ## Add personal Nix settings
 
 Add settings to an existing module such as `customize.nix`. For example:

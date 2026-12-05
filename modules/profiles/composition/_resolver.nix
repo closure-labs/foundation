@@ -62,7 +62,10 @@
           roles = ordered contract.roles profile.roles;
           packages = ordered catalog.packagesByName profile.packages;
           capabilities = ordered contract.capabilities requested;
-        };
+        }
+        // (if profile ? softwarePackages then {
+          softwarePackages = (import ../../../lib/software-packages.nix) profile.softwarePackages;
+        } else {});
   declarationsFor = applications: ids:
     builtins.sort builtins.lessThan (map (id: applications.${id}.declaration) ids);
   resolve = profile: let

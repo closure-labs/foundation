@@ -35,6 +35,7 @@ in rec {
   homeApply = command "foundation-home-apply" "apply";
   homeUpdate = command "foundation-home-update" "update";
   homeMigrate = command "foundation-home-migrate" "migrate";
+  homeSoftware = command "foundation-home-software" "software";
   configure = pkgs.writeShellApplication {
     name = "foundation-configure";
     runtimeInputs = with pkgs; [coreutils jq zenity homeApply];
@@ -44,7 +45,7 @@ in rec {
     name = "foundation";
     text = ''
       usage() {
-        echo 'Usage: foundation home <check|apply|update|init|profile|configure|migrate|status|camera|bootloader> [arguments]'
+        echo 'Usage: foundation home <check|apply|update|init|profile|configure|migrate|software|status|camera|bootloader> [arguments]'
       }
       case "''${1:-}" in
         -h|--help) usage; exit 0 ;;
@@ -62,6 +63,7 @@ in rec {
         profile) shift; exec ${homeProfile}/bin/foundation-home-profile "$@" ;;
         configure) shift; exec ${configure}/bin/foundation-configure "$@" ;;
         migrate) shift; exec ${homeMigrate}/bin/foundation-home-migrate "$@" ;;
+        software) shift; exec ${homeSoftware}/bin/foundation-home-software "$@" ;;
         status) shift; exec ${appStatus}/bin/foundation-app-status "$@" ;;
         *) usage >&2; exit 2 ;;
       esac
