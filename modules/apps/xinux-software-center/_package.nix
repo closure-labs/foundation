@@ -112,6 +112,7 @@ in
     postBuild = ''
       rm "$out/bin/nix-software-center"
       makeWrapper "${gui}/bin/nix-software-center" "$out/bin/nix-software-center" \
-        --prefix PATH : "${lib.makeBinPath [foundationCommand]}"
+        --prefix PATH : "${lib.makeBinPath [foundationCommand]}" \
+        --suffix PATH : /nix/var/nix/profiles/default/bin
     '';
   }
