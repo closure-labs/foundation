@@ -30,7 +30,7 @@ let
     desktop = {
       label = "Desktop and browsers"; order = 60;
       capabilities = [ "camera-controls" "chromium" "desktop-comforts" "web-apps" ];
-      standalone = [ "hack-font" "ungoogled-chromium" ];
+      standalone = [ "hack-font" "ungoogled-chromium" "xinux-software-center" ];
     };
     communication = {
       label = "Communication"; order = 70;

@@ -55,6 +55,8 @@ graphical applications, binaries, launchers and other entries:
 nix eval path:.#lib.homeCatalog.packageGroups --json
 ```
 
+Select `xinux-software-center` in **Desktop and browsers** to browse Nixpkgs and add packages to your Foundation generation. See [Browse Nixpkgs with Xinux](CONFIGURATION.md#browse-nixpkgs-with-xinux-software-center).
+
 This inventory covers Foundation's application catalog, not every executable
 in Home Manager's dependency closure or tools installed by the host OS.
 

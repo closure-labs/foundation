@@ -3,8 +3,11 @@ set -euo pipefail
 cli="${1:?foundation executable required}"
 "$cli" --help
 "$cli" home --help
-for action in check apply update init profile configure migrate status camera; do
+for action in check apply update init profile configure migrate software status camera; do
   "$cli" home "$action" --help >/dev/null
+done
+for operation in list source install remove; do
+  "$cli" home software "$operation" --help >/dev/null
 done
 for args in '' 'home' 'unknown' 'home unknown' 'update'; do
   read -r -a words <<< "$args"

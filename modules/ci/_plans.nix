@@ -10,6 +10,7 @@
     "check-tack-pins"
     "ci-graph"
     "consumer-template"
+    "xinux-software-center"
   ];
   automation.checks = [
     "profile-generation"

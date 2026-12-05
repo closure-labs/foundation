@@ -54,6 +54,25 @@ in
       '';
   nixgl-wrapper = import ../../tests/nixgl-wrapper.nix { foundation = inputs.self; };
   desktop-icons = import ../../tests/icon-packages.nix { foundation = inputs.self; };
+  xinux-software-center =
+    let
+      softwareCenter = inputs.self.packages.${system}.xinux-software-center;
+      selected = api.mkHomeConfiguration {
+        profile = profile // {
+          packages = [ "xinux-software-center" ];
+          softwarePackages = [ "hello" ];
+        };
+      };
+      installed = map (pkg: pkg.outPath) selected.config.home.packages;
+      launcher = selected.config.lib.nixGL.wrap softwareCenter;
+    in
+    assert builtins.elem launcher.outPath installed;
+    assert builtins.elem pkgs.hello.outPath installed;
+    pkgs.runCommand "foundation-xinux-software-center-check" { } ''
+      test -x ${launcher}/bin/nix-software-center
+      test -f ${launcher}/share/applications/uz.xinux.NixSoftwareCenter.desktop
+      touch "$out"
+    '';
   profile-generation =
     pkgs.runCommand "foundation-profile-generation"
       {

@@ -17,7 +17,10 @@ in
       then foundation.lib.inputs.${app.pin}.packages.${system}
       else sources.${app.pin or app.input};
     path = lib.splitString "." app.attribute;
-    package = lib.attrByPath path null source;
+    package =
+      if (app.recipe or null) == "foundation-xinux-software-center"
+      then foundation.packages.${system}.xinux-software-center
+      else lib.attrByPath path null source;
   in {
     inherit (app) input attribute;
     available = lib.isDerivation package;

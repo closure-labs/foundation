@@ -70,7 +70,7 @@ in {
             FINITE_ROLES = lib.concatStringsSep "," canonicalRoles;
           };
         };
-        imports = foundationModules ++ [./_config-root.nix];
+        imports = foundationModules ++ [./_config-root.nix ./_software.nix];
       };
     };
   };
