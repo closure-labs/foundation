@@ -1,9 +1,25 @@
-name: Update Nix dependencies
+name: Propose Tack input updates
 
 on:
   schedule:
     - cron: '23 */4 * * *'
+    - cron: '41 8 * * 1'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Rolling refresh, paired stable release, or exact fixed-pin update'
+        type: choice
+        options: [rolling, stable, exact]
+        default: rolling
+      pin:
+        description: 'Fixed pin (only for exact mode)'
+        type: choice
+        options: [devenv, import-tree, tack-tool]
+        default: devenv
+      revision:
+        description: 'Full upstream commit SHA (required in exact mode)'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -12,19 +28,32 @@ concurrency:
   group: update-nix-dependencies
   cancel-in-progress: false
 
+env:
+  UPDATE_MODE: ${{ github.event_name == 'schedule' && github.event.schedule == '41 8 * * 1' && 'stable' || inputs.mode || 'rolling' }}
+  EXACT_PIN: ${{ inputs.pin }}
+  EXACT_REVISION: ${{ inputs.revision }}
+
 jobs:
-  update:
+  resolve:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
       - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
-      - name: Refresh dependency pins
-        run: python3 scripts/update-locks.py
+      - name: Resolve input changes with Tack
+        run: |
+          case "$UPDATE_MODE" in
+            rolling) python3 scripts/update-locks.py ;;
+            stable) python3 scripts/advance-home-release.py ;;
+            exact) python3 scripts/update-locks.py --pin="$EXACT_PIN" --revision="$EXACT_REVISION" ;;
+            *) exit 2 ;;
+          esac
       - name: Detect changed pins
         id: changes
         run: |
@@ -36,8 +65,61 @@ jobs:
         run: |
           nix develop --no-update-lock-file path:.#ci --command bash tests/ci.sh
           bash tests/nix-check.sh
-      - name: Create repository-scoped Decider token
+      - name: Stage only the two validated pin files
         if: steps.changes.outputs.changed == 'true'
+        run: |
+          mkdir "$RUNNER_TEMP/tack-proposal"
+          cp .tack/pins.toml .tack/pins.lock.json "$RUNNER_TEMP/tack-proposal/"
+      - name: Retain the candidate for this attempt
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tack-proposal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tack-proposal/
+          if-no-files-found: error
+          retention-days: 2
+
+  propose:
+    if: github.ref == 'refs/heads/main' && needs.resolve.outputs.changed == 'true'
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Load the candidate from this attempt
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: tack-proposal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tack-proposal
+      - name: Verify and stage the proposal without evaluating candidate code
+        id: proposal
+        run: |
+          set -euo pipefail
+          case "$UPDATE_MODE:$EXACT_PIN" in
+            rolling:*) branch=automation/flake-lock; summary='update Tack inputs' ;;
+            stable:*) branch=automation/stable-home-release; summary='advance stable Home Manager and Nixpkgs' ;;
+            exact:devenv|exact:import-tree|exact:tack-tool)
+              branch="automation/tack-$EXACT_PIN"; summary="update the $EXACT_PIN Tack pin" ;;
+            *) exit 2 ;;
+          esac
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          src="$RUNNER_TEMP/tack-proposal"
+          test "$(find "$src" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)" = "$(printf 'pins.lock.json\npins.toml')"
+          for name in pins.toml pins.lock.json; do
+            test -f "$src/$name"
+            test ! -L "$src/$name"
+            test "$(wc -c < "$src/$name")" -le 1048576
+            install -m 0644 "$src/$name" ".tack/$name"
+          done
+          python3 tests/check-tack-pins.py flake.lock .tack/pins.toml .tack/pins.lock.json
+          if git diff --quiet -- .tack/pins.toml .tack/pins.lock.json; then
+            echo 'Candidate does not change Tack pins' >&2
+            exit 1
+          fi
+          printf 'branch=%s\nsummary=%s\n' "$branch" "$summary" >> "$GITHUB_OUTPUT"
+      - name: Create repository-scoped Decider token
         id: decider
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -48,7 +130,6 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Verify Decider identity
-        if: steps.changes.outputs.changed == 'true'
         env:
           APP_SLUG: ${{ steps.decider.outputs.app-slug }}
           EXPECTED_BOT: ${{ vars.DECIDER_BOT_LOGIN }}
@@ -56,7 +137,6 @@ jobs:
           test -n "$EXPECTED_BOT"
           test "${APP_SLUG}[bot]" = "$EXPECTED_BOT"
       - name: Open a reviewed dependency update
-        if: steps.changes.outputs.changed == 'true'
         id: pr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
@@ -65,18 +145,19 @@ jobs:
           add-paths: |
             .tack/pins.toml
             .tack/pins.lock.json
-          branch: automation/flake-lock
+          branch: ${{ steps.proposal.outputs.branch }}
           delete-branch: true
-          commit-message: 'chore(deps): update Nix dependencies'
-          title: 'chore(deps): update Nix dependencies'
+          commit-message: 'chore(deps): ${{ steps.proposal.outputs.summary }}'
+          title: 'chore(deps): ${{ steps.proposal.outputs.summary }}'
           body: |
-            Refreshes Tack pins after fixture checks, workflow lint, default-profile
-            build, and selectable-profile evaluation pass with the new pins.
+            Tack resolved these inputs. Fixtures, workflow lint, the default-profile
+            build, and selectable-profile evaluation passed before proposal creation.
 
-            Auto-merge waits for a human approval and the required CI gate.
-            New revisions dismiss stale approvals under the main branch ruleset.
-      - name: Enable approval-gated auto-merge
-        if: steps.pr.outputs.pull-request-number != '' && steps.pr.outputs.pull-request-operation != 'closed'
+            The normal PR and merge-queue gates still apply. Rolling updates
+            enable approval-gated auto-merge; stable-series and exact-pin
+            proposals require a maintainer to queue them after approval.
+      - name: Enable approval-gated auto-merge for rolling updates
+        if: env.UPDATE_MODE == 'rolling' && steps.pr.outputs.pull-request-number != '' && steps.pr.outputs.pull-request-operation != 'closed'
         env:
           GH_TOKEN: ${{ steps.decider.outputs.token }}
           PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}

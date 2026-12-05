@@ -91,20 +91,34 @@ queue as `main` moves. GitHub runs full validation on the combined commit
 through `merge_group`. Allow enough queue time for the full CI run. Use
 **Merge when ready** after approval to let GitHub queue the PR.
 
-## Scheduled Tack updates
+## Tack input proposals
 
-`lock-update.yml` checks every four hours (23 minutes past the hour, UTC), and
-supports manual dispatch. It refreshes Tack pins and synchronizes `gen`
-with Den's tested revision. Unchanged pins skip validation and PR creation.
-Changed pins pass the existing fixture and Nix checks before opening or updating
-one PR on `automation/flake-lock`. The Decider App token allows normal PR CI to
-run. The separate weekly stable Home Manager release workflow is unchanged.
+Tack owns the Nix inputs. Dependabot updates GitHub Actions only; do not
+enable its Nix updater or a Renovate Nix manager here. Both primarily
+manage native flake locks, and Foundation's root lock has no inputs.
+
+**Propose Tack input updates** (`lock-update.yml`) has three lanes:
+
+| Lane | Trigger | PR |
+| --- | --- | --- |
+| Rolling | Every four hours at :23 UTC, or manual | Refreshes moving pins and pairs Den with its tested gen revision. Reuses `automation/flake-lock`; auto-merge waits for review and queue CI. |
+| Stable | Mondays at 08:41 UTC, or manual | Advances Home Manager and stable Nixpkgs together once both branches and mirrors are available. Reuses `automation/stable-home-release`; queue manually after review. |
+| Exact | Manual: select devenv, import-tree or tack-tool and enter a full upstream commit SHA | Updates the fixed pin via Tack without changing its source repository. Reuses `automation/tack-<pin>`; queue manually after review. |
+
+An unchanged result does not run builds or publish a PR. Changed pins pass
+fixtures and the full Nix checks in a read-only job. A separate runner
+copies and checks the two candidate pin files from the same workflow
+attempt, without evaluating them, before minting the Decider App token.
+The App-authored PR then runs normal CI. If the publishing job fails on an
+attempt, use a new dispatch or **Re-run all jobs** to regenerate the candidate
+for that attempt. A moving `main` can invalidate a staged candidate; start
+a fresh run rather than publishing stale evidence.
 
 Configure `DECIDER_CLIENT` as a repository variable, `DECIDER_KEY` as a secret,
 and `DECIDER_BOT_LOGIN` as the exact installed App bot login (for example,
 `ci-decider[bot]`; Maestro uses `cl-decider[bot]`). Install that App on Foundation
 with Contents and Pull requests write access. There is no personal-token fallback.
-Enable squash merging and Allow auto-merge in repository settings.
+Keep Allow auto-merge enabled. The repository's merge queue controls the merge method.
 
 An active main branch ruleset must require at least one approving review,
 dismiss stale approvals on new commits, and require `CI gate` from GitHub Actions

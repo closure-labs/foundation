@@ -110,7 +110,7 @@ url = "https://flakehub.com/f/nix-community/home-manager/0.2605"
                         release.available("26.11")
 
     def test_workflow_submits_every_transaction_path(self):
-        workflow = (ROOT / ".github/workflows/home-release.yml").read_text()
+        workflow = (ROOT / ".github/workflows/lock-update.yml").read_text()
         paths = workflow.split("          add-paths: |\n", 1)[1].split("          branch:", 1)[0]
         self.assertEqual(set(paths.split()), {release.PINS, release.LOCK})
 
