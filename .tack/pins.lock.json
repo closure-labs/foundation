@@ -58,9 +58,9 @@
     "type": "github",
     "owner": "denful",
     "repo": "den",
-    "rev": "0cee2d4d730f13f741501ebe04e4514f9e326b94",
-    "narHash": "sha256-wNRfrqubEzgo/gC/aVvnnsTc7qlKAdqYqGY1DnC+Zj8=",
-    "lastModified": 1796472681,
+    "rev": "f43ca47fb89dcd69f9762adf660d045ecdc26fee",
+    "narHash": "sha256-H7rR4BOCE7DSb5eT/DOfXjGV/VTPC7nAEhqE19o8KFk=",
+    "lastModified": 1796503282,
     "public": true
   },
   "determinate": {
