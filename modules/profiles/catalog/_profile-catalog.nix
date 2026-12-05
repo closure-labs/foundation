@@ -6,6 +6,7 @@
   schema ? 3,
 }: let
   contract = import ../../../lib/profile-drafts/contract.nix {catalog = domainCatalog;};
+  grouping = import ./_package-groups.nix { inherit contract; };
   roles = domainCatalog.rolesByName // contract.roles;
   selected =
     domainCatalog
@@ -17,14 +18,20 @@
         else roles.${a}.order < roles.${b}.order)
       (builtins.attrNames roles);
     };
-  project = domainCatalog: import ../../../lib/home-catalog.nix {inherit domainCatalog lib version;};
+  projected = import ../../../lib/home-catalog.nix { domainCatalog = selected; inherit lib version; };
 in
   if schema == 3
   then
-    (project selected)
+    projected
     // {
       profileSchema = 3;
-      capabilities = contract.capabilities;
+      packageGroups = grouping.groups;
+      capabilities = builtins.mapAttrs (name: cap: cap // {
+        group = grouping.capabilityGroups.${name};
+      }) contract.capabilities;
+      packages = builtins.mapAttrs (name: pkg: pkg // {
+        group = grouping.applicationGroups.${contract.optionalPackages.${name}} or null;
+      }) projected.packages;
       hosts = (import ../../../lib/hosts.nix).choices;
     }
   else throw "Unsupported Foundation catalog profile schema; expected schema 3. Recreate the profile with foundation home profile."

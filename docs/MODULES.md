@@ -40,8 +40,23 @@ The pure [loader](../modules/flake/features/_loader.nix) rejects invalid IDs, mi
 
 ## Change an input
 
-Declare source pins in `.tack/pins.toml` under the relevant group. Run `nix run path:.#tack -- update <pin-or-group>` and review the declarations and Tack lock together.
+Declare source pins in `.tack/pins.toml`. Run
+`nix run path:.#tack -- update <pin-or-group>` for a targeted update in a writable
+checkout. For Den or the full core group, use
+`python3 scripts/update-locks.py` instead: it keeps gen aligned with Den's tested
+revision. Commit declarations and `.tack/pins.lock.json` together. The update
+workflow validates those files before it proposes them.
 
-Automatic lock pruning is disabled. The [dependency-update script](../scripts/update-locks.py) also keeps gen aligned with Den's tested revision and regenerates the flake and graph. Its workflow submits source declarations and generated artifacts together.
+The root `flake.lock` has no dependencies; it is not a second source of pins.
+A consumer's lock still pins the Foundation checkout itself and any unrelated
+personal dependencies. Keep that normal flake boundary for reproducible
+updates and rollback. Do not regenerate or edit pins in the Nix store.
+
+Tack groups are update units for source repositories. Profile package groups
+are browsing categories, derived from existing capability membership where
+possible. Add new capability IDs or standalone applications to the
+[package group catalog](../modules/profiles/catalog/_package-groups.nix).
+Do not make per-category Nixpkgs pins just to organize packages. Base derives
+from the common capabilities already selected by every profile.
 
 Consumer files remain `profile.json`, `customize.nix` and `modules/local.nix`. Keep the [public API](API.md) compatible and record user-facing changes in the [changelog](../CHANGELOG.md).
