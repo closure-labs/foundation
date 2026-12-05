@@ -7,9 +7,10 @@ GUI outputs require an explicit `foundation.passwordManagers.onePassword.package
 Set `foundation.passwordManagers.enable = false` to disable this integration.
 
 The aspect declares Firefox and Chromium native-messaging manifests with the
-vendor extension allowlists. Their helper destination is versioned, so an older
-Home Manager generation can retain its own helper. Browser trust verification
-remains enabled; valid manifests alone do not prove a browser/app connection.
+vendor extension allowlists. The Chromium manifest also goes into the separate
+user data directory used by Foundation's Ungoogled Chromium launcher. Each
+Home Manager generation can retain its versioned helper. Verify the connection
+in the browser with the vendor's trust checks enabled.
 
 ## Host setup
 
@@ -31,9 +32,16 @@ helper/version needs another explicit privileged invocation.
 
 Installation uses a root-owned versioned destination, group `onepassword`, and
 mode `2755`, with no setuid permission or user membership in that group. It
-retains Nix GC roots and the normal SELinux label. Home Manager never calls sudo,
-installs a privilege policy, or refreshes a helper automatically. Other hosts
-must supply equivalent administrator-owned integration.
+retains Nix GC roots and the normal SELinux label. Home Manager leaves privileged
+installation and refresh to the host administrator.
+
+Stock Silverblue, Bluefin and Bazzite need an equivalent administrator-owned
+helper at the versioned `hostPath` under `/var/lib/finite/password-managers/1password`
+recorded in the generation's requirement. The Finite installer at
+`/usr/libexec/finite/password-manager-setup` belongs to the Finite image.
+Without a host helper, use `foundation.passwordManagers.enable = false` in your
+personal configuration to keep the GUI package with Foundation's browser
+integration disabled. You can also select only `1password-cli`.
 
 The `onepassword` GID must be greater than 1000. The desktop app rejects lower
 identity groups even when the wrapper has correct ownership and setgid mode.

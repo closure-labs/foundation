@@ -35,8 +35,8 @@ class HostProfiles(unittest.TestCase):
         self.assertFalse(dell["host"]["fingerprint"])
 
     def test_host_dimensions_and_device_types_are_validated(self):
-        for value in (None, [], "laptop", {"system": "aarch64-linux"}, {"formFactor": "phone"},
-                      {"cpu": "nvidia"}, {"gpus": ["nvidia-discrete"]}, {"gpus": ["amd-discrete", "amd-discrete"]},
+        for value in (None, [], "laptop", {"system": "aarch64-linux"}, {"formFactor": "phone"}, {"desktop": "bare"},
+                      {"cpu": "nvidia"}, {"gpus": ["nvidia-integrated"]}, {"gpus": ["amd-discrete", "amd-discrete"]},
                       {"gpus": "intel-integrated"}, {"gpus": [True]}, {"model": "dell"},
                       {"camera": 1}, {"fingerprint": "yes"}, {"gpu": []}):
             with self.subTest(value=value):
@@ -44,8 +44,8 @@ class HostProfiles(unittest.TestCase):
 
     def test_mixed_gpus_are_canonical_without_implicit_offload(self):
         actual = normalize_host({"formFactor": "desktop", "cpu": "amd",
-                                 "gpus": ["amd-discrete", "intel-discrete", "amd-integrated"]})
-        self.assertEqual(actual["gpus"], ["intel-discrete", "amd-integrated", "amd-discrete"])
+                                 "gpus": ["nvidia-discrete", "amd-discrete", "intel-discrete", "amd-integrated"]})
+        self.assertEqual(actual["gpus"], ["intel-discrete", "amd-integrated", "amd-discrete", "nvidia-discrete"])
         resolved = run_draft("resolve", draft(host=actual))
         self.assertEqual(resolved["graphics"]["offload"], "explicit-only")
         self.assertFalse(resolved["graphics"]["vulkanDefault"])

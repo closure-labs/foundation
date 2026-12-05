@@ -11,7 +11,7 @@ foundation home check
 foundation home apply
 ```
 
-The check builds without installing. Apply provisions shared Homebrew tools, backs up the configuration and activates the built generation. Preview role or capability changes with `--preview`; see [Configuration](CONFIGURATION.md).
+The check builds without installing. Apply runs any preparation required by the selected host profile, backs up the configuration and activates the built generation. Foundation keeps the candidate rooted in the Nix store through preparation, activation and any rollback. Preview role or capability changes with `--preview`. [Configuration](CONFIGURATION.md)
 
 ## Update Foundation
 
@@ -51,14 +51,14 @@ nh home build
 home-manager switch --flake ~/.config/home-manager
 ```
 
-These use the direct build/activation path. Foundation's staged commands additionally provision shared Brew tools and back up consumer files. Direct Home Manager activation does not provide those safeguards. Schema-3 homes use nixGL Mesa for graphical Nix applications.
+These use the direct build and activation path. Foundation's staged commands also run host preparation and back up consumer files.
 
 For Intel IPU7 cameras, see [Camera diagnosis and repair](CAMERA.md).
 
 ## Recover from a failure
 
 - **Build failure:** the candidate is not activated. Read the error, correct the configuration or retry after a network outage, then run `--check` again.
-- **Memory limit:** staged builds default to 5 GiB, one job, one core and 512 MiB swap. If your host has capacity, retry explicitly with `FOUNDATION_BUILD_MEMORY_MAX=6G foundation home check`. A killed build does not automatically increase its budget.
+- The Nix client runs in a user scope with 5 GiB of memory, 512 MiB of swap and one CPU's worth of time by default. Foundation also requests one Nix job and one build core. On multi-user Nix, the Nix daemon runs store builds outside the client's scope. If the user journal confirms that the client ran out of memory, retry with `FOUNDATION_BUILD_MEMORY_MAX=6G foundation home check`. [Nix multi-user mode](https://nix.dev/manual/nix/2.34/installation/multi-user)
 - **Interrupted download:** realization retries eligible transport failures up to three attempts within one 15-minute deadline. Authorization, integrity, evaluation, builder and signal failures are terminal; activation is never retried by this downloader.
 - **Activation failure:** Foundation restores configuration entries and attempts to reactivate the previous generation. Inspect the error and retained `home-manager.previous.*` backups next to your configuration before another attempt.
 

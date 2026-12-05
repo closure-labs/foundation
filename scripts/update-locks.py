@@ -14,6 +14,7 @@ FIXED = {
     "import-tree": ("core", "denful/import-tree"),
     "tack-tool": ("tooling", "manic-systems/tack"),
 }
+ROLLING_EXCLUSIONS = ",".join(("gen", "tooling", *FIXED))
 
 
 def update_exact(root, pin, revision):
@@ -51,7 +52,7 @@ def update(root):
     lock = root / ".tack/pins.lock.json"
     before = {path: path.read_bytes() for path in (pins, lock)}
     try:
-        subprocess.run([*TACK, "update", "--exclude", "gen,tooling"], cwd=root, check=True)
+        subprocess.run([*TACK, "update", "--exclude", ROLLING_EXCLUSIONS], cwd=root, check=True)
         expression = (
             'let pins = import (builtins.toPath ' + json.dumps(str(root / ".tack"))
             + ') {}; in (builtins.fromJSON (builtins.readFile '

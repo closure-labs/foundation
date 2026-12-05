@@ -10,6 +10,11 @@ from test_home import home, INFO
 ROOT = Path(__file__).resolve().parents[1]
 CHANNELS = ("nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable")
 PREFIX = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + '; '
+ALLOW_POLICIES = '''{
+  default = {};
+  explicit = { unfree = "allow"; };
+  allowlist = { unfree = "allowlist"; allowedUnfreePackages = ["foundation-policy-fixture"]; };
+}'''
 
 
 def evaluate(body, check=True, environment=None):
@@ -37,24 +42,22 @@ def validate_generated_customization():
           meta.license = lib.licenses.unfree;
         } "touch $out")'''))
 
-        def generated(policy, check=True):
-            return evaluate('''sets = import (f.outPath + "/modules/providers/nixpkgs/_package-sets.nix") {
-                inputs = f.lib.inputs; system = "x86_64-linux"; packagePolicy = POLICY;
+        def generated(policy):
+            return '''generated = packagePolicy:
+              let sets = import (f.outPath + "/modules/providers/nixpkgs/_package-sets.nix") {
+                inputs = f.lib.inputs; system = "x86_64-linux"; inherit packagePolicy;
               };
               custom = import (builtins.toPath CUSTOMIZATION) {
                 inputs = f.lib.inputs; pkgs = sets.nixpkgs; foundationPackageSets = sets;
               };
-              in map (package: package.drvPath) custom.home.packages'''
-                .replace("POLICY", policy).replace("CUSTOMIZATION", home.nix_value(str(customization))), check=check)
+              in map (package: package.drvPath) custom.home.packages;
+              in POLICY'''.replace("CUSTOMIZATION", home.nix_value(str(customization))).replace("POLICY", policy)
 
-        default = generated("{}", check=False)
-        assert default.returncode == 0, default.stderr
-        allowed = default.stdout
-        assert len(json.loads(allowed)) == 1, allowed
-        assert allowed == generated('{ unfree = "allow"; }').stdout
-        assert allowed == generated('{ unfree = "allowlist"; allowedUnfreePackages = ["foundation-policy-fixture"]; }').stdout
+        allowed = json.loads(evaluate(generated(f'builtins.mapAttrs (_: generated) {ALLOW_POLICIES}')).stdout)
+        assert len(allowed["default"]) == 1, allowed
+        assert allowed["default"] == allowed["explicit"] == allowed["allowlist"], allowed
         for policy in ('{ unfree = "deny"; }', '{ unfree = "allowlist"; }'):
-            rejected = generated(policy, check=False)
+            rejected = evaluate(generated(f'generated {policy}'), check=False)
             assert rejected.returncode != 0 and "Foundation packagePolicy rejected unfree package" in rejected.stderr, rejected.stderr
 
 
@@ -65,10 +68,10 @@ def main():
     }; in builtins.mapAttrs (_: pkgs: pkgs.config.allowUnfree) sets''').stdout)
     assert defaults == {channel: True for channel in CHANNELS}, defaults
     for channel in CHANNELS:
-        allow = evaluate(fixture("{}", channel)).stdout
-        explicit = evaluate(fixture('{ unfree = "allow"; }', channel)).stdout
-        allowlist = evaluate(fixture('{ unfree = "allowlist"; allowedUnfreePackages = ["foundation-policy-fixture"]; }', channel)).stdout
-        assert allow == explicit == allowlist, channel
+        allowed = json.loads(evaluate(
+            f'in builtins.mapAttrs (_: policy: let {fixture("policy", channel)}) {ALLOW_POLICIES}'
+        ).stdout)
+        assert allowed["default"] == allowed["explicit"] == allowed["allowlist"], channel
         for policy in ('{ unfree = "deny"; }', '{ unfree = "allowlist"; }',
                        '{ unfree = "allowlist"; allowedUnfreePackages = ["different-package"]; }'):
             rejected = evaluate(fixture(policy, channel), check=False)

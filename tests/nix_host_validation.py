@@ -5,6 +5,8 @@ from test_home import ROOT
 from test_profile_validation import profile
 from nix_matrix import arguments, evaluate
 
+GNOME_PORTAL = "systemd/user/xdg-desktop-portal-gnome.service.d/20-display-backend.conf"
+
 
 def cases():
     import json
@@ -19,30 +21,43 @@ def main():
         declared = actual["host"]
         laptop = declared["formFactor"] == "laptop"
         is_dell = declared["model"] == "dell-xps-9350"
+        gnome = declared["desktop"] == "gnome"
         assert actual["environment"]["FINITE_FORM_FACTOR"] == declared["formFactor"]
         assert actual["environment"]["FINITE_CPU_VENDOR"] == declared["cpu"]
         assert actual["environment"]["FINITE_HARDWARE"] == ("dell-xps-9350-intel" if is_dell else "generic-x86_64")
         assert actual["environment"]["FINITE_HOST_GPUS"] == ",".join(declared["gpus"])
         markers = {"FINITE_GPU_" + gpu.upper().replace("-", "_") for gpu in declared["gpus"]}
         assert {key for key in actual["environment"] if key.startswith("FINITE_GPU_")} == markers
-        assert actual["batteryPercentage"] is (True if laptop else None)
-        assert ("finite-dell-xps-9350-panel" in actual["services"]) == is_dell
+        assert actual["environment"]["FINITE_HOST_DESKTOP"] == declared["desktop"]
+        assert actual["batteryPercentage"] is (True if laptop and gnome else None)
+        assert ("finite-dell-xps-9350-panel" in actual["services"]) == (is_dell and gnome)
+        assert (GNOME_PORTAL in actual["files"]) == gnome
+        assert actual["desktopProviders"]["extension-manager"] == ("nix" if gnome else None)
+        assert actual["desktopProviders"]["refine"] == ("nix" if gnome else None)
+        assert actual["preparation"] == (value["foundation"] in ("bluefin", "bluefin-dx", "finite"))
+        assert actual["determinateModule"] == (value["foundation"] == "finite")
+        if name in ("bazzite-desktop", "bazzite-hybrid"):
+            assert actual["desktopProviders"]["steam"] == actual["desktopProviders"]["lutris"] == "host"
+            assert actual["hostDeclarations"] == ["host:lutris", "host:steam"]
+            assert not any(package.startswith(("steam", "lutris")) for package in actual["packageNames"])
         assert "foundation-bootloader" in actual["bootloaderActivation"]
-        assert (actual["dellGrubActivation"] is not None) == is_dell
-        assert actual["dellGrubOptOut"] is False
+        assert actual["dellGrubActivation"] is None
+        assert (actual["dellGrubOptIn"] is not None) == is_dell
         if is_dell:
-            assert "foundationBootloader" in actual["dellGrubAfter"]
-            assert '"$foundation_bootloader" == grub' in actual["dellGrubActivation"]
-            assert "install --dry-run" in actual["dellGrubActivation"]
+            assert "foundationBootloader" in actual["dellGrubOptInAfter"]
+            assert '"$foundation_bootloader" == grub' in actual["dellGrubOptIn"]
+            assert "install --dry-run" in actual["dellGrubOptIn"]
         assert "wireplumber/wireplumber.conf.d/50-finite-dell-ipu7.conf" not in actual["files"]
-        assert (actual["ipu7Activation"] is not None) == declared["camera"]
-        assert actual["ipu7OptOut"] is False
+        assert actual["ipu7Activation"] is None
+        assert (actual["ipu7OptIn"] is not None) == declared["camera"]
+        if declared["camera"]:
+            assert "install --dry-run" in actual["ipu7OptIn"]
         assert not any(any(word in service for word in ("fprint", "tuned", "tlp", "lid-switch")) for service in actual["services"])
         assert not {"DRI_PRIME", "LIBVA_DRIVER_NAME", "LD_LIBRARY_PATH"}.intersection(actual["environment"])
         assert actual["nixgl"] is True and actual["gpu"] is False and actual["vulkan"] is False
         assert actual["firefox"] == actual["expectedFirefox"]
         assert actual["stateVersion"] == "26.05"
-        assert actual["catalog"]["gpus"] == ["intel-integrated", "intel-discrete", "amd-integrated", "amd-discrete"]
+        assert actual["catalog"]["gpus"] == ["intel-integrated", "intel-discrete", "amd-integrated", "amd-discrete", "nvidia-discrete"]
         if name == "workstation":
             assert declared["fingerprint"] is True and actual["environment"]["FINITE_HOST_FINGERPRINT"] == "1"
         print(f"Host {name}: selected aspects, laptop/model isolation, camera recipe and graphics ownership passed", flush=True)

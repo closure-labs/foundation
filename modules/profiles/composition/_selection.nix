@@ -3,6 +3,7 @@ profile:
 let
   catalog = import ../../../lib/catalog.nix;
   p = (import ../../../lib/normalize-profile.nix { inherit catalog; }) profile;
+  platform = catalog.foundationsByName.${p.foundation};
   contract = import ../../../lib/profile-drafts/contract.nix { inherit catalog; };
   selected = [
     "profiles/composition"
@@ -24,17 +25,9 @@ in
   schema = p.schema;
   roots = [
     "home/base"
+    "profiles/foundations/${p.foundation}"
+    platform.osFeature
   ]
-  ++ (
-    if
-      builtins.elem p.foundation [
-        "bluefin"
-        "bluefin-dx"
-      ]
-    then
-      [ "hosts/os/bluefin" ]
-    else
-      [ ]
-  )
+  ++ (if p.host.desktop == "gnome" then [ "hosts/desktops/gnome" ] else [ ])
   ++ selected;
 }

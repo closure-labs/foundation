@@ -19,10 +19,7 @@
     packagePolicy = foundationPackagePolicy;
   };
   pkgs = packageSets.nixpkgs;
-  applications = import ../../../lib/applications.nix {
-    inherit pkgs;
-    source = ../../..;
-  };
+  applications = (import ../../../lib { inherit inputs; }).mkApplications { inherit pkgs; };
 
 in {
   imports = [./_aspects.nix];

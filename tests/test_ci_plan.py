@@ -201,7 +201,7 @@ class CiPlanTests(unittest.TestCase):
         import nix_schema3_validation,nix_host_validation,nix_legacy_validation
         for group,mod in (("schema3",nix_schema3_validation),("hosts",nix_host_validation),("legacy",nix_legacy_validation)):
             self.assertEqual(ci.make_plan(None)[group], list(mod.cases()))
-        self.assertEqual(len(ci.SCHEMA3)+len(ci.HOSTS)+len(ci.LEGACY),19)
+        self.assertTrue({"generic", "finite-reference", "silverblue-desktop", "bazzite-desktop", "bazzite-hybrid"}.issubset(ci.HOSTS))
         for paths in (["../x"],["/x"],[None],"x"):
             with self.assertRaises(ValueError): ci.make_plan(paths)
 

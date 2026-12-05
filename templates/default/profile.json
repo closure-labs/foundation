@@ -1,8 +1,9 @@
 {
   "schema": 3,
-  "foundation": "bluefin",
+  "foundation": "finite",
   "host": {
     "system": "x86_64-linux",
+    "desktop": "gnome",
     "formFactor": "generic",
     "cpu": "generic",
     "gpus": [],

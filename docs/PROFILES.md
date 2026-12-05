@@ -4,6 +4,8 @@ Roles provide useful defaults. Capabilities add specific tools. Hardware setting
 
 New profiles use schema 3. Every schema-3 home includes browser, credential and editor essentials plus desktop utilities. Shared applications are installed once even when several selections need them. For older profiles, see [Migration](MIGRATION.md).
 
+Use `finite` on both Finite editions, `bluefin` and `bluefin-dx` on the matching Bluefin Classic images, `silverblue` on Fedora Silverblue, and `bazzite` for Bazzite Desktop. Existing Finite profiles using the matching Bluefin lineage remain valid. The Developer role is available on every workstation preset and can also be used on Finite Dev.
+
 ## Choose roles
 
 | Category | Role ID | Adds |
@@ -40,12 +42,13 @@ Examples of capabilities you can add without selecting another role:
 by use. For example, **Office** includes the Mail capability (Thunderbird)
 and Presentations (Marp); **Media** includes VLC, OBS and Kdenlive; and
 **Development** includes command-line choices such as Jujutsu and uv.
-**Base** lists the common applications included in every profile, including
-Firefox, Neovim, Bitwarden and its CLI, and the existing desktop utilities.
+**Base** lists shared applications such as Firefox, Neovim and Bitwarden. It
+also identifies desktop-specific defaults. The GNOME desktop adds Extension
+Manager and Refine.
 
 The group is a browsing category, not a new install-all switch. Choose
 individual capabilities, standalone packages or roles as before. Existing
-profiles keep their selections and providers. The catalog distinguishes
+profiles keep their selections. The catalog distinguishes
 graphical applications, binaries, launchers and other entries:
 
 ```sh
@@ -61,7 +64,7 @@ Use the [configuration selector](CONFIGURATION.md#change-roles-and-applications)
 
 ```sh
 nix run github:closure-labs/foundation/main#home-profile -- \
-  --foundation bluefin-dx --roles developer,creative \
+  --foundation finite --roles developer,creative \
   --packages jj --capabilities recording \
   --form-factor laptop --cpu intel --gpus intel-integrated --format json
 ```
@@ -73,22 +76,23 @@ The generator supplies your account identity and prints JSON or YAML; it does no
 | Field | Values |
 | --- | --- |
 | `system` | `x86_64-linux` |
+| `desktop` | `gnome` or `kde`. Bazzite defaults to KDE. The other presets default to GNOME. |
 | `formFactor` | `generic`, `laptop`, `desktop` |
 | `cpu` | `generic`, `intel`, `amd` |
-| `gpus` | Any unique combination of `intel-integrated`, `intel-discrete`, `amd-integrated`, `amd-discrete` |
+| `gpus` | Any unique combination of `intel-integrated`, `intel-discrete`, `amd-integrated`, `amd-discrete`, `nvidia-discrete` |
 | `model` | `generic`, `dell-xps-9350` |
 | `camera`, `fingerprint` | `true` or `false` |
 
-Omitted host fields use generic, empty or false defaults. Laptop profiles enable an overridable battery-percentage preference. Camera-equipped profiles add camera controls; fingerprint presence is recorded without configuring authentication.
+Omitted hardware fields use generic, empty or false defaults. GNOME laptops enable an overridable battery-percentage preference. Camera-equipped profiles add camera controls. Fingerprint presence is recorded without configuring authentication.
 
-The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds panel policy and, when a camera is declared, Dell-specific IPU7 and Firefox camera settings. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults; `--camera` and `--fingerprint` can declare devices explicitly.
+The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds GNOME panel policy and configures the Firefox camera backend when a camera is declared. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults. Use `--camera` and `--fingerprint` to declare devices explicitly.
 
-Schema 3 uses nixGL Mesa for graphical Nix applications, with verified Flathub exceptions. Bluefin owns drivers, firmware, authentication and system power policy. GPU declarations do not enable offloading or install another driver stack. Builds do not verify physical camera, graphics or suspend behavior.
+Schema 3 uses nixGL Mesa for graphical Nix applications and supports verified Flathub applications. The Bazzite preset uses the host image's Steam and Lutris when selected. The operating system owns drivers, firmware, authentication and system power policy. GPU declarations describe hardware. Qualify real camera, graphics and suspend behavior on the target machine.
 
 ## IPU7 camera health
 
-Foundation checks exposed IPU7 controllers at runtime and can repair a verified host IPA module mismatch. Follow [Camera diagnosis and repair](CAMERA.md) for commands, restart instructions and limitations.
+Foundation checks exposed IPU7 controllers at runtime. Follow the [camera guide](CAMERA.md) for commands, restart instructions and limitations.
 
-The Dell model also enables the [GRUB graphical-console installer](DELL-GRUB.md)
-on supported EFI OSTree hosts. Activation explains its administrator request;
-`foundation.dellGrub.enable = false` opts out.
+The Dell model exposes the [GRUB graphical-console installer](DELL-GRUB.md)
+on supported EFI OSTree hosts. GRUB and shared IPU7 policy changes require an
+explicit administrator action or a deliberate activation opt-in.

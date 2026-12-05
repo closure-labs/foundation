@@ -3,6 +3,7 @@
   xdg.configFile."finite/host.json".text = builtins.toJSON foundationHost + "\n";
   home.sessionVariables = {
     FINITE_HOST_SYSTEM = foundationHost.system;
+    FINITE_HOST_DESKTOP = foundationHost.desktop;
     FINITE_HOST_MODEL = foundationHost.model;
     FINITE_HOST_GPUS = builtins.concatStringsSep "," foundationHost.gpus;
     FINITE_HOST_CAMERA =

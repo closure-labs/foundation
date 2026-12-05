@@ -1,0 +1,57 @@
+name: Publish Foundation binary cache
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-foundation-cache
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: >-
+      vars.FOUNDATION_CACHIX_CACHE != '' && vars.FOUNDATION_CACHIX_PUBLIC_KEY != '' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: foundation-cache
+    steps:
+      - name: Verify the publisher has a write token
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          if [[ -z "$CACHIX_AUTH_TOKEN" ]]; then
+            echo 'Set CACHIX_AUTH_TOKEN in the foundation-cache environment.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+        with:
+          extra-conf: |
+            extra-substituters = https://${{ vars.FOUNDATION_CACHIX_CACHE }}.cachix.org
+            extra-trusted-public-keys = ${{ vars.FOUNDATION_CACHIX_PUBLIC_KEY }}
+      - name: Realize the reusable workstation closure
+        id: build
+        run: |
+          out=$(nix build --no-link --no-update-lock-file --print-out-paths --print-build-logs \
+            path:.#checks.x86_64-linux.home)
+          test -n "$out"
+          printf 'path=%s\n' "$out" >> "$GITHUB_OUTPUT"
+      - name: Publish the signed closure
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: ${{ vars.FOUNDATION_CACHIX_CACHE }}
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipAddingSubstituter: true
+          pathsToPush: ${{ steps.build.outputs.path }}

@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("update_locks", ROOT / "scripts/update-locks.py")
 UPDATE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(UPDATE)
+REVIEW_SPEC = importlib.util.spec_from_file_location("rolling_proposal", ROOT / "scripts/check-rolling-proposal.py")
+REVIEW = importlib.util.module_from_spec(REVIEW_SPEC)
+REVIEW_SPEC.loader.exec_module(REVIEW)
 REVISION = "b" * 40
 
 
@@ -78,21 +81,37 @@ class TackUpdates(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     UPDATE.update(self.root)
         self.assertEqual([call.args[0] for call in run.call_args_list], [
-            [*UPDATE.TACK, "update", "--exclude", "gen,tooling"],
+            [*UPDATE.TACK, "update", "--exclude", "gen,tooling,devenv,import-tree,tack-tool"],
             [*UPDATE.TACK, "update", "gen"],
         ])
         self.assertEqual((self.pins.read_bytes(), self.lock.read_bytes()), self.before)
 
+    def test_approved_or_queued_proposal_is_protected(self):
+        for review, queued, protected in (("APPROVED", False, 42), (None, True, 42), ("REVIEW_REQUIRED", False, None)):
+            with self.subTest(review=review, queued=queued):
+                proposal = {"number": 42, "isCrossRepository": False, "reviewDecision": review, "isInMergeQueue": queued}
+                fork = {**proposal, "number": 43, "isCrossRepository": True, "reviewDecision": "APPROVED"}
+                result = REVIEW.protected_proposal({"pageInfo": {"hasNextPage": False}, "nodes": [fork, proposal]})
+                self.assertEqual(result, protected)
+
+    def test_proposal_status_refuses_incomplete_results(self):
+        with self.assertRaisesRegex(ValueError, "incomplete results"):
+            REVIEW.protected_proposal({"pageInfo": {"hasNextPage": True}, "nodes": []})
+
     def test_workflow_separates_nix_evaluation_from_publishing_token(self):
         workflow = (ROOT / ".github/workflows/lock-update.yml").read_text()
         resolve, propose = workflow.split("\n  propose:\n")
-        self.assertIn("bash tests/nix-check.sh", resolve)
+        self.assertIn("python3 tests/check-tack-pins.py", resolve)
+        self.assertNotIn("bash tests/nix-check.sh", resolve)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", resolve)
         self.assertNotIn("DECIDER_KEY", resolve)
         self.assertIn("secrets.DECIDER_KEY", propose)
         self.assertNotIn("nix run", propose)
         self.assertNotIn("nix develop", propose)
         self.assertIn("name: tack-proposal-\x24{{ github.run_attempt }}", resolve)
         self.assertIn("name: tack-proposal-\x24{{ github.run_attempt }}", propose)
+        self.assertLess(resolve.index("scripts/check-rolling-proposal.py"), resolve.index("Resolve input changes with Tack"))
+        self.assertLess(propose.index("scripts/check-rolling-proposal.py"), propose.index("Create repository-scoped Decider token"))
         self.assertIn("env.UPDATE_MODE == 'rolling'", propose)
         self.assertNotIn("package-ecosystem: nix", (ROOT / ".github/dependabot.yml").read_text())
 

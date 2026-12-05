@@ -2,9 +2,10 @@
 let
   choices = {
     systems = ["x86_64-linux"];
+    desktops = ["gnome" "kde"];
     formFactors = ["generic" "laptop" "desktop"];
     cpus = ["generic" "intel" "amd"];
-    gpus = ["intel-integrated" "intel-discrete" "amd-integrated" "amd-discrete"];
+    gpus = ["intel-integrated" "intel-discrete" "amd-integrated" "amd-discrete" "nvidia-discrete"];
     models = ["generic" "dell-xps-9350"];
   };
   defaults = {
@@ -17,8 +18,9 @@ let
     fingerprint = false;
   };
   fail = message: throw "Invalid Foundation host: ${message}";
-  normalize = value: let
-    host = defaults // value;
+  normalizeWithDesktop = desktop: value: let
+    hostDefaults = defaults // { inherit desktop; };
+    host = hostDefaults // value;
     enum = field: values: builtins.isString host.${field} && builtins.elem host.${field} values;
     validGPUs =
       builtins.isList host.gpus
@@ -32,10 +34,12 @@ let
   in
     if !builtins.isAttrs value
     then fail "expected an object"
-    else if builtins.any (field: !(builtins.hasAttr field defaults)) (builtins.attrNames value)
+    else if builtins.any (field: !(builtins.hasAttr field hostDefaults)) (builtins.attrNames value)
     then fail "unknown host field"
     else if !(enum "system" choices.systems && enum "formFactor" choices.formFactors && enum "cpu" choices.cpus && enum "model" choices.models)
     then fail "unsupported system, form factor, CPU or model"
+    else if !enum "desktop" choices.desktops
+    then fail "unsupported desktop"
     else if !validGPUs
     then fail "invalid or duplicate GPUs"
     else if !builtins.isBool host.camera || !builtins.isBool host.fingerprint
@@ -62,5 +66,6 @@ let
     then "dell-xps-9350-intel"
     else "generic-x86_64";
 in {
-  inherit choices defaults normalize fromHardware hardwareFor;
+  inherit choices defaults normalizeWithDesktop fromHardware hardwareFor;
+  normalize = normalizeWithDesktop "gnome";
 }

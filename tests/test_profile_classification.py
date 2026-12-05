@@ -46,10 +46,17 @@ class CatalogTests(unittest.TestCase):
         in {{
           inherit (catalog) packageGroups capabilities packages;
           base = (composition.resolve default).applicationIds;
+          kdeBase = (composition.resolve (default // {{
+            foundation = "bazzite";
+            host = (default.host or {{}}) // {{ desktop = "kde"; }};
+          }})).applicationIds;
           applications = builtins.attrNames composition.contract.applications;
         }}''')
         groups = data["packageGroups"]
         self.assertEqual(groups["base"]["applications"], data["base"])
+        gnome_apps = groups["base"]["desktopApplications"]["gnome"]
+        self.assertEqual(sorted(gnome_apps), ["extension-manager", "refine"])
+        self.assertEqual(sorted(data["kdeBase"] + gnome_apps), data["base"])
         self.assertEqual([name for name, group in groups.items() if group["common"]], ["base"])
         self.assertEqual(sorted(app for group in groups.values() for app in group["applications"]),
                          data["applications"])

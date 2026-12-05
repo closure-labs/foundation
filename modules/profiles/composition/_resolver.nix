@@ -29,7 +29,9 @@
     else if !builtins.isInt (profile.schema or null) || profile.schema != 3
     then fail "unsupported profile schema; expected schema 3. Back up profile.json and recreate it with foundation home profile before updating or applying."
     else let
-      host = hosts.normalize (profile.host or (hosts.fromHardware (profile.hardware or "generic-x86_64")));
+      foundation = catalog.foundationsByName.${profile.foundation};
+      host = hosts.normalizeWithDesktop (foundation.desktop or "gnome")
+        (profile.host or (hosts.fromHardware (profile.hardware or "generic-x86_64")));
       hardware = hosts.hardwareFor host;
       identity = profile.identity or null;
       requested = profile.capabilities or [];
@@ -76,12 +78,25 @@
       ++ normalized.capabilities
     ));
     applicationIds = unique (
-      concatMap (name: contract.capabilities.${name}.applications) effectiveCapabilities
+      (contract.desktopApplications.${normalized.host.desktop} or [])
+      ++ concatMap (name: contract.capabilities.${name}.applications) effectiveCapabilities
       ++ map (name: contract.optionalPackages.${name}) normalized.packages
     );
-    selectedFlatpaks = builtins.filter (id: contract.applications.${id}.provider == "flatpak") applicationIds;
+    hostApplications = contract.hostApplications.${normalized.foundation} or [];
+    applications = builtins.listToAttrs (map (name: {
+      inherit name;
+      value =
+        if builtins.elem name hostApplications
+        then {
+          inherit (contract.applications.${name}) graphical;
+          provider = "host";
+          declaration = "host:${name}";
+        }
+        else contract.applications.${name};
+    }) applicationIds);
+    selectedFlatpaks = builtins.filter (id: applications.${id}.provider == "flatpak") applicationIds;
     allowed = builtins.all (id: let
-      app = contract.applications.${id};
+      app = applications.${id};
       evidence = verification.applications.${app.id} or {};
     in
       (evidence.verified or false) == true)
@@ -91,18 +106,13 @@
     then fail "Flatpak provider lacks recorded publisher verification"
     else {
       profile = normalized;
-      inherit applicationIds effectiveCapabilities;
+      inherit applicationIds applications effectiveCapabilities;
       classifications = builtins.filter (classification:
         builtins.any (name: contract.roles.${name}.classification == classification) normalized.roles)
       catalog.classificationNames;
-      applications = builtins.listToAttrs (map (name: {
-          inherit name;
-          value = contract.applications.${name};
-        })
-        applicationIds);
-      declarations = declarationsFor contract.applications applicationIds;
+      declarations = declarationsFor applications applicationIds;
       wrappedApplicationIds = builtins.filter (name:
-        contract.applications.${name}.provider == "nix" && contract.applications.${name}.graphical)
+        applications.${name}.provider == "nix" && applications.${name}.graphical)
       applicationIds;
       inherit (contract) graphics infrastructure;
     };

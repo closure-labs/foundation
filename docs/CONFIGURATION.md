@@ -6,7 +6,7 @@ Your personal flake lives at `~/.config/home-manager`. Foundation provides share
 | --- | --- |
 | `profile.json` | Account identity, foundation, roles, capabilities, optional packages and host declarations |
 | `customize.nix` | Personal packages and Home Manager settings |
-| `modules/local.nix` | Additional local settings or pinned personal sources |
+| `modules/local.nix` | Home Manager state version and additional local settings or pinned personal sources |
 | `flake.nix` | Foundation source and any additional inputs |
 | `flake.lock` | Exact source revisions; update through the chosen update workflow |
 
@@ -36,7 +36,7 @@ See [Profiles and hardware](PROFILES.md) for the available choices and [Migratio
 
 ## Add personal Nix settings
 
-Add settings to an existing module, or replace the empty `modules/local.nix` with:
+Add settings to an existing module such as `customize.nix`. For example:
 
 ```nix
 { pkgs, ... }: {

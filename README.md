@@ -4,7 +4,7 @@
 
 Foundation manages your applications, shell and desktop settings with Nix Home Manager. Combine work and personal roles, add the tools you need, and keep your choices in a small configuration you own.
 
-Built for **x86_64 Linux on Bluefin or Bluefin DX**, Foundation works as a standalone home configuration or as part of Finite. It manages your home environment; the operating system owns drivers, firmware and system services.
+**Finite** is Foundation's reference x86_64 workstation. Foundation also provides presets for Bluefin Classic, Fedora Silverblue and Bazzite Desktop. It manages your home environment. The operating system owns drivers, firmware, host Nix and system services.
 
 ## What you get
 
@@ -14,7 +14,7 @@ Built for **x86_64 Linux on Bluefin or Bluefin DX**, Foundation works as a stand
 
 ## Start here
 
-Use a regular desktop account with Nix flakes enabled, Homebrew at `/home/linuxbrew/.linuxbrew`, and a graphical session. If you already have a Foundation configuration at `~/.config/home-manager`, open its selector:
+Use a regular desktop account with host-visible Nix, flakes enabled, and a graphical session. Finite ships its Nix runtime and first-login setup. For other images, check the [host prerequisites](docs/GETTING-STARTED.md#1-check-your-host). If you already have a Foundation configuration at `~/.config/home-manager`, open its selector:
 
 ```sh
 foundation home configure
@@ -24,7 +24,7 @@ For a new home configuration, generate a profile, check the build, then activate
 
 ```sh
 nix run github:closure-labs/foundation/main#home-profile -- \
-  --foundation bluefin --roles family,media --format json > "$HOME/foundation-profile.json"
+  --foundation finite --roles family,media --format json > "$HOME/foundation-profile.json"
 
 nix run github:closure-labs/foundation/main#home-init -- \
   --profile "$HOME/foundation-profile.json" --check
@@ -33,7 +33,7 @@ nix run github:closure-labs/foundation/main#home-init -- \
   --profile "$HOME/foundation-profile.json"
 ```
 
-Choose `bluefin-dx` if that is your installed foundation. Initialization creates `~/.config/home-manager` and refuses to replace an existing configuration. The last command realizes the home, runs optional generation preparation, and activates it. On Bluefin, preparation ensures the inherited stock CLI bundle and user setup; Finite additions are declarative Nix/Flatpak packages. See [Bluefin ownership](docs/bluefin-user-environment.md).
+Choose `finite`, `bluefin`, `bluefin-dx`, `silverblue`, or `bazzite` to match your image. Both Finite editions use `finite`. Add `--roles developer` for Foundation's development tools on any preset. Initialization creates `~/.config/home-manager`, refuses to replace an existing configuration, and runs any preparation required by the selected image before activation.
 
 Follow [Getting started](docs/GETTING-STARTED.md) for prerequisites, hardware choices and checkout-based setup.
 
@@ -75,7 +75,7 @@ The first command checks for a newer eligible `main` commit. The second builds a
 
 ## Camera troubleshooting
 
-If Firefox cannot find an Intel IPU7 webcam, run `foundation home camera`. Foundation can detect and repair a verified host processing-module mismatch. Follow [Camera diagnosis and repair](docs/CAMERA.md) for the next steps, including when to restart services.
+If Firefox cannot find an Intel IPU7 webcam, run `foundation home camera` to inspect the host. Follow the [camera guide](docs/CAMERA.md) for diagnosis and explicit system-policy installation.
 
 ## Documentation
 

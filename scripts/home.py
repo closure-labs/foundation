@@ -12,6 +12,7 @@ import re
 import signal
 import shutil
 import selectors
+import shlex
 import time
 import subprocess
 import sys
@@ -370,7 +371,7 @@ EXTRAS
 '''.replace("REVISION", reference).replace("EXTRAS", extra_text)
 
 
-def make_template(source, info, output, lock=None, extras=None):
+def make_template(source, info, output, lock=None, extras=None, *, seed_state_version=True):
     validate_metadata(info)
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     (output / "modules").mkdir(mode=0o700, exist_ok=True)
@@ -379,12 +380,14 @@ def make_template(source, info, output, lock=None, extras=None):
     write_json(output / "foundation.json", info)
     # Keep this compatibility marker for callers that identify generated configurations.
     write_json(output / "finite-template.json", {"schema": 1, "generator": "finite-home-init", "version": info["version"]})
-    for relative in ("profile.json", "customize.nix", "modules/local.nix"):
+    sources = {
+        "profile.json": "profile.json",
+        "customize.nix": "templates/default/customize.nix",
+        "modules/local.nix": "templates/default/modules/local.nix" if seed_state_version else "modules/local.nix",
+    }
+    for relative, template in sources.items():
         destination = output / relative
         if not destination.exists() and not destination.is_symlink():
-            # The repository's own customization remains personal. New consumers
-            # use the public scaffold, including its shared package-policy sets.
-            template = "templates/default/customize.nix" if relative == "customize.nix" else relative
             shutil.copy2(source / template, destination)
             # Store sources are read-only; personal configuration must be editable.
             destination.chmod(destination.stat().st_mode | 0o200)
@@ -427,6 +430,46 @@ def copy_configuration(source, target):
         ) from error
 
 
+FINITE_IMAGE_BASES = {
+    "finite": "bluefin",
+    "finite-dev": "bluefin-dx",
+    "finite-native": "bluefin",
+    "finite-native-dev": "bluefin-dx",
+}
+
+
+def read_os_release(path=Path("/etc/os-release")):
+    """Read the host's identity keys as data."""
+    try:
+        lines = path.read_text().splitlines()
+    except (OSError, UnicodeError):
+        return {}
+    fields = {}
+    for line in lines:
+        key, separator, value = line.partition("=")
+        if separator and key in {"ID", "VARIANT_ID"}:
+            try:
+                tokens = shlex.split(value, comments=True)
+            except ValueError:
+                continue
+            if len(tokens) == 1:
+                fields[key] = tokens[0].lower()
+    return fields
+
+
+def observed_workstation():
+    release = read_os_release()
+    image = release.get("VARIANT_ID")
+    platform = release.get("ID")
+    if platform == "bazzite" or image in {"bazzite", "bazzite-dx"}:
+        return "bazzite"
+    if platform == "bluefin" or image in {"bluefin", "bluefin-dx"}:
+        return "bluefin"
+    if platform == "fedora" and image == "silverblue":
+        return "silverblue"
+    return None
+
+
 def validate_runtime_profile(profile, catalog):
     """Account and running-image checks belong to the invoking machine."""
     identity = profile["identity"]
@@ -434,10 +477,24 @@ def validate_runtime_profile(profile, catalog):
     if identity["username"] != pwd.getpwuid(os.getuid()).pw_name or Path(identity["homeDirectory"]).resolve() != Path.home().resolve():
         raise ValueError("Profile identity must match the invoking desktop user")
     running = Path(os.environ.get("FINITE_RUNNING_PROFILE_PATH", "/usr/share/finite/profile.json"))
+    foundation = profile["foundation"]
     if running.exists():
-        host = read_json(running)
-        if profile["foundation"] != host["foundation"] or host["hardware"] not in catalog["hardware"][profile["hardware"]]["imageHardware"]:
+        image = read_json(running)
+        legacy = FINITE_IMAGE_BASES.get(image.get("profile"))
+        compatible = {image["foundation"]}
+        if legacy and image["foundation"] in {legacy, "finite"}:
+            compatible = {legacy, "finite"}
+        if foundation not in compatible or image["hardware"] not in catalog["hardware"][profile["hardware"]]["imageHardware"]:
             raise ValueError("Profile is incompatible with the running Finite image")
+    else:
+        platform = observed_workstation()
+        requested = "bluefin" if foundation == "bluefin-dx" else foundation
+        if platform and requested != platform:
+            print(f"Foundation: profile targets {foundation}; the detected host is {platform}.", file=sys.stderr)
+    desktop = profile.get("host", {}).get("desktop")
+    observed_desktops = set(os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")) & {"gnome", "kde"}
+    if desktop and observed_desktops and desktop not in observed_desktops:
+        print(f"Foundation: profile targets {desktop}; the current desktop is {', '.join(sorted(observed_desktops))}.", file=sys.stderr)
 
 
 @timing("profile-validation")
@@ -552,14 +609,20 @@ def preview_summary(preview):
              "Optional packages: " + (", ".join(candidate["packages"]) or "none")]
     for label, field in (("Applications added", "addedApplications"), ("Applications no longer declared", "removedApplications")):
         lines.append(label + ": " + (", ".join(changes[field]) or "none"))
+    host_apps = [declaration.removeprefix("host:") for declaration in changes.get("addedDeclarations", [])
+                 if declaration.startswith("host:")]
+    if host_apps:
+        lines.append("Applications supplied by the OS image: " + ", ".join(host_apps))
     if "host" in candidate:
         host = candidate["host"]
-        lines.insert(1, f"Host: {host['formFactor']}; CPU: {host['cpu']}; GPUs: {', '.join(host['gpus']) or 'none declared'}; model: {host['model']}")
+        desktop = f"; desktop: {host['desktop']}" if "desktop" in host else ""
+        lines.insert(1, f"Host: {host['formFactor']}{desktop}; CPU: {host['cpu']}; GPUs: {', '.join(host['gpus']) or 'none declared'}; model: {host['model']}")
     if changes["providerChanges"]:
+        providers = {"flatpak": "Flathub", "host": "OS image", "nix": "Nixpkgs"}
         lines.append("Application source changes:")
         for row in changes["providerChanges"]:
-            before = "Flathub" if row["before"].startswith("flatpak:") else "Nixpkgs"
-            after = "Flathub" if row["after"].startswith("flatpak:") else "Nixpkgs"
+            before = providers.get(row["before"].split(":", 1)[0], "Other")
+            after = providers.get(row["after"].split(":", 1)[0], "Other")
             lines.append(f"  {row['application']}: {before} ({row['before'].split(':')[-1]}) → {after} ({row['after'].split(':')[-1]})")
     if changes["graphics"]["before"] != changes["graphics"]["after"]:
         lines.append("Graphical Nix apps will use nixGL (Mesa). Validate graphics and application behavior on this host.")
@@ -625,8 +688,11 @@ def build(stage):
     if profile != submitted:
         write_staged_profile(stage, profile)
     installable = f"{path_flake(stage)}#homeConfigurations.{profile['identity']['username']}.activationPackage"
+    # The staging tree can be renamed during activation. Keep its generation
+    # rooted beside it until the caller finishes preparation and activation.
+    out_link = stage.parent / "activation"
     command = ["systemd-run", "--user", "--scope", "--quiet", "-p", "MemoryMax=" + memory_max, "-p", "MemorySwapMax=512M", "-p", "CPUQuota=100%",
-               "nix", "build", "--max-jobs", "1", "--cores", "1", "--no-update-lock-file", "--no-link", "--print-out-paths", installable]
+               "nix", "build", "--max-jobs", "1", "--cores", "1", "--no-update-lock-file", "--out-link", str(out_link), "--print-out-paths", installable]
     if os.environ.get("FOUNDATION_TIMINGS") == "1":
         command.insert(4, "--unit=foundation-realisation-" + str(os.getpid()) + ".scope")
         command.insert(-1, "--log-format")
@@ -637,12 +703,14 @@ def build(stage):
         if error.returncode != -signal.SIGKILL:
             raise
         raise ValueError(
-            f"Home Manager build was killed (SIGKILL) with MemoryMax={memory_max}. "
-            "Check the user journal for an out-of-memory event; if confirmed, "
+            f"The Nix client was killed (SIGKILL) with its scope MemoryMax={memory_max}. "
+            "Check the user journal for an out-of-memory event in that scope; if confirmed, "
             "retry with a larger FOUNDATION_BUILD_MEMORY_MAX budget. Nothing was activated."
         ) from error
     if len(paths) != 1 or not Path(paths[0], "activate").is_file():
         raise ValueError("Nix did not return one valid Home Manager activation package")
+    if not out_link.is_symlink() or out_link.resolve() != Path(paths[0]).resolve():
+        raise ValueError("Nix did not retain the Home Manager activation package for the staged transaction")
     return Path(paths[0])
 
 
@@ -952,7 +1020,7 @@ def migrate(root, info, lock, check=False):
             copy_configuration(root, stage)
             for relative in manifest["files"]:
                 (stage / relative).unlink(missing_ok=True)
-            make_template(source_root(), info, stage, lock, extras)
+            make_template(source_root(), info, stage, lock, extras, seed_state_version=False)
             if extras:
                 # Seed original custom nodes so lock completion retains their exact pins.
                 old_lock = read_json(root / "flake.lock")
@@ -1087,7 +1155,7 @@ def generate_profile(args):
                  "identity": {"username": account.pw_name, "homeDirectory": account.pw_dir}}
     if args.hardware is not None:
         submitted["hardware"] = args.hardware
-    host = {field: getattr(args, field) for field in ("system", "cpu", "model", "camera", "fingerprint")
+    host = {field: getattr(args, field) for field in ("system", "desktop", "cpu", "model", "camera", "fingerprint")
             if getattr(args, field) is not None}
     if args.form_factor is not None:
         host["formFactor"] = args.form_factor
@@ -1113,7 +1181,7 @@ def main():
     item.add_argument("--foundation", required=True)
     for name in ("roles", "packages", "capabilities"):
         item.add_argument("--" + name, default="", help="Comma-separated selections")
-    for name in ("hardware", "system", "form-factor", "cpu", "gpus", "model"):
+    for name in ("hardware", "system", "desktop", "form-factor", "cpu", "gpus", "model"):
         item.add_argument("--" + name)
     for name in ("camera", "fingerprint"):
         item.add_argument("--" + name, action=argparse.BooleanOptionalAction, default=None)

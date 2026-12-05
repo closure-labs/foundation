@@ -31,7 +31,7 @@ class DraftContractTests(unittest.TestCase):
         actual = run_draft("normalize", value)
         self.assertEqual(actual, {**value, "roles": ["developer", "creative"],
                                  "packages": ["jj", "uv"], "capabilities": ["office", "recording"],
-                                 "host": evaluate(f'(import {ROOT}/lib/hosts.nix).defaults')})
+                                 "host": evaluate(f'(import {ROOT}/lib/hosts.nix).normalize {{}}')})
         self.assertEqual(run_draft("normalize", actual), actual)
         self.assertNotIn("classifications", actual)
         self.assertNotIn("effectiveCapabilities", actual)
@@ -82,6 +82,18 @@ class DraftContractTests(unittest.TestCase):
         explicit = run_draft("resolve", draft(roles=["gaming"], capabilities=["steam"]))
         self.assertIn("steam", explicit["applicationIds"])
         self.assertNotIn("heroic", explicit["applicationIds"])
+
+    def test_bazzite_delegates_bundled_launchers_to_the_host(self):
+        selection = ["steam", "lutris"]
+        bazzite = run_draft("resolve", draft(foundation="bazzite", capabilities=selection))
+        bluefin = run_draft("resolve", draft(foundation="bluefin", capabilities=selection))
+        for name in selection:
+            with self.subTest(application=name):
+                self.assertEqual(bazzite["applications"][name]["provider"], "host")
+                self.assertIn(f"host:{name}", bazzite["declarations"])
+                self.assertNotIn(name, bazzite["wrappedApplicationIds"])
+                self.assertEqual(bluefin["applications"][name]["provider"], "nix")
+                self.assertIn(name, bluefin["wrappedApplicationIds"])
 
     def test_graphical_nix_apps_are_wrapped_and_flatpak_exceptions_are_verified(self):
         actual = run_draft("resolve", draft(roles=list(self.contract["roles"]), capabilities=list(self.contract["capabilities"])))

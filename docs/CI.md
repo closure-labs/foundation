@@ -35,17 +35,28 @@ Without that evidence, CI runs full validation. Rename detection is disabled so 
 
 Manual runs, merge groups, release calls and explicit checkout overrides always validate fully. Focused runs request affected build checks plus generated-file checks. Nix's derivation cache determines what actually rebuilds.
 
-Pull requests and merge groups use the configured Nix substituters and run the
-same build and evaluation steps. The CI workflow skips Magic Nix Cache on
-these temporary refs so its cache uploads do not delay the required `CI gate`.
-Main branch builds still use Magic Nix Cache.
-
 Focused changes to the shared Nixpkgs provider, home constructor or public
 exports also run the Nix contract suite. Default profile matrices alone do not
 exercise restrictive package policies, invalid constructor inputs or explicit
-configuration roots; an unchanged dependency graph must not skip those cases.
+configuration roots; an unchanged dependency graph must retain those cases.
 Bluefin aspect changes also retain contracts, covering both stock CLI ownership
 and explicitly selected personal packages for Bluefin and Bluefin DX.
+
+## Binary cache
+
+The required `CI gate` uses Nix substituters for pulls, merge groups and `main`.
+To opt in to reuse Foundation's signed workstation closure, create a public
+Cachix cache with a managed signing key. Set the repository variables
+`FOUNDATION_CACHIX_CACHE` to the cache name and `FOUNDATION_CACHIX_PUBLIC_KEY`
+to its public signing key. Validation reads the cache using those public
+settings and works with Nix's usual substituters when they are unset.
+
+To publish builds, add `CACHIX_AUTH_TOKEN` with write access to the cache as
+an environment secret in `foundation-cache`. Restrict that environment to
+`main`. The separate **Publish Foundation binary cache** workflow rebuilds or
+substitutes the default public workstation closure from an exact successful
+`main` push and uploads that closure to Cachix. The upload runs outside the
+required gate, and neither PR nor merge-queue CI receives the write token.
 
 ## Automation dependency updates
 
@@ -101,18 +112,17 @@ manage native flake locks, and Foundation's root lock has no inputs.
 
 | Lane | Trigger | PR |
 | --- | --- | --- |
-| Rolling | Every four hours at :23 UTC, or manual | Refreshes moving pins and pairs Den with its tested gen revision. Reuses `automation/flake-lock`; auto-merge waits for review and queue CI. |
+| Rolling | Daily at 16:23 UTC, or manual | Refreshes moving pins and pairs Den with its tested gen revision. Reuses `automation/flake-lock`, preserves approved or queued proposals, and enables approval-gated auto-merge. |
 | Stable | Mondays at 08:41 UTC, or manual | Advances Home Manager and stable Nixpkgs together once both branches and mirrors are available. Reuses `automation/stable-home-release`; queue manually after review. |
 | Exact | Manual: select devenv, import-tree or tack-tool and enter a full upstream commit SHA | Updates the fixed pin via Tack without changing its source repository. Reuses `automation/tack-<pin>`; queue manually after review. |
 
-An unchanged result does not run builds or publish a PR. Changed pins pass
-fixtures and the full Nix checks in a read-only job. A separate runner
-copies and checks the two candidate pin files from the same workflow
-attempt, without evaluating them, before minting the Decider App token.
-The App-authored PR then runs normal CI. If the publishing job fails on an
-attempt, use a new dispatch or **Re-run all jobs** to regenerate the candidate
-for that attempt. A moving `main` can invalidate a staged candidate; start
-a fresh run rather than publishing stale evidence.
+The resolver uses the workflow's read-only GitHub token for Tack lookups.
+When its two pin files change, it checks that the declarations match the lock.
+A separate runner verifies those same files from the current attempt before
+minting the Decider App token. It rechecks review and queue state before
+refreshing a rolling proposal. The App-authored PR and its merge group run
+full validation. If publication fails or `main` moves during resolution, use
+a fresh dispatch or **Re-run all jobs** to resolve again.
 
 Configure `DECIDER_CLIENT` as a repository variable, `DECIDER_KEY` as a secret,
 and `DECIDER_BOT_LOGIN` as the exact installed App bot login (for example,

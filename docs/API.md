@@ -14,6 +14,8 @@ inputs.foundation.lib.mkHomeConfiguration {
 
 `modules` defaults to `[]` and `extraInputs` to `{}`. The constructor normalizes the profile and returns a Home Manager configuration. It does not activate it. The supported system is `x86_64-linux`.
 
+New consumer scaffolds set `home.stateVersion` in `modules/local.nix`. Keep that assignment when updating Foundation. If you are adopting Foundation in an existing home, set its established state version in a personal module. Consumers without an explicit value use Foundation's `26.05` compatibility default. [Home Manager upgrade guide](https://nix-community.github.io/home-manager/usage/upgrading.html)
+
 `extraInputs` adds unrelated personal inputs; it cannot replace any input name
 already owned by Foundation, including `self`, Nixpkgs channels and Home Manager.
 Collisions fail before home construction and list the conflicting names. For
@@ -101,6 +103,9 @@ common-profile flag, application IDs, selectable capability and package IDs,
 and the graphical, binary, launcher and other subsets. Package and
 capability records reference their category with `group`. These fields are
 additive and do not add a profile schema field or change activation.
+The `base.desktopApplications` map identifies the Base entries brought in by
+each desktop. `resolveProfile` reports the provider for the declared platform,
+including `host` for apps supplied by the image.
 
 Change previews accept optional `roles`, `packages` and `capabilities` arguments. They describe changes; the controller owns approval, building and activation. The CLI's approval token binds the preview to its exact configuration and locked source.
 
@@ -108,7 +113,7 @@ The pure entry points under [lib/](../lib/) remain compatible façades over feat
 
 ## Packaging and modules
 
-`lib.mkApplications { pkgs = …; }` packages the Foundation helpers. `lib.mkConsumerTemplate { pkgs = …; }` creates the consumer scaffold. Both accept an optional `releaseInfo`; the argument name is retained for compatibility and does not require a published release. `lib.sourceInfo` describes the source version and provenance: `schema = 1`, `compatibility = 1`, `version`, immutable `rev`, `narHash`, and `lastModified`. Staged main adoption additionally records `upstreamCI` (workflow, run ID, attempt and URL) as additive provenance and revalidates it before activation. The version is a human milestone; the revision identifies an update. Packaging consumers must retain the exact source revision and hash, not infer identity from a version tag alone. Dirty or unpinned source metadata is not a substitute for valid consumer provenance.
+`lib.mkApplications { pkgs = …; }` packages the Foundation helpers. `lib.mkConsumerTemplate { pkgs = …; }` creates the consumer scaffold. Both accept an optional `releaseInfo` and default to `lib.sourceInfo`, which records `schema`, `compatibility`, `version`, immutable `rev`, `narHash` and `lastModified`. The installed `foundation home init` command and the exported `home-init` app use this same source metadata to initialize a fresh consumer. An immutable revision and content hash are required. Staged main adoption also records `upstreamCI` with the workflow, run ID, attempt and URL, then revalidates it before activation.
 
 Main-tracking consumer declarations use `github:closure-labs/foundation/main`; their lock node retains `original.ref = "main"` alongside immutable `locked.rev` and `locked.narHash`. Foundation owns its nested dependency graph. Do not override its Nixpkgs or Home Manager pins with consumer-level follows; unrelated personal inputs remain separately owned. See [updates](ACTIVATION.md#update-foundation) for explicit adoption and qualification.
 

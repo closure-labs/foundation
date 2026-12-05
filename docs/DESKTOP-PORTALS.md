@@ -20,7 +20,7 @@ The service can still appear active while its file chooser and screen-sharing
 interfaces are absent. Requests then fail with a missing
 `org.freedesktop.impl.portal.FileChooser` interface.
 
-Foundation's Bluefin aspect installs this user-service drop-in:
+Foundation's GNOME desktop aspect installs this user-service drop-in:
 
 ```text
 ~/.config/systemd/user/xdg-desktop-portal-gnome.service.d/20-display-backend.conf
@@ -32,8 +32,8 @@ UnsetEnvironment=GDK_BACKEND
 ```
 
 The service chooses its backend from the desktop session instead of inheriting
-an application override. Foundation does not change applications' environments,
-force X11 or Wayland globally, or route all portals through a different backend.
+an application override. Foundation leaves GTK and Qt backend selection to the
+desktop and its applications. Bazzite running KDE uses its own portal backend.
 A personal declaration at the same Home Manager path takes precedence over
 Foundation's default, so an identical local workaround can be retained or
 removed after adopting the containing Foundation revision.

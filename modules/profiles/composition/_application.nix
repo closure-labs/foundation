@@ -1,5 +1,5 @@
 { id, application }: args@{ config, inputs, lib, pkgs, foundationComposition, ... }: let
-  app = application;
+  app = foundationComposition.applications.${id} or application;
   packageSets = args.foundationPackageSets or (import ../../providers/nixpkgs/_package-sets.nix {
     inherit inputs;
     system = pkgs.stdenv.hostPlatform.system;
@@ -19,7 +19,7 @@
     (lib.toList (raw.meta.license or []))
     then assert pkgs.config.allowUnfree || pkgs.config.allowUnfreePredicate raw; raw
     else raw;
-  configured = if (app.recipe or null) == "zoom-gnome-media-keys"
+  configured = if (app.recipe or null) == "zoom-gnome-media-keys" && foundationComposition.profile.host.desktop == "gnome"
     then licensed.override {targetPkgs = p: [p.gnome-settings-daemon];}
     else licensed;
   wrapped = if app.graphical then config.lib.nixGL.wrap configured else configured;

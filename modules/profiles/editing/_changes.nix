@@ -27,15 +27,13 @@
     );
   next = resolve candidate;
   difference = left: right: builtins.filter (value: !builtins.elem value right) left;
-  applications = value: composition.contract.applications;
   common = builtins.filter (id: builtins.elem id next.applicationIds) old.applicationIds;
   removedDeclarations = difference old.declarations next.declarations;
   providerChanges = map (id: {
     application = id;
-    before = (applications old).${id}.declaration;
-    after = (applications next).${id}.declaration;
-  }) (builtins.filter (id: (applications old).${id}.declaration != (applications next).${id}.declaration) common);
-  graphics = value: composition.contract.graphics.preferredBackend;
+    before = old.applications.${id}.declaration;
+    after = next.applications.${id}.declaration;
+  }) (builtins.filter (id: old.applications.${id}.declaration != next.applications.${id}.declaration) common);
 in {
   status = "preview";
   activationAllowed = false;
@@ -49,8 +47,8 @@ in {
     inherit removedDeclarations providerChanges;
     retainedDeclarations = builtins.filter (declaration: builtins.elem declaration next.declarations) old.declarations;
     graphics = {
-      before = graphics old;
-      after = graphics next;
+      before = old.graphics.preferredBackend;
+      after = next.graphics.preferredBackend;
     };
   };
   flatpak = {

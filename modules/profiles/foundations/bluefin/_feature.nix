@@ -2,10 +2,12 @@
   "id" = "profiles/foundations/bluefin";
   "metadata" = {
     "foundations" = {
-      "label" = "Bluefin";
+      "label" = "Bluefin Classic";
       "name" = "bluefin";
       "order" = 10;
       "template" = "home-bluefin";
+      "osFeature" = "hosts/os/bluefin";
+      "desktop" = "gnome";
     };
   };
   "dependencies" = [ ];

@@ -44,6 +44,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+        with:
+          extra-conf: |
+            extra-substituters = ${{ vars.FOUNDATION_CACHIX_CACHE && vars.FOUNDATION_CACHIX_PUBLIC_KEY && format('https://{0}.cachix.org', vars.FOUNDATION_CACHIX_CACHE) || '' }}
+            extra-trusted-public-keys = ${{ vars.FOUNDATION_CACHIX_PUBLIC_KEY }}
       - name: Plan affected Nix checks
         id: plan
         env:
@@ -63,11 +67,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 0
+          fetch-depth: ${{ needs.fixtures.outputs.mode == 'automation' && '0' || '1' }}
           persist-credentials: false
       - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
-      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
-        if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
+        with:
+          extra-conf: |
+            extra-substituters = ${{ vars.FOUNDATION_CACHIX_CACHE && vars.FOUNDATION_CACHIX_PUBLIC_KEY && format('https://{0}.cachix.org', vars.FOUNDATION_CACHIX_CACHE) || '' }}
+            extra-trusted-public-keys = ${{ vars.FOUNDATION_CACHIX_PUBLIC_KEY }}
       - name: Build the default profile and evaluate selectable modules
         env:
           CI_PLAN: ${{ needs.fixtures.outputs.plan }}
@@ -83,7 +89,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 0
+          fetch-depth: ${{ needs.fixtures.outputs.mode == 'automation' && '0' || '1' }}
           persist-credentials: false
       - name: Require every check to pass
         env:

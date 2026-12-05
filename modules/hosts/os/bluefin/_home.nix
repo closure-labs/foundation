@@ -1,15 +1,15 @@
 {
   lib,
   pkgs,
+  foundationHost ? { },
   ...
 }:
 let
   waylandEnvironment = lib.mapAttrs (_: lib.mkDefault) {
     NIXOS_OZONE_WL = "1";
     MOZ_ENABLE_WAYLAND = "1";
-    QT_QPA_PLATFORM = "wayland;xcb";
-    GDK_BACKEND = "wayland,x11";
   };
+  gnome = (foundationHost.desktop or "gnome") == "gnome";
   source = pkgs.runCommand "foundation-bluefin-preparation-source" { } ''
     mkdir -p "$out"
     cp ${./_prepare.py} "$out/prepare.py"
@@ -22,16 +22,8 @@ let
   };
 in
 {
-  home.sessionVariables = waylandEnvironment;
-  systemd.user.sessionVariables = waylandEnvironment;
-
-  # GNOME's portal rejects inherited GDK_BACKEND fallback lists and then
-  # exports Settings alone, breaking Save As dialogs and screen sharing.
-  # Scope the correction to the host portal; applications keep their own env.
-  xdg.configFile."systemd/user/xdg-desktop-portal-gnome.service.d/20-display-backend.conf".text = lib.mkDefault ''
-    [Service]
-    UnsetEnvironment=GDK_BACKEND
-  '';
+  home.sessionVariables = lib.mkIf gnome waylandEnvironment;
+  systemd.user.sessionVariables = lib.mkIf gnome waylandEnvironment;
 
   # Keep the existing integration with Bluefin's stock Fzf binary.
   # HM's pinned Fzf module cannot be enabled without installing its package,

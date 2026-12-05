@@ -11,6 +11,7 @@ let
     "profile.json"
     "customize.nix"
     "templates/default/customize.nix"
+    "templates/default/modules/local.nix"
     "modules/local.nix"
     "scripts/home.py"
     "scripts/password_manager_requirements.py"
@@ -24,6 +25,7 @@ let
     "scripts"
     "templates"
     "templates/default"
+    "templates/default/modules"
   ];
 in
 builtins.path {
