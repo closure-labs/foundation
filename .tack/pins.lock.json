@@ -22,9 +22,9 @@
     "type": "github",
     "owner": "csoftware-arigpt",
     "repo": "nixos-chatgpt",
-    "rev": "a6bf813c7113793bd216a5611a4b7e0b56ccecdc",
-    "narHash": "sha256-z0Rq2PR+kV6e+jmgoAOQiw5O9Mn8PSLx4gDC2nY9BNo=",
-    "lastModified": 1796321710,
+    "rev": "55347cc8a3248ba9f3685bfb579a3f06723b0b34",
+    "narHash": "sha256-h79Ec10XQv9YmkkS522w/gua1lMFsosIJby2FxL6Lhw=",
+    "lastModified": 1796435503,
     "public": true
   },
   "claude-code": {
@@ -40,9 +40,9 @@
     "type": "github",
     "owner": "aaddrick",
     "repo": "claude-desktop-debian",
-    "rev": "62aafc662269785f4e148a58cb177c3d96c1cd2a",
-    "narHash": "sha256-WUtH7li+hVuxTMNzpdDsXj88pgcJwsGfRNhiQGLXPHI=",
-    "lastModified": 1796260909,
+    "rev": "41d9fa43c0964ce572396c2855efea4584a036e0",
+    "narHash": "sha256-8H1v3Tl8BsyrU9yt/Uf+mDAg0/rHJPpwBGWdlXySurQ=",
+    "lastModified": 1796432899,
     "public": true
   },
   "codex-cli-nix": {
@@ -58,9 +58,9 @@
     "type": "github",
     "owner": "denful",
     "repo": "den",
-    "rev": "9a1929742dde9ad1b23a8d0575482bbc23c7161a",
-    "narHash": "sha256-eJgpcZQksZZaqTEBs1icDssHSOWPkCnY9XZqUBjAWLc=",
-    "lastModified": 1796422778,
+    "rev": "0cee2d4d730f13f741501ebe04e4514f9e326b94",
+    "narHash": "sha256-wNRfrqubEzgo/gC/aVvnnsTc7qlKAdqYqGY1DnC+Zj8=",
+    "lastModified": 1796472681,
     "public": true
   },
   "determinate": {
@@ -147,9 +147,9 @@
     "type": "github",
     "owner": "NixOS",
     "repo": "nixpkgs",
-    "rev": "478c8314389ef60a6286b825d8ab363ab62f73bd",
-    "narHash": "sha256-5srci57zsJ5GoJXaLjCpxTUI/D8FJTt+uDCcC4gMcC0=",
-    "lastModified": 1796090349,
+    "rev": "0239e8531fa85b5e6c75eb4bac462c20a9aae230",
+    "narHash": "sha256-yWdn0ZJynCd2MH6Phnh4CBRNBgvkEQt07eGAvPh0yQ8=",
+    "lastModified": 1796122893,
     "public": true
   },
   "nixpkgs-weekly": {
