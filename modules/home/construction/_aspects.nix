@@ -22,7 +22,7 @@ in {
     machines = named "hosts/machines" ["generic" "laptop" "desktop"];
     hardware = {
       cpu = named "hosts/cpu" ["generic" "intel" "amd"];
-      gpu = named "hosts/gpu" ["intel-integrated" "intel-discrete" "amd-integrated" "amd-discrete"];
+      gpu = named "hosts/gpu" (import ../../../lib/hosts.nix).choices.gpus;
       models = named "hosts/models" ["generic" "dell-xps-9350"];
       generic-x86_64.homeManager.imports = [
         ../base/_membership.nix
