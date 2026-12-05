@@ -60,10 +60,10 @@ index f489b73..993dc82 100644
              recommended_apps: FactoryVecDeque::builder()
                  .launch(gtk::FlowBox::new())
 diff --git a/src/ui/installed/install_worker.rs b/src/ui/installed/install_worker.rs
-index fb18180..f8d428f 100644
+index fb18180..1ba4d7d 100644
 --- a/src/ui/installed/install_worker.rs
 +++ b/src/ui/installed/install_worker.rs
-@@ -1,354 +1,97 @@
+@@ -1,354 +1,98 @@
 -use anyhow::{Result, anyhow};
 +use anyhow::{Context, Result, ensure};
  use log::*;
@@ -90,7 +90,7 @@ index fb18180..f8d428f 100644
  };
 
 -#[tracker::track]
--#[derive(Debug)]
+ #[derive(Debug)]
 -pub struct InstallAsyncHandler {
 -    #[tracker::no_eq]
 -    process: Option<JoinHandle<()>>,
@@ -331,11 +331,11 @@ index fb18180..f8d428f 100644
 +    ) {
 +        if work.block {
 +            return;
-+        }
+         }
 +        if work.install_type != InstallType::User {
 +            let _ = sender.output(PackageMessage::FailedProcess(work));
 +            return;
-         }
++        }
 +
 +        relm4::spawn(async move {
 +            let message = if run_work(&work).await {
@@ -539,7 +539,7 @@ index d2a4654..d5120ab 100644
                          {
                              item.item.busy = false;
 diff --git a/src/ui/package/package_page.rs b/src/ui/package/package_page.rs
-index c9b460f..87b9df2 100644
+index c9b460f..7b90e08 100644
 --- a/src/ui/package/package_page.rs
 +++ b/src/ui/package/package_page.rs
 @@ -3,10 +3,8 @@ use gettextrs::gettext;
@@ -655,7 +655,7 @@ index c9b460f..87b9df2 100644
      UpdateInstalledPackages {
          system_packages: Vec<InstalledItem>,
          user_packages: Vec<InstalledItem>,
-@@ -172,15 +131,9 @@ pub enum PackageMessage {
+@@ -172,16 +131,9 @@ pub enum PackageMessage {
      SetCarouselPage(CarouselPage),
      Install,
      Remove,
@@ -668,10 +668,11 @@ index c9b460f..87b9df2 100644
 -    NixShell,
 -    SetInstallType(InstallType),
 -    AddToQueue(WorkPackage),
-     UpdateOnline(bool),
+-    UpdateOnline(bool),
      ShowReleases,
      ShowToast(String),
-@@ -256,23 +209,7 @@ impl AsyncComponent for PackagePageModel {
+     Noop,
+@@ -256,23 +208,7 @@ impl AsyncComponent for PackagePageModel {
                  set_child = toast_overlay -> adw::ToastOverlay {
                      gtk::Box {
                          set_orientation: gtk::Orientation::Vertical,
@@ -696,7 +697,7 @@ index c9b460f..87b9df2 100644
                          gtk::ScrolledWindow {
                              set_vexpand: true,
                              set_hexpand: true,
-@@ -379,21 +316,10 @@ impl AsyncComponent for PackagePageModel {
+@@ -379,21 +315,10 @@ impl AsyncComponent for PackagePageModel {
                                                                              set_can_focus: false,
                                                                          },
                                                                          gtk::Label {
@@ -719,7 +720,7 @@ index c9b460f..87b9df2 100644
                                                              }
                                                          } else if model.installed_packages.contains(&model.package) {
                                                              gtk::Box {
-@@ -426,32 +352,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -426,32 +351,6 @@ impl AsyncComponent for PackagePageModel {
                                                                      }
                                                                  }
                                                              }
@@ -752,7 +753,7 @@ index c9b460f..87b9df2 100644
                                                          } else {
                                                              gtk::Box {
                                                                  set_halign: gtk::Align::End,
-@@ -469,15 +369,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -469,15 +368,6 @@ impl AsyncComponent for PackagePageModel {
                                                                          sender.input(PackageMessage::Install);
                                                                      },
                                                                  },
@@ -768,7 +769,7 @@ index c9b460f..87b9df2 100644
                                                              }
                                                          },
                                                      }
-@@ -485,133 +376,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -485,133 +375,6 @@ impl AsyncComponent for PackagePageModel {
                                              }
                                          },
 
@@ -902,7 +903,7 @@ index c9b460f..87b9df2 100644
                                          #[name(install_options_small)]
                                          gtk::Box {
                                              set_margin_top: 20,
-@@ -623,17 +387,8 @@ impl AsyncComponent for PackagePageModel {
+@@ -623,17 +386,8 @@ impl AsyncComponent for PackagePageModel {
                                                          add_css_class: "pill",
                                                          set_hexpand: true,
                                                          set_sensitive: false,
@@ -921,7 +922,7 @@ index c9b460f..87b9df2 100644
                                                  }
                                              } else if model.installed_packages.contains(&model.package) {
                                                  gtk::Box {
-@@ -661,27 +416,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -661,27 +415,6 @@ impl AsyncComponent for PackagePageModel {
                                                          }
                                                      },
                                                  }
@@ -949,7 +950,7 @@ index c9b460f..87b9df2 100644
                                              } else {
                                                  gtk::Box {
                                                      set_spacing: 8,
-@@ -696,13 +430,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -696,13 +429,6 @@ impl AsyncComponent for PackagePageModel {
                                                              sender.input(PackageMessage::Install);
                                                          },
                                                      },
@@ -963,7 +964,7 @@ index c9b460f..87b9df2 100644
                                                  }
                                              },
                                          },
-@@ -910,26 +637,11 @@ impl AsyncComponent for PackagePageModel {
+@@ -910,26 +636,11 @@ impl AsyncComponent for PackagePageModel {
          },
      }
 
@@ -990,7 +991,7 @@ index c9b460f..87b9df2 100644
          INSTALLED_PACKAGES_STATE.subscribe(sender.input_sender(), |state| {
              PackageMessage::UpdateInstalledPackages {
                  system_packages: state.installed_system_packages.clone(),
-@@ -937,10 +649,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -937,10 +648,6 @@ impl AsyncComponent for PackagePageModel {
              }
          });
 
@@ -1001,7 +1002,7 @@ index c9b460f..87b9df2 100644
          let package_ = init.package.clone();
          APPSTREAM_DATA_STATE.subscribe(sender.input_sender(), move |state| {
              let app_data = state
-@@ -952,14 +660,8 @@ impl AsyncComponent for PackagePageModel {
+@@ -952,14 +659,8 @@ impl AsyncComponent for PackagePageModel {
          });
 
          let install_worker = InstallAsyncHandler::builder()
@@ -1017,7 +1018,7 @@ index c9b460f..87b9df2 100644
 
          let installed_packages = INSTALLED_PACKAGES_STATE.read();
          let installed_system_packages = installed_packages
-@@ -973,27 +675,14 @@ impl AsyncComponent for PackagePageModel {
+@@ -973,27 +674,14 @@ impl AsyncComponent for PackagePageModel {
              .map(|item| item.pkg.to_string())
              .collect::<HashSet<_>>();
 
@@ -1047,7 +1048,7 @@ index c9b460f..87b9df2 100644
              package: init.package.clone(),
              package_name: String::default(),
              summary: None,
-@@ -1003,13 +692,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1003,13 +691,6 @@ impl AsyncComponent for PackagePageModel {
              urls: vec![],
              screenshot_urls: vec![],
 
@@ -1061,7 +1062,7 @@ index c9b460f..87b9df2 100644
              icon: gtk::Image::from_icon_name("package-x-generic"),
              screenshots: FactoryVecDeque::builder()
                  .launch(adw::Carousel::new())
-@@ -1034,144 +716,38 @@ impl AsyncComponent for PackagePageModel {
+@@ -1034,144 +715,38 @@ impl AsyncComponent for PackagePageModel {
              installed_packages,
              installed_user_packages,
              installed_system_packages,
@@ -1226,7 +1227,7 @@ index c9b460f..87b9df2 100644
              }
          } else {
              error!("No pkgdb!");
-@@ -1202,51 +778,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1202,51 +777,6 @@ impl AsyncComponent for PackagePageModel {
          let widgets = view_output!();
          widgets.install_stack.set_hhomogeneous(false);
 
@@ -1278,7 +1279,7 @@ index c9b460f..87b9df2 100644
          AsyncComponentParts { model, widgets }
      }
 
-@@ -1258,16 +789,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1258,16 +788,6 @@ impl AsyncComponent for PackagePageModel {
      ) {
          self.reset();
          match msg {
@@ -1295,7 +1296,7 @@ index c9b460f..87b9df2 100644
              PackageMessage::UpdateInstalledPackages {
                  system_packages,
                  user_packages,
-@@ -1319,19 +840,11 @@ impl AsyncComponent for PackagePageModel {
+@@ -1319,19 +839,11 @@ impl AsyncComponent for PackagePageModel {
                  self.carousel_page = page;
              }
              PackageMessage::Install => {
@@ -1315,7 +1316,7 @@ index c9b460f..87b9df2 100644
                  };
                  self.work_queue.insert(w.clone());
                  if self.work_queue.len() == 1 {
-@@ -1341,11 +854,9 @@ impl AsyncComponent for PackagePageModel {
+@@ -1341,11 +853,9 @@ impl AsyncComponent for PackagePageModel {
              PackageMessage::Remove => {
                  let w = WorkPackage {
                      package: self.package.to_string(),
@@ -1327,7 +1328,7 @@ index c9b460f..87b9df2 100644
                  };
                  self.work_queue.insert(w.clone());
                  if self.work_queue.len() == 1 {
-@@ -1353,30 +864,21 @@ impl AsyncComponent for PackagePageModel {
+@@ -1353,30 +863,21 @@ impl AsyncComponent for PackagePageModel {
                  }
              }
              PackageMessage::FinishedProcess(work) => {
@@ -1362,7 +1363,7 @@ index c9b460f..87b9df2 100644
                          }
                      }
                      PackageAction::Remove => {
-@@ -1390,14 +892,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1390,14 +891,6 @@ impl AsyncComponent for PackagePageModel {
                      }
                  }
                  let _ = sender.output(AppMsg::UpdateInstalledPkgs);
@@ -1377,7 +1378,7 @@ index c9b460f..87b9df2 100644
                  if !self.work_queue.is_empty()
                      && let Some(w) = self.work_queue.clone().iter().next()
                  {
-@@ -1407,13 +901,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1407,13 +900,6 @@ impl AsyncComponent for PackagePageModel {
              }
              PackageMessage::FailedProcess(work) => {
                  self.work_queue.remove(&work);
@@ -1391,7 +1392,7 @@ index c9b460f..87b9df2 100644
                  if !self.work_queue.is_empty()
                      && let Some(w) = self.work_queue.clone().iter().next()
                  {
-@@ -1421,39 +908,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1421,39 +907,6 @@ impl AsyncComponent for PackagePageModel {
                          .emit(InstallAsyncHandlerMsg::Process(w.clone()));
                  }
              }
@@ -1431,7 +1432,7 @@ index c9b460f..87b9df2 100644
              PackageMessage::Launch => {
                  if let Some(l) = &self.launchable {
                      match l {
-@@ -1466,58 +920,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1466,58 +919,6 @@ impl AsyncComponent for PackagePageModel {
                      }
                  }
              }
@@ -1490,7 +1491,7 @@ index c9b460f..87b9df2 100644
              PackageMessage::ShowReleases => {
                  self.releases_dialog
                      .as_ref()
-@@ -1549,100 +951,13 @@ impl AsyncComponent for PackagePageModel {
+@@ -1549,100 +950,13 @@ impl AsyncComponent for PackagePageModel {
      }
  }
 
@@ -1597,7 +1598,7 @@ index c9b460f..87b9df2 100644
  }
 
  fn html_to_pango(text: &str) -> String {
-@@ -1768,14 +1083,8 @@ fn apply_appstream_data(
+@@ -1768,14 +1082,8 @@ fn apply_appstream_data(
          && let Some(d) = l.desktopid.first()
      {
          Some(Launch::GtkApp(d.clone()))
@@ -1614,7 +1615,7 @@ index c9b460f..87b9df2 100644
      } else {
          None
      };
-@@ -2000,11 +1309,3 @@ fn normalize_screenshot(old_path: &str, new_path: &str) -> anyhow::Result<()> {
+@@ -2000,11 +1308,3 @@ fn normalize_screenshot(old_path: &str, new_path: &str) -> anyhow::Result<()> {
 
      Ok(())
  }
@@ -1676,7 +1677,7 @@ index 38b199b..57d1dc8 100644
              &gettext("Shortcuts"),
              "<Control>question",
 diff --git a/src/ui/window.rs b/src/ui/window.rs
-index aa6a388..351307c 100644
+index aa6a388..26afc45 100644
 --- a/src/ui/window.rs
 +++ b/src/ui/window.rs
 @@ -1,23 +1,18 @@
@@ -1688,9 +1689,10 @@ index aa6a388..351307c 100644
      SharedState, WorkerController,
      actions::{AccelsPlus, RelmAction, RelmActionGroup},
      adw::{self, prelude::*},
-     component::{AsyncComponentController, AsyncController},
+-    component::{AsyncComponentController, AsyncController},
 -    gtk::{self, gio},
 -    main_application,
++    component::AsyncController,
 +    gtk, main_application,
      prelude::{AsyncComponent, AsyncComponentParts},
  };
