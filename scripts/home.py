@@ -32,6 +32,15 @@ CORE = {"den", "gen", "devenv", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable",
 EXCLUDED = {".git", ".jj", ".agents", ".aws", ".codex", ".direnv", ".devenv", "result"}
 REFERENCE = re.compile(r'^(\s*(?:inputs\.)?foundation\.url = ")github:closure-labs/foundation/(main|latest-release|[a-f0-9]{40}|v[0-9]+\.[0-9]+\.[0-9]+)(";)$', re.MULTILINE)
 SOFTWARE_ATTRIBUTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_+'-]*(?:\.[A-Za-z0-9_][A-Za-z0-9_+'-]*)*")
+# Cross-provider matches require a known application ID, not a package display name.
+SOFTWARE_FLATPAKS = {
+    "damask": "app.drey.Damask",
+    "firefox": "org.mozilla.firefox",
+    "flatseal": "com.github.tchx84.Flatseal",
+    "heroic": "com.heroicgameslauncher.hgl",
+    "lutris": "net.lutris.Lutris",
+    "steam": "com.valvesoftware.Steam",
+}
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1218,20 +1227,94 @@ def software_packages(root):
     return profile, sorted(packages)
 
 
-def software_source(root):
-    # Match the consumer's lock, even if the installed helper is newer.
+def software_eval(root, value, *, arguments):
     expression = "let root = builtins.getFlake " + nix_value(path_flake(root.resolve())) + ''';
       target = root.inputs.foundation or root;
+      source = toString target.lib.inputs.nixpkgs.outPath;
     in if (target.lib.profileCapabilities.softwarePackages or 0) != 1
     then throw "Update the consumer's Foundation input before using its software center"
-    else toString target.lib.inputs.nixpkgs.outPath'''
-    source = capture(["nix", "eval", "--impure", "--raw", "--no-update-lock-file", "--expr", expression])
+    else ''' + value
+    return capture(["nix", "eval", "--impure", *arguments, "--no-update-lock-file", "--expr", expression])
+
+
+def validate_software_source(source, catalog_source):
     if not Path(source).is_absolute() or "\n" in source:
         raise ValueError("The locked Foundation input did not return a Nixpkgs source path")
+    if catalog_source is not None and source != catalog_source:
+        raise ValueError("The Nixpkgs catalog changed. Close and reopen Software Center to refresh it.")
+
+
+def software_source(root):
+    # Match the consumer's lock, even if the installed helper is newer.
+    source = software_eval(root, "source", arguments=["--raw"])
+    validate_software_source(source, None)
     return source
 
 
-def edit_software(root, action, name, *, check=False):
+def installed_flatpaks():
+    binary = Path("/usr/bin/flatpak")
+    if not binary.is_file():
+        return set()
+    apps = set()
+    for scope in ("--user", "--system"):
+        try:
+            output = subprocess.run([str(binary), "list", scope, "--app", "--columns=application:full"],
+                                    capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if output.returncode == 0:
+            apps.update(line.strip() for line in output.stdout.splitlines())
+    return apps
+
+
+def software_inventory(root, catalog_source=None):
+    _, selected = software_packages(root)
+    expression = '''{
+      inherit source;
+      declarations = if (CATALOG_SOURCE == null || CATALOG_SOURCE == source) && target.lib ? softwareInventory then target.lib.softwareInventory
+        (builtins.fromJSON (builtins.readFile (root.outPath + "/profile.json"))) else {};
+    }'''.replace("CATALOG_SOURCE", nix_value(catalog_source))
+    data = json.loads(software_eval(root, expression, arguments=["--json"]))
+    validate_software_source(data["source"], catalog_source)
+    declarations = data["declarations"]
+    packages = {}
+
+    def add(attribute, provider):
+        if valid_software_attribute(attribute):
+            packages.setdefault(attribute, []).append(provider)
+
+    for attribute in selected:
+        add(attribute, "software-center")
+    for attribute in sorted(set(declarations.get("nix", []))):
+        add(attribute, "foundation-profile")
+    for attribute in sorted(set(declarations.get("host", [])) & {"steam", "lutris"}):
+        if os.access(Path("/usr/bin") / attribute, os.X_OK):
+            add(attribute, "host")
+    installed = installed_flatpaks()
+    for attribute, app_id in SOFTWARE_FLATPAKS.items():
+        if app_id in installed:
+            add(attribute, "foundation-flatpak" if app_id in declarations.get("flatpak", []) else "flatpak")
+    return {"source": data["source"], "packages": packages}
+
+
+def software_package_present(root, attribute):
+    # Compare package outputs to catch genuine aliases without guessing from names.
+    value = '''let
+      submitted = builtins.fromJSON (builtins.readFile (root.outPath + "/profile.json"));
+      home = root.homeConfigurations.${submitted.identity.username} or null;
+      system = (target.lib.normalizeProfile submitted).host.system;
+      inherit (target.lib.inputs.nixpkgs) lib;
+      packages = import target.lib.inputs.nixpkgs { inherit system; config.allowUnfree = true; };
+      package = lib.attrByPath (lib.splitString "." ATTRIBUTE) null packages;
+    in home != null && lib.isDerivation package && (let
+      candidate = builtins.tryEval package.outPath;
+      same = installed: let output = builtins.tryEval (toString (installed.outPath or installed));
+        in output.success && output.value == candidate.value;
+    in candidate.success && builtins.any same home.config.home.packages)'''
+    return json.loads(software_eval(root, value.replace("ATTRIBUTE", nix_value(attribute)), arguments=["--json"]))
+
+
+def edit_software(root, action, name, *, check=False, catalog_source=None):
     if action not in ("install", "remove") or not valid_software_attribute(name):
         raise ValueError("Expected a Nixpkgs attribute path, such as ripgrep or kdePackages.kate")
     with locked(root):
@@ -1242,6 +1325,12 @@ def edit_software(root, action, name, *, check=False):
             copy_configuration(root, stage)
             profile, installed = software_packages(stage)
             selected = set(installed)
+            if action == "install" and name not in selected:
+                inventory = software_inventory(stage, catalog_source)
+                if name in inventory["packages"] or software_package_present(stage, name):
+                    raise ValueError(f"'{name}' is already supplied by the current Home Manager configuration or host")
+            elif catalog_source is not None:
+                validate_software_source(software_source(stage), catalog_source)
             if action == "install":
                 selected.add(name)
             else:
@@ -1249,7 +1338,8 @@ def edit_software(root, action, name, *, check=False):
             updated = sorted(selected)
             if updated == installed:
                 return
-            software_source(stage)
+            if action == "remove" and catalog_source is None:
+                software_source(stage)
             write_staged_profile(stage, {**profile, "softwarePackages": updated})
             activation = build(stage, normalize=False)
             if tree_digest(root) != original or profile_hash(root) != raw_hash:
@@ -1364,9 +1454,12 @@ def main():
     software_commands = software.add_subparsers(dest="software_command", required=True)
     software_commands.add_parser("list", help="List software center selections as JSON")
     software_commands.add_parser("source", help="Print the locked stable Nixpkgs source path")
+    inventory = software_commands.add_parser("inventory", help="List known installed software providers as JSON")
+    inventory.add_argument("--catalog-source", help="Require a specific locked Nixpkgs source path")
     for action in ("install", "remove"):
         operation = software_commands.add_parser(action)
         operation.add_argument("attribute")
+        operation.add_argument("--catalog-source", help="Require a specific locked Nixpkgs source path")
         operation.add_argument("--check", action="store_true", help="Build the candidate generation without activating")
     args = parser.parse_args()
     try:
@@ -1409,8 +1502,10 @@ def main():
                 print(json.dumps(software_packages(root)[1]))
             elif args.software_command == "source":
                 print(software_source(root))
+            elif args.software_command == "inventory":
+                print(json.dumps(software_inventory(root, args.catalog_source), sort_keys=True))
             else:
-                edit_software(root, args.software_command, args.attribute, check=args.check)
+                edit_software(root, args.software_command, args.attribute, check=args.check, catalog_source=args.catalog_source)
         else:
             status(root, args.json, args.notify, args.review)
         return 0

@@ -38,6 +38,7 @@ in {
   inherit (homeCatalog) profileCapabilities;
   profileDrafts = profileComposition;
   resolveProfile = profileComposition.resolve;
+  softwareInventory = import ../../profiles/composition/_software-inventory.nix { inherit profileComposition; };
   profileChanges = {
     schema = 1;
     preview = import ../../../lib/profile-changes.nix {inherit catalog;};

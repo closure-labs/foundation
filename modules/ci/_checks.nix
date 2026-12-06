@@ -65,9 +65,15 @@ in
       };
       installed = map (pkg: pkg.outPath) selected.config.home.packages;
       launcher = selected.config.lib.nixGL.wrap softwareCenter;
+      desktopInventory = api.softwareInventory (profile // { roles = [ "developer" ]; });
+      gamingInventory = api.softwareInventory (profile // { foundation = "bazzite"; roles = [ "gaming" ]; });
     in
     assert builtins.elem launcher.outPath installed;
     assert builtins.elem pkgs.hello.outPath installed;
+    assert builtins.elem "firefox" desktopInventory.nix;
+    assert builtins.elem "opentofu" desktopInventory.nix;
+    assert builtins.elem "lutris" gamingInventory.host;
+    assert !(builtins.elem "lutris" gamingInventory.nix);
     pkgs.runCommand "foundation-xinux-software-center-check" { } ''
       test -x ${launcher}/bin/nix-software-center
       test -f ${launcher}/share/applications/uz.xinux.NixSoftwareCenter.desktop
