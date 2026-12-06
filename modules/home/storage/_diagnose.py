@@ -17,6 +17,9 @@ SUMMARIES = {
     "missing-path": "At least one path is missing.",
     "indeterminate": "The storage layout could not be determined.",
 }
+PUBLIC_FILESYSTEM_TYPES = frozenset({
+    "btrfs", "cifs", "ext2", "ext3", "ext4", "f2fs", "nfs", "nfs4", "overlay", "tmpfs", "xfs", "zfs",
+})
 
 
 def capture(*command):
@@ -125,17 +128,25 @@ def inspect_path(path):
     return result
 
 
+def shared_btrfs_filesystem(home, store):
+    mounts = (home["mount"], store["mount"])
+    if not all(mount and mount["filesystem"] == "btrfs" and mount["device"] for mount in mounts):
+        return None
+    # Kernel mount information reports the superblock device. Bind aliases
+    # and Btrfs subvolumes can share this ID while displaying different sources.
+    return mounts[0]["device"] == mounts[1]["device"]
+
+
 def classify(home, store):
     if "missing" in (home["status"], store["status"]):
         return "missing-path"
     mounts = (home["mount"], store["mount"])
     if any(mount and mount["filesystem"] != "btrfs" for mount in mounts):
         return "not-btrfs"
-    if not all(mount and mount["device"] for mount in mounts):
+    shared_filesystem = shared_btrfs_filesystem(home, store)
+    if shared_filesystem is None:
         return "indeterminate"
-    # Kernel mount information reports the superblock device. Bind aliases
-    # and Btrfs subvolumes can share this ID while displaying different sources.
-    if home["mount"]["device"] != store["mount"]["device"]:
+    if not shared_filesystem:
         return "separate-btrfs-filesystems"
     if None in (home["subvolumeId"], store["subvolumeId"]):
         return "indeterminate"
@@ -147,32 +158,79 @@ def classify(home, store):
 def diagnose(home, store=Path("/nix/store")):
     home_info = inspect_path(home)
     store_info = inspect_path(store)
-    return {"schema": 1, "status": classify(home_info, store_info), "home": home_info, "store": store_info}
+    return {
+        "schema": 1, "status": classify(home_info, store_info), "home": home_info, "store": store_info,
+        "sharedBtrfsFilesystem": shared_btrfs_filesystem(home_info, store_info),
+    }
+
+
+def redact_path(info):
+    mount = None
+    if source := info["mount"]:
+        filesystem = source["filesystem"]
+        mount = {
+            "target": None, "source": None, "options": None, "device": None, "mountSubvolumeId": None,
+            # FUSE filesystems can report a caller-supplied subtype.
+            "filesystem": filesystem if filesystem in PUBLIC_FILESYSTEM_TYPES else "other",
+        }
+    return {
+        "path": None, "resolvedPath": None, "status": info["status"],
+        "mount": mount, "subvolumeId": None, "space": info["space"],
+        "errors": ["Some storage details were unavailable."] if info["errors"] else [],
+    }
+
+
+def redact_report(report):
+    return {
+        "schema": report["schema"], "status": report["status"], "redacted": True,
+        "home": redact_path(report["home"]), "store": redact_path(report["store"]),
+        "sharedBtrfsFilesystem": report["sharedBtrfsFilesystem"],
+    }
+
+
+def format_space(space):
+    available = space["availableBytes"] / 2**30
+    total = space["totalBytes"] / 2**30
+    used = space["usedBytes"] / 2**30
+    return f"{available:.1f} GiB available of {total:.1f} GiB ({used:.1f} GiB used)"
 
 
 def human_report(report):
     lines = [SUMMARIES[report["status"]]]
+    if report.get("redacted"):
+        lines.insert(0, "Redacted storage report")
     if report["status"] == "shared-btrfs-subvolume":
         lines.append("A snapshot of this subvolume can retain Nix store blocks after garbage collection.")
+    shared_filesystem = report["sharedBtrfsFilesystem"]
+    if shared_filesystem:
+        readings = [info["space"] for info in (report["home"], report["store"]) if info["space"]]
+        if readings:
+            space = min(readings, key=lambda reading: reading["availableBytes"])
+            lines.append(f"Shared Btrfs filesystem space {format_space(space)}")
+            if len(readings) == 2 and readings[0]["availableBytes"] != readings[1]["availableBytes"]:
+                lines.append("Home and the Nix store reported different available space. Showing the lower reading.")
+        else:
+            lines.append("Shared Btrfs filesystem space is unavailable.")
     for label, info in (("Home", report["home"]), ("Nix store", report["store"])):
         path = info["path"]
         if info["resolvedPath"] and info["resolvedPath"] != path:
             path += f" → {info['resolvedPath']}"
-        lines.append(f"{label} ({path})")
+        lines.append(f"{label} ({path})" if path else label)
         if info["status"] == "missing":
             lines.append("  Path is missing.")
         if mount := info["mount"]:
-            lines.append(f"  {mount['filesystem']} on {mount['target']} from {mount['source']}")
+            if mount["target"] is None:
+                lines.append(f"  Filesystem type {mount['filesystem']}")
+            else:
+                lines.append(f"  {mount['filesystem']} on {mount['target']} from {mount['source']}")
             if info["subvolumeId"] is not None:
                 lines.append(f"  Btrfs subvolume ID {info['subvolumeId']}")
             if mount["mountSubvolumeId"] is not None and mount["mountSubvolumeId"] != info["subvolumeId"]:
                 lines.append(f"  Enclosing mount subvolume ID {mount['mountSubvolumeId']}")
-            lines.append(f"  Mount options {mount['options']}")
-        if space := info["space"]:
-            available = space["availableBytes"] / 2**30
-            total = space["totalBytes"] / 2**30
-            used = space["usedBytes"] / 2**30
-            lines.append(f"  Filesystem space {available:.1f} GiB available of {total:.1f} GiB ({used:.1f} GiB used)")
+            if mount["options"] is not None:
+                lines.append(f"  Mount options {mount['options']}")
+        if not shared_filesystem and info["space"]:
+            lines.append(f"  Filesystem space {format_space(info['space'])}")
         lines.extend(f"  {error}" for error in info["errors"])
     return "\n".join(lines)
 
@@ -180,12 +238,16 @@ def human_report(report):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="Print versioned JSON with sizes in bytes")
+    parser.add_argument("--redact", action="store_true", help="Omit identifying storage details for support")
     args = parser.parse_args(argv)
     try:
         home = Path.home()
     except RuntimeError as error:
-        parser.exit(2, f"Cannot locate the home directory ({error}).\n")
+        detail = "" if args.redact else f" ({error})"
+        parser.exit(2, f"Cannot locate the home directory{detail}.\n")
     report = diagnose(home)
+    if args.redact:
+        report = redact_report(report)
     print(json.dumps(report, indent=2) if args.json else human_report(report))
     return 0
 
