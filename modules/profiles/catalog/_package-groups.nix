@@ -24,7 +24,7 @@ let
     };
     support = {
       label = "IT and support"; order = 50;
-      capabilities = [ "support-tools" "remote-desktop" ];
+      capabilities = [ "support-tools" "remote-desktop" "storage-diagnostics" ];
       standalone = [ "lazyssh" ];
     };
     desktop = {

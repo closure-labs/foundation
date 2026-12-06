@@ -25,6 +25,7 @@
 in rec {
   bootloader = import ../../hosts/bootloader/_package.nix { inherit pkgs; };
   camera = import ../../hosts/camera/ipu7/_package.nix { inherit pkgs; };
+  storage = import ../storage/_package.nix { inherit pkgs; };
   profileCatalog = homeCatalog;
   homeProfile = import ../../../lib/profile.nix {
     inherit pkgs;
@@ -45,7 +46,7 @@ in rec {
     name = "foundation";
     text = ''
       usage() {
-        echo 'Usage: foundation home <check|apply|update|init|profile|configure|migrate|software|status|camera|bootloader> [arguments]'
+        echo 'Usage: foundation home <check|apply|update|init|profile|configure|migrate|software|status|storage|camera|bootloader> [arguments]'
       }
       case "''${1:-}" in
         -h|--help) usage; exit 0 ;;
@@ -65,6 +66,14 @@ in rec {
         migrate) shift; exec ${homeMigrate}/bin/foundation-home-migrate "$@" ;;
         software) shift; exec ${homeSoftware}/bin/foundation-home-software "$@" ;;
         status) shift; exec ${appStatus}/bin/foundation-app-status "$@" ;;
+        storage)
+          shift
+          if ! command -v foundation-storage >/dev/null; then
+            echo 'Select Storage diagnostics in Foundation Configure, or run nix run github:closure-labs/foundation#home-storage.' >&2
+            exit 1
+          fi
+          exec foundation-storage "$@"
+          ;;
         *) usage >&2; exit 2 ;;
       esac
     '';

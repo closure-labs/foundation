@@ -74,6 +74,17 @@ in
       touch "$out"
     '';
   profile-generation =
+    let
+      storageHome = api.mkHomeConfiguration {
+        profile = profile // {
+          capabilities = (profile.capabilities or [ ]) ++ [ "storage-diagnostics" ];
+        };
+      };
+      hasStorage = configuration:
+        builtins.any (package: pkgs.lib.getName package == "foundation-storage") configuration.config.home.packages;
+    in
+    assert !(hasStorage home);
+    assert hasStorage storageHome;
     pkgs.runCommand "foundation-profile-generation"
       {
         nativeBuildInputs = with pkgs; [
@@ -85,7 +96,7 @@ in
       }
       ''
         bash ${../../tests/profile-generation.sh} ${applications.homeProfile}/bin/foundation-home-profile ${applications.profileCatalog}
-        bash ${../../tests/foundation-cli.sh} ${applications.foundation}/bin/foundation
+        bash ${../../tests/foundation-cli.sh} ${applications.foundation}/bin/foundation ${applications.storage}/bin/foundation-storage
         touch "$out"
       '';
 }
