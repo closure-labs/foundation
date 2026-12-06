@@ -26,6 +26,7 @@ inputs: let
       home-update = applications.homeUpdate;
       home-migrate = applications.homeMigrate;
       app-status = applications.appStatus;
+      foundation-storage = applications.storage;
       xinux-software-center = import ../../apps/xinux-software-center/_package.nix {
         pkgs = inputs.nixpkgs-unstable.legacyPackages.${system};
         foundationCommand = applications.foundation;
@@ -59,6 +60,7 @@ inputs: let
       home-migrate = app applications.homeMigrate;
       home-configure = app applications.configure;
       home-camera = app applications.camera;
+      home-storage = app applications.storage;
       app-status = app applications.appStatus;
     };
     templates.default = {

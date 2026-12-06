@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cli="${1:?foundation executable required}"
+storage="${2:?foundation-storage executable required}"
 "$cli" --help
 "$cli" home --help
 for action in check apply update init profile configure migrate software status camera; do
@@ -21,6 +22,11 @@ export FINITE_SKIP_FOUNDATION_CHECK=true
 export FINITE_HOME_FLAKE_PATH="$PWD/untouched-consumer"
 "$cli" home profile --foundation bluefin --roles family --format json > cli-profile.json
 jq -e '.schema == 3 and .roles == ["family"]' cli-profile.json
+if PATH=/nonexistent "$cli" home storage > disabled-storage.log 2>&1; then exit 1; fi
+grep -F 'Select Storage diagnostics' disabled-storage.log
+PATH="${storage%/*}:$PATH" "$cli" home storage --help >/dev/null
+PATH="${storage%/*}:$PATH" "$cli" home storage --json > cli-storage.json
+jq -e '.schema == 1 and (.home | type == "object") and .store.path == "/nix/store"' cli-storage.json
 [[ ! -e "$FINITE_HOME_FLAKE_PATH" ]]
 # Invalid input to check must fail before any consumer can be created or activated.
 if "$cli" home check --unknown-option; then exit 1; fi

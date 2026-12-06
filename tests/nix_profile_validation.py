@@ -160,7 +160,8 @@ def main():
             catalogs = json.loads(home.capture(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression]))
             assert catalogs["default"] == catalogs["current"]
             assert len(catalogs["current"]["roles"]) == 10
-            assert len(catalogs["current"]["capabilities"]) == 31
+            assert len(catalogs["current"]["capabilities"]) == 32
+            assert catalogs["current"]["capabilities"]["storage-diagnostics"]["group"] == "support"
             assert catalogs["current"]["profileCapabilities"]["writeSchema"] == 3
             assert catalogs["default"] == catalogs["applications"] == catalogs["packaged"]
             assert catalogs["custom"]["foundations"]["bluefin"]["profiles"] == {"generic-x86_64": "finite"}

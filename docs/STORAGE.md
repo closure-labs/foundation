@@ -2,6 +2,18 @@
 
 Silverblue, Bluefin, Bazzite and Finite can have different layouts after installation, rebases or migrations. Check the running filesystem before making a decision about snapshots or store maintenance. Bazzite documents Btrfs as its default. [Bazzite storage](https://docs.bazzite.gg/Gaming/Hardware_compatibility_for_gaming/)
 
+## Run the Foundation diagnostic
+
+Select **Storage diagnostics** under **IT and support** in `foundation home configure` to add the command to your home profile. Run `foundation home storage` for a readable report or add `--json` for versioned JSON. You can also run the diagnostic directly from a Foundation checkout without changing your profile.
+
+```sh
+nix run path:.#home-storage -- --json
+```
+
+The diagnostic reads the current user's home and `/nix/store`. It reports the containing mounts, actual Btrfs subvolume IDs when available, and available space. It uses the actual path's subvolume ID because a nested subvolume can share its parent mount. If the two paths share a subvolume, the report explains the impact on home snapshots and Nix garbage collection. Both paths can report space from the same storage pool. The command runs as the desktop user and exits after collecting the report.
+
+## Inspect the layout manually
+
 ```sh
 findmnt -T "$HOME" -o TARGET,SOURCE,FSTYPE,OPTIONS
 findmnt -T /nix/store -o TARGET,SOURCE,FSTYPE,OPTIONS
@@ -12,4 +24,4 @@ Compare the underlying device and `subvolid` for home and the store. On a shared
 
 Start with Nix storage maintenance. Use `nix store gc --dry-run` to inspect reclaimable paths and review old generations before choosing a retention window. A multi-user Nix administrator can set `min-free` and `max-free` for automatic collection during builds, and benchmark the hard-link deduplication from `nix store optimise` before enabling `auto-optimise-store`. Measure available space and the **realization** time from `FOUNDATION_TIMINGS=1 foundation home check`, comparing warm runs separately from downloads. [Nix garbage collection](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-store-gc.html) · [Nix configuration](https://nix.dev/manual/nix/stable/command-ref/conf-file.html) · [Nix store optimization](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-store-optimise.html) · [Foundation timings](ACTIVATION.md#optional-stage-timings)
 
-Btrfs compression is worth measuring at the host layer if newly written data dominate disk use. Most Btrfs mount options apply across the filesystem, including sibling subvolumes. Keep copy-on-write and checksums for `/nix`. Scrub scheduling, snapshot retention, mounts and subvolume migration belong with the OS image or its storage administrator. A Foundation storage aspect would be useful as an opt-in diagnostic if several workstations need the same mount and space report. [Btrfs mount options](https://btrfs.readthedocs.io/en/stable/btrfs-man5.html) · [Btrfs scrub](https://btrfs.readthedocs.io/en/stable/btrfs-scrub.html)
+Btrfs compression is worth measuring at the host layer if newly written data dominate disk use. Most Btrfs mount options apply across the filesystem, including sibling subvolumes. Keep copy-on-write and checksums for `/nix`. Scrub scheduling, snapshot retention, mounts and subvolume migration belong with the OS image or its storage administrator. [Btrfs mount options](https://btrfs.readthedocs.io/en/stable/btrfs-man5.html) · [Btrfs scrub](https://btrfs.readthedocs.io/en/stable/btrfs-scrub.html)

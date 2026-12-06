@@ -71,7 +71,37 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("bitwarden-cli", groups["base"]["binaries"])
         self.assertIn("hack-font", groups["desktop"]["other"])
         self.assertEqual(data["capabilities"]["mail"]["group"], "office")
+        self.assertEqual(data["capabilities"]["storage-diagnostics"]["group"], "support")
         self.assertEqual(data["packages"]["uv"]["group"], "development")
+
+    def test_storage_diagnostics_is_optional_on_every_preset(self):
+        cases = evaluate(f'''let
+          loader = import {ROOT}/modules/flake/features/_loader.nix {{}};
+          selection = import {ROOT}/modules/profiles/composition/_selection.nix;
+          default = builtins.fromJSON (builtins.readFile {ROOT}/profile.json);
+          check = foundation: let
+            profile = default // {{
+              inherit foundation;
+              roles = [];
+              packages = [];
+              host = default.host // {{ desktop = domain.foundationsByName.${{foundation}}.desktop; }};
+            }};
+            resolve = capabilities: let
+              selected = selection (profile // {{ inherit capabilities; }});
+            in loader.closure selected.schema selected.roots;
+            base = resolve [];
+            withStorage = resolve [ "storage-diagnostics" ];
+          in {{
+            enabledByDefault = builtins.any (id: builtins.elem id base)
+              [ "capabilities/storage-diagnostics" "home/storage" ];
+            additions = builtins.filter (id: !(builtins.elem id base)) withStorage;
+          }};
+        in lib.genAttrs domain.foundationNames check''')
+        self.assertGreaterEqual(set(cases), {"finite", "bluefin", "bluefin-dx", "silverblue", "bazzite"})
+        for preset, result in cases.items():
+            with self.subTest(preset=preset):
+                self.assertFalse(result["enabledByDefault"])
+                self.assertEqual(result["additions"], ["capabilities/storage-diagnostics", "home/storage"])
 
     def test_all_existing_work_roles_are_professional(self):
         data = evaluate("{ inherit (domain) classifications classificationNames; catalog = project domain; }")
