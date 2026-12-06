@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class BluefinOwnershipTests(unittest.TestCase):
     def test_aspect_adds_no_cli_packages_and_keeps_integration(self):
         expression = '''let
-          module = import ROOT/modules/hosts/os/bluefin/_home.nix {
+          mkModule = fzf: import ROOT/modules/hosts/os/bluefin/_home.nix {
+            config.programs = { inherit fzf; };
             inputs = {};
             foundationPackageSets.nixpkgs-unstable.bbrew = "bbrew";
             pkgs = {
@@ -20,10 +21,14 @@ class BluefinOwnershipTests(unittest.TestCase):
               writeShellApplication = _: "/preparation";
             };
             lib.mkOrder = order: content: { inherit order content; };
+            lib.mkIf = condition: content: if condition then content else null;
           };
+          module = mkModule { enable = false; enableZshIntegration = true; };
         in {
           packages = module.home.packages or [];
           shell = module.programs.zsh.initContent;
+          managedShell = (mkModule { enable = true; enableZshIntegration = true; }).programs.zsh.initContent;
+          disabledShell = (mkModule { enable = false; enableZshIntegration = false; }).programs.zsh.initContent;
           preparation = module.home.extraBuilderCommands;
         }'''.replace("ROOT", str(ROOT))
         actual = json.loads(subprocess.check_output([
@@ -34,6 +39,8 @@ class BluefinOwnershipTests(unittest.TestCase):
         self.assertIn("/home/linuxbrew/.linuxbrew/bin/fzf --zsh", actual["shell"]["content"])
         self.assertLess(actual["shell"]["content"].index("/usr/bin/fzf --zsh"),
                         actual["shell"]["content"].index("/home/linuxbrew/.linuxbrew/bin/fzf --zsh"))
+        self.assertIsNone(actual["managedShell"])
+        self.assertIsNone(actual["disabledShell"])
         self.assertIn('"$out/foundation-prepare"', actual["preparation"])
 
 

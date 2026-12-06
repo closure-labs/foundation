@@ -2,18 +2,18 @@
   den,
   inputs,
   lib,
-  foundationProfile ? builtins.fromJSON (builtins.readFile ../../../profile.json),
-  foundationModules ? [../../../customize.nix ../../local.nix],
-  foundationPackagePolicy ? {},
+  foundationProfile,
+  foundationComposition,
+  foundationModules,
+  foundationPackagePolicy,
   ...
 }: let
   # The version-controlled profile selects the account, roles and packages.
-  vars = (import ../../../lib/normalize-profile.nix {inherit catalog;}) foundationProfile;
+  vars = foundationProfile;
+  selection = import ../../profiles/composition/_selection-normalized.nix vars;
   system = vars.host.system;
-  catalog = import ../../../lib/catalog.nix;
   canonicalRoles = vars.roles;
   canonicalPackages = vars.packages;
-  composition = (import ../../../lib/profile-drafts {inherit catalog;}).resolve vars;
   packageSets = import ../../providers/nixpkgs/_package-sets.nix {
     inherit inputs system;
     packagePolicy = foundationPackagePolicy;
@@ -35,11 +35,10 @@ in {
       inputs.home-manager.lib.homeManagerConfiguration {
         inherit modules pkgs;
         extraSpecialArgs = {
-          inherit inputs;
+          inherit inputs foundationComposition;
           foundationPackageSets = packageSets;
           foundationThemes = inputs.self.lib.stylixProfiles;
           foundationHost = vars.host;
-          foundationComposition = composition;
           finiteHomeAssets = {
             devops = ../../capabilities/devops/_assets/rootfs/usr/share/finite;
           };
@@ -49,13 +48,11 @@ in {
 
   den.aspects = {
     finite-home = {
-      includes = map (id: den.aspects.foundation.${id})
-        (import ../../profiles/composition/_selection.nix vars).roots;
+      includes = map (id: den.aspects.foundation.${id}) selection.roots;
       homeManager = { config, ... }: {
         assertions = [{
           assertion = let
             loader = import ../../flake/features/_loader.nix {};
-            selection = import ../../profiles/composition/_selection.nix vars;
           in builtins.sort builtins.lessThan config.foundation.featureIds
             == builtins.sort builtins.lessThan (loader.closure selection.schema selection.roots);
           message = "Resolved Den membership differs from the declared dependency graph";

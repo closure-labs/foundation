@@ -3,7 +3,7 @@
 let
   resolved = profileComposition.resolve profile;
   inherit (profileComposition) contract;
-  selected = import ./_selection.nix resolved.profile;
+  selected = import ./_selection-normalized.nix resolved.profile;
   loader = import ../../flake/features/_loader.nix {};
   prefix = "apps/";
   isApp = id: builtins.substring 0 (builtins.stringLength prefix) id == prefix;

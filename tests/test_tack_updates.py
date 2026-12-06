@@ -29,18 +29,23 @@ class TackUpdates(unittest.TestCase):
         self.lock = self.root / ".tack/pins.lock.json"
         self.lock.write_bytes((ROOT / ".tack/pins.lock.json").read_bytes())
         self.before = self.pins.read_bytes(), self.lock.read_bytes()
+        self.resolver = self.root / ".tack/default.nix"
+        self.resolver.write_bytes(b'{ version = "current"; }\n')
+        self.license = self.root / ".tack/LICENSE"
+        self.license.write_bytes(b"Tack license\n")
 
-    def write_exact(self, pin, revision):
+    def write_exact(self, pin, revision, lock=None):
+        lock = lock or self.lock
         group, repository = UPDATE.FIXED[pin]
         url = f"github:{repository}/{revision}"
-        locked = json.loads(self.lock.read_text())
+        locked = json.loads(lock.read_text())
         locked["$declared"][pin] = url
         locked[pin]["rev"] = revision
-        self.lock.write_text(json.dumps(locked))
+        lock.write_text(json.dumps(locked))
         return group, url
 
     def test_each_fixed_pin_uses_tack_and_preserves_other_declarations(self):
-        for pin in UPDATE.FIXED:
+        for pin in ("devenv", "import-tree"):
             with self.subTest(pin=pin):
                 self.pins.write_bytes(self.before[0])
                 self.lock.write_bytes(self.before[1])
@@ -57,6 +62,86 @@ class TackUpdates(unittest.TestCase):
                 with patch.object(UPDATE.subprocess, "run") as run:
                     UPDATE.update_exact(self.root, pin, REVISION)
                     run.assert_not_called()
+
+    def prepare_vendor_source(self):
+        source = self.root / "upstream"
+        (source / ".tack").mkdir(parents=True)
+        (source / "LICENSE").write_bytes(self.license.read_bytes())
+        (source / ".tack/default.nix").write_bytes(b'{ version = "candidate"; }\n')
+        return source
+
+    def test_tack_vendor_update_prepares_with_the_current_tool_then_installs_three_files(self):
+        source = self.prepare_vendor_source()
+
+        def run(command, **kwargs):
+            if command == [*UPDATE.TACK, "update", "tack-tool"]:
+                self.assertEqual((self.pins.read_bytes(), self.lock.read_bytes()), self.before)
+                stage = Path(kwargs["env"]["TACK_DIR"])
+                group, url = self.write_exact("tack-tool", REVISION, lock=stage / self.lock.name)
+                self.assertEqual(tomllib.loads((stage / self.pins.name).read_text())["inputs"][group]["tack-tool"]["url"], url)
+            else:
+                self.assertEqual(command, ["nix-instantiate", "--parse", str(source / ".tack/default.nix")])
+                self.assertTrue(kwargs["check"])
+
+        with patch.object(UPDATE.subprocess, "run", side_effect=run) as command, patch.object(
+            UPDATE.subprocess, "check_output", return_value=str(source),
+        ) as fetch:
+            UPDATE.update_exact(self.root, "tack-tool", REVISION)
+            self.assertEqual(command.call_count, 2)
+            expression = fetch.call_args.args[0][-1]
+            self.assertIn("builtins.fetchTree", expression)
+            self.assertIn(json.loads(self.lock.read_bytes())["tack-tool"]["narHash"], expression)
+            self.assertIn(REVISION, expression)
+            self.assertEqual(self.resolver.read_bytes(), (source / ".tack/default.nix").read_bytes())
+            after = tuple(path.stat().st_mtime_ns for path in (self.pins, self.lock, self.resolver))
+            UPDATE.update_exact(self.root, "tack-tool", REVISION)
+            self.assertEqual(command.call_count, 3)
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(tuple(path.stat().st_mtime_ns for path in (self.pins, self.lock, self.resolver)), after)
+
+            self.resolver.write_bytes(b"old resolver")
+            UPDATE.update_exact(self.root, "tack-tool", REVISION)
+            self.assertEqual(command.call_count, 4)
+            self.assertEqual(self.resolver.read_bytes(), (source / ".tack/default.nix").read_bytes())
+
+    def test_tack_vendor_update_failure_keeps_all_three_files(self):
+        source = self.prepare_vendor_source()
+        before_resolver = self.resolver.read_bytes()
+        replace = Path.replace
+        for failure in ("extra pin", "unexpected repository", "failed lock", "failed fetch", "failed parse",
+                        "changed license", "partial publication"):
+            with self.subTest(failure=failure):
+                (source / "LICENSE").write_bytes(b"Wrong license" if failure == "changed license" else self.license.read_bytes())
+
+                def run(command, **kwargs):
+                    if command == [*UPDATE.TACK, "update", "tack-tool"]:
+                        lock = Path(kwargs["env"]["TACK_DIR"]) / self.lock.name
+                        self.write_exact("tack-tool", REVISION, lock=lock)
+                        data = json.loads(lock.read_bytes())
+                        if failure == "extra pin":
+                            data["den"]["rev"] = REVISION
+                        if failure == "unexpected repository":
+                            data["tack-tool"]["owner"] = "wrong-owner"
+                        lock.write_text(json.dumps(data))
+                        if failure == "failed lock":
+                            raise subprocess.CalledProcessError(1, command)
+                    elif failure == "failed parse":
+                        raise subprocess.CalledProcessError(1, command)
+
+                def replace_file(path, target):
+                    if failure == "partial publication" and path.name == self.lock.name:
+                        raise PermissionError("injected lock replacement failure")
+                    return replace(path, target)
+
+                with patch.object(UPDATE.subprocess, "run", side_effect=run), patch.object(
+                    UPDATE.subprocess, "check_output", return_value=str(source),
+                    side_effect=subprocess.CalledProcessError(1, ["nix"]) if failure == "failed fetch" else None,
+                ), patch.object(Path, "replace", replace_file), self.assertRaises(
+                    (OSError, ValueError, subprocess.CalledProcessError),
+                ):
+                    UPDATE.update_exact(self.root, "tack-tool", REVISION)
+                self.assertEqual((self.pins.read_bytes(), self.lock.read_bytes()), self.before)
+                self.assertEqual(self.resolver.read_bytes(), before_resolver)
 
     def test_invalid_revision_never_invokes_tack(self):
         with patch.object(UPDATE.subprocess, "run") as run, self.assertRaisesRegex(ValueError, "full lowercase"):
@@ -113,6 +198,8 @@ class TackUpdates(unittest.TestCase):
         self.assertLess(resolve.index("scripts/check-rolling-proposal.py"), resolve.index("Resolve input changes with Tack"))
         self.assertLess(propose.index("scripts/check-rolling-proposal.py"), propose.index("Create repository-scoped Decider token"))
         self.assertIn("env.UPDATE_MODE == 'rolling'", propose)
+        self.assertNotIn("tack-tool", workflow)
+        self.assertNotIn(".tack/default.nix", workflow)
         self.assertNotIn("package-ecosystem: nix", (ROOT / ".github/dependabot.yml").read_text())
 
 

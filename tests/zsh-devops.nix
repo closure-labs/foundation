@@ -1,0 +1,55 @@
+{ foundation }:
+let
+  inherit (foundation.lib) inputs mkHomeConfiguration;
+  inherit (inputs.nixpkgs) lib;
+  pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
+  mkHome = platform: capabilities: modules: mkHomeConfiguration {
+    profile = {
+      schema = 3;
+      foundation = platform;
+      hardware = "generic-x86_64";
+      roles = [ ];
+      packages = [ ];
+      inherit capabilities;
+      identity = {
+        username = "alice";
+        homeDirectory = "/home/alice";
+      };
+    };
+    inherit modules;
+  };
+  devops = platform: mkHome platform [ "devops" ] [ ];
+  fzfPackageCount = home:
+    let
+      fzf = home.config.programs.fzf.package;
+      name = lib.getName fzf;
+    in
+    # Resolve store paths only for Fzf packages, not unrelated desktop closures.
+    builtins.length (builtins.filter (package:
+      lib.getName package == name && package.outPath == fzf.outPath
+    ) home.config.home.packages);
+  stockFzf = home: lib.hasInfix "/usr/bin/fzf --zsh" home.config.programs.zsh.initContent;
+  managedFzf = home:
+    lib.hasInfix (builtins.unsafeDiscardStringContext "${lib.getExe home.config.programs.fzf.package} --zsh")
+      home.config.programs.zsh.initContent;
+  stockHomes = map devops [ "bluefin" "bluefin-dx" "finite" ];
+  silverblue = devops "silverblue";
+  managedHomes = [ silverblue (devops "bazzite") ];
+  noDevops = mkHome "silverblue" [ ] [ ];
+  disabled = mkHome "silverblue" [ "devops" ] [ { programs.fzf.enable = false; } ];
+  explicit = mkHome "bluefin" [ "devops" ] [ { programs.fzf.enable = true; } ];
+  zshFiles = silverblue.config.home.file;
+  assets = ../modules/capabilities/devops/_assets/rootfs/usr/share/finite/zsh;
+in
+assert builtins.all (home: stockFzf home && !managedFzf home && fzfPackageCount home == 0) stockHomes;
+assert builtins.all (home: !stockFzf home && managedFzf home && fzfPackageCount home == 1) managedHomes;
+assert builtins.all (home: !stockFzf home && !managedFzf home && fzfPackageCount home == 0) [ noDevops disabled ];
+assert !stockFzf explicit && managedFzf explicit && fzfPackageCount explicit == 1;
+assert lib.hasInfix "/home/alice/.config/zsh/.zshenv" zshFiles.".zshenv".text;
+assert lib.hasInfix ''export ZDOTDIR="/home/alice/.config/zsh"'' zshFiles.".config/zsh/.zshenv".text;
+pkgs.runCommand "foundation-zsh-devops" {
+  nativeBuildInputs = with pkgs; [ bash findutils zsh ];
+} ''
+  zsh -f -i ${./zsh-devops.zsh} ${assets}
+  touch "$out"
+''

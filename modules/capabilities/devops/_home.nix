@@ -5,6 +5,10 @@
   pkgs,
   ...
 }: {
+  # Bluefin and the profiles that inherit it use the OS-owned Fzf.
+  programs.fzf.enable =
+    lib.mkIf (!(builtins.elem "hosts/os/bluefin" config.foundation.featureIds)) (lib.mkDefault true);
+
   # Terminal multiplexers inherit SHELL even when Ghostty starts Zsh directly.
   home.sessionVariables.SHELL = lib.mkDefault "${config.programs.zsh.package}/bin/zsh";
 

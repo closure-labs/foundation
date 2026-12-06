@@ -68,8 +68,7 @@
         } else {});
   declarationsFor = applications: ids:
     builtins.sort builtins.lessThan (map (id: applications.${id}.declaration) ids);
-  resolve = profile: let
-    normalized = normalize profile;
+  resolveNormalized = normalized: let
     effectiveCapabilities = ordered contract.capabilities (unique (
       contract.commonCapabilities
       ++ (
@@ -120,7 +119,8 @@
       inherit (contract) graphics infrastructure;
     };
 in {
-  inherit contract verification normalize resolve;
+  inherit contract verification normalize resolveNormalized;
+  resolve = profile: resolveNormalized (normalize profile);
   status = "draft";
   activationAllowed = false;
 }

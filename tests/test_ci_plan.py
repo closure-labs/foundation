@@ -1,6 +1,7 @@
 """CI selection and its merge gate must fail closed across events and failures."""
 import importlib.util
 import contextlib
+import copy
 import io
 import json
 import os
@@ -123,6 +124,15 @@ class CiPlanTests(unittest.TestCase):
         self.assertIn("workstation", plan["hosts"])
         self.assertEqual(set(plan["legacy"]), set(ci.LEGACY))
 
+    def test_focused_launcher_edits_keep_the_nixgl_wrapper_check(self):
+        for path in ("modules/apps/chatgpt-desktop/_home.nix",
+                     "modules/apps/chatgpt-desktop/_package.nix",
+                     "modules/apps/ghostty/_package.nix"):
+            with self.subTest(path=path):
+                plan = self.focused([path])
+                self.assertEqual(plan["mode"], "focused")
+                self.assertIn("nixgl-wrapper", plan["checks"])
+
     def test_shared_policy_root_and_constructor_edits_keep_contracts(self):
         for path in ("modules/providers/nixpkgs/_policy.nix",
                      "modules/providers/nixpkgs/_package-sets.nix",
@@ -239,6 +249,116 @@ class CiPlanTests(unittest.TestCase):
             head = git("rev-parse", "HEAD")
             self.assertEqual(ci.changed_paths(base, head, cwd=root), ["README.md", "runtime.nix"])
             self.assertEqual(ci.make_plan(ci.changed_paths(base, head, cwd=root))["mode"], "full")
+
+
+class QueueProofTests(unittest.TestCase):
+    def setUp(self):
+        repository = {"full_name": ci.REPOSITORY}
+        self.workflow = {"id": 30, "path": ci.WORKFLOW_PATH, "state": "active"}
+        self.latest = {"id": 40, "run_number": 90, "run_attempt": 2}
+        self.run = {
+            **self.latest, "workflow_id": 30, "event": "merge_group", "path": ci.WORKFLOW_PATH,
+            "head_sha": BASE, "head_branch": f"gh-readonly-queue/main/pr-9-{BASE}",
+            "repository": repository, "head_repository": repository,
+            "status": "completed", "conclusion": "success",
+        }
+        self.jobs = [
+            {"name": name, "head_sha": BASE, "run_id": 40, "run_attempt": 2,
+             "status": "completed", "conclusion": "success",
+             "steps": [{"name": step, "status": "completed", "conclusion": "success"}]}
+            for name, step in ci.PROOF_JOBS.items()
+        ]
+        self.query = f"workflows/30/runs?event=merge_group&head_sha={BASE}&per_page=10"
+
+    def responses(self, **changes):
+        return {
+            "workflows/check.yml": self.workflow,
+            self.query: {"total_count": 1, "workflow_runs": [self.latest]},
+            "runs/40": self.run,
+            "runs/40/attempts/2/jobs?per_page=100": {"total_count": 3, "jobs": self.jobs},
+            **changes,
+        }
+
+    def test_proof_reuses_only_the_latest_complete_attempt(self):
+        data = self.responses(**{
+            self.query: {"total_count": 2, "workflow_runs": [
+                {"id": 39, "run_number": 89, "run_attempt": 8, "conclusion": "success"}, self.latest]},
+        })
+        api = MagicMock(side_effect=data.__getitem__)
+        self.assertEqual(ci.merge_queue_proof(BASE, api), {"runId": 40, "runAttempt": 2})
+        self.assertEqual(api.call_count, 6)
+        data["runs/40"] = {**self.run, "conclusion": "failure"}
+        with self.assertRaises(ValueError):
+            ci.merge_queue_proof(BASE, data.__getitem__)
+
+    def test_noncanonical_failed_or_stale_runs_are_rejected(self):
+        for changes in (
+            {"workflow_id": 31}, {"path": ".github/workflows/release.yml"}, {"event": "pull_request"},
+            {"head_sha": "b" * 40}, {"head_branch": "main"},
+            {"head_branch": f"gh-readonly-queue/release-1.0.0/pr-9-{BASE}"},
+            {"repository": {"full_name": "someone/foundation"}},
+            {"head_repository": {"full_name": "someone/foundation"}},
+            {"run_attempt": 3}, {"status": "in_progress"}, {"conclusion": "skipped"},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                ci.merge_queue_proof(BASE, self.responses(**{"runs/40": {**self.run, **changes}}).__getitem__)
+
+    def test_incomplete_inventory_skipped_build_or_wrong_job_attempt_are_rejected(self):
+        job_request = "runs/40/attempts/2/jobs?per_page=100"
+        for inventory in (
+            {"total_count": 4, "jobs": self.jobs}, {"total_count": 2, "jobs": self.jobs[:-1]},
+            {"total_count": 4, "jobs": self.jobs + [self.jobs[-1]]},
+        ):
+            with self.subTest(inventory=inventory), self.assertRaises(ValueError):
+                ci.merge_queue_proof(BASE, self.responses(**{job_request: inventory}).__getitem__)
+        for changes in ({"run_id": 39}, {"run_attempt": 1}, {"head_sha": "b" * 40},
+                        {"conclusion": "skipped"}, {"steps": []}):
+            jobs = list(self.jobs)
+            jobs[1] = {**jobs[1], **changes}
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                ci.merge_queue_proof(BASE, self.responses(**{job_request: {"total_count": 3, "jobs": jobs}}).__getitem__)
+
+    def test_rerun_started_during_lookup_rejects_prior_success(self):
+        for endpoint in ("runs/40", self.query):
+            with self.subTest(endpoint=endpoint):
+                data = self.responses()
+                first = copy.deepcopy(data[endpoint])
+                if endpoint == self.query:
+                    data[endpoint]["workflow_runs"] = [{**self.latest, "run_attempt": 3}]
+                else:
+                    data[endpoint] = {**self.run, "run_attempt": 3}
+                before = iter([first, data[endpoint]])
+
+                def api(path):
+                    return next(before) if path == endpoint else data[path]
+
+                with self.assertRaises(ValueError):
+                    ci.merge_queue_proof(BASE, api)
+
+    def test_step_output_is_opt_in_for_the_full_main_push_and_api_failure_falls_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            summary = Path(tmp) / "summary"
+            environment = {"GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary),
+                           "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main",
+                           "GITHUB_REPOSITORY": ci.REPOSITORY, "GITHUB_SHA": BASE,
+                           "CI_PLAN_MODE": "full", "CI_FULL": "false", "GH_TOKEN": "fixture"}
+            with contextlib.redirect_stdout(io.StringIO()), patch.object(ci, "actions_json", side_effect=OSError):
+                ci.report_queue_proof(environment)
+            self.assertEqual(output.read_text(), "reused=false\n")
+            self.assertIn("Running full Nix validation", summary.read_text())
+            for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"GITHUB_REF": "refs/heads/release-1.0.0"},
+                            {"CI_PLAN_MODE": "focused"}, {"CI_FULL": "true"}, {"GH_TOKEN": ""}):
+                output.unlink()
+                with contextlib.redirect_stdout(io.StringIO()), patch.object(ci, "merge_queue_proof") as proof:
+                    ci.report_queue_proof({**environment, **changes})
+                    proof.assert_not_called()
+                self.assertEqual(output.read_text(), "reused=false\n")
+            output.unlink()
+            with contextlib.redirect_stdout(io.StringIO()), patch.object(ci, "actions_json", side_effect=lambda ep, _: self.responses()[ep]):
+                ci.report_queue_proof(environment)
+            self.assertEqual(output.read_text(), "reused=true\n")
+            self.assertIn("/actions/runs/40/attempts/2", summary.read_text())
 
 
 if __name__ == "__main__":

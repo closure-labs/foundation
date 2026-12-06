@@ -66,7 +66,6 @@ class Features(unittest.TestCase):
             feature = root/"modules/apps/new-feature"
             feature.mkdir()
             (feature/"_feature.nix").write_text('{ id = "apps/new-feature"; metadata = {}; dependencies = ["apps/firefox"]; schemaDependencies = {}; configuration = _: throw "must stay lazy"; }')
-            (feature/"default.nix").write_text('{...}: { foundation.features."apps/new-feature" = import ./_feature.nix; }')
             (feature/"_private.nix").write_text('throw "never auto-import"')
             expr = f'(import {root}/modules/flake/features/_loader.nix {{}})'
             ids = json.loads(evaluate(f'builtins.attrNames {expr}.features').stdout)

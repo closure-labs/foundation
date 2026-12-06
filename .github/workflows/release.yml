@@ -47,6 +47,10 @@ jobs:
   checks:
     name: Release validation
     needs: metadata
+    permissions:
+      actions: read
+      checks: read
+      contents: read
     uses: ./.github/workflows/check.yml
     with:
       ref: ${{ needs.metadata.outputs.sha }}

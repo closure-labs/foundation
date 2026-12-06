@@ -15,9 +15,11 @@ def installed_refs(flatpak):
         check=True,
         capture_output=True,
         text=True,
+        timeout=15,
     )
     installed = set()
-    for ref in listing.stdout.splitlines():
+    for line in listing.stdout.splitlines():
+        ref = line.removeprefix("app/")
         name, arch, branch = ref.split("/")
         variants = (name, f"{name}/{arch}", f"{name}//{branch}", ref)
         installed.update(variants)

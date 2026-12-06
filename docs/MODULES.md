@@ -25,10 +25,9 @@ See the [generated diagram](ARCHITECTURE.md) for the data flow.
    helper derives provider metadata and ordered package/graphics dependencies.
    Keep feature-owned special recipes explicit; Firefox and Ghostty are not
    migrated to this helper.
-3. Register the descriptor from `default.nix` as a flake-parts module. Framework modules may use a separate `registration.nix`.
-4. Put private Home Manager modules and functions under `_` names, and supporting files under `_assets/`. Public `.nix` files are discovered by import-tree and must be flake-parts modules.
-5. Declare dependencies in the feature that selects the new feature. Discovery makes it available; profile roots determine activation. Avoid maintaining a second application or role list.
-6. Regenerate and validate:
+3. Put private Home Manager modules and functions under `_` names, and supporting files under `_assets/`. Import-tree discovers public `.nix` files as flake-parts modules for exports such as packages and apps.
+4. Declare dependencies in the feature that selects the new feature. The `_feature.nix` file makes it available through `lib.discoveredFeatures`. Profile roots determine activation.
+5. Regenerate the graph and validate the change.
 
 ```sh
 nix run path:.#write-ci-graph
@@ -49,7 +48,8 @@ workflow validates those files before it proposes them.
 
 The root `flake.lock` has no dependencies; it is not a second source of pins.
 A consumer's lock still pins the Foundation checkout itself and any unrelated
-personal dependencies. Keep that normal flake boundary for reproducible
+personal dependencies. Foundation owns its nested pins, including when a
+consumer selects its source through Tack. Keep that boundary for reproducible
 updates and rollback. Do not regenerate or edit pins in the Nix store.
 
 Tack groups are update units for source repositories. Profile package groups
@@ -60,3 +60,18 @@ Do not make per-category Nixpkgs pins just to organize packages. Base derives
 from the common capabilities already selected by every profile.
 
 Consumer files remain `profile.json`, `customize.nix` and `modules/local.nix`. Keep the [public API](API.md) compatible and record user-facing changes in the [changelog](../CHANGELOG.md).
+
+### Upgrade Tack
+
+In a writable Foundation checkout, substitute a full reviewed upstream commit
+SHA and run:
+
+```sh
+python3 scripts/update-locks.py --pin tack-tool --revision FULL_COMMIT_SHA
+nix build --no-update-lock-file path:.#checks.x86_64-linux.check-tack-pins
+```
+
+The currently pinned tool prepares the new lock in a temporary directory. The
+command reads the resolver and license from the exact hash-pinned source before
+writing changes. Review the declaration, lock and vendored resolver together
+in a dependency PR.

@@ -2,9 +2,11 @@
 let
   schemes = stylix.inputs.tinted-schemes.outPath + "/base16";
   preset = scheme: accent:
-    { config, foundationHost ? { desktop = "gnome"; }, lib, ... }:
+    args@{ config, lib, ... }:
     let
-      gnome = foundationHost.desktop == "gnome";
+      # Home Manager resolves named module arguments before applying defaults.
+      foundationHost = args.foundationHost or (config._module.args.foundationHost or { });
+      gnome = (foundationHost.desktop or "gnome") == "gnome";
     in
     {
       imports = [ stylix.homeModules.stylix ];

@@ -71,6 +71,8 @@ Choose one Stylix preset in `customize.nix`.
 }
 ```
 
+Standalone Home Manager configurations can import the same preset through `foundation.lib.stylixProfiles.foundation-slate`. A standalone import uses the GNOME appearance settings by default. Foundation profiles use the desktop declared in `profile.json`.
+
 | Preset | Palette | GNOME accent |
 | --- | --- | --- |
 | `foundation-slate` | Charcoal-blue surfaces with pale cyan highlights | Teal |

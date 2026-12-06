@@ -22,6 +22,7 @@ import urllib.parse
 from pathlib import Path
 
 REPOSITORY = "closure-labs/foundation"
+NIX_STORE_DIRECTORY = Path("/nix/store")
 COMPATIBILITY = 1
 MAIN_BRANCH = "main"
 MAIN_WORKFLOW = ".github/workflows/check.yml"
@@ -732,9 +733,28 @@ def build(stage, *, normalize=True):
 
 
 def previous_generation():
-    state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
-    profile = state / "nix/profiles/home-manager"
-    return profile.resolve() if profile.exists() else None
+    import pwd
+
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    nix_state = Path(os.environ.get("NIX_STATE_DIR") or "/nix/var/nix")
+    username = pwd.getpwuid(os.getuid()).pw_name
+    # Home Manager updates current-home only after the activation DAG succeeds.
+    # Older installations may still keep the generation in a legacy location.
+    for link in (
+        state / "home-manager/gcroots/current-home",
+        state / "nix/profiles/home-manager",
+        nix_state / "gcroots/per-user" / username / "current-home",
+        nix_state / "profiles/per-user" / username / "home-manager",
+        state / "home-manager/profiles/home-manager",
+    ):
+        try:
+            generation = link.resolve(strict=True)
+            activate = generation / "activate"
+            if generation.parent == NIX_STORE_DIRECTORY and activate.is_file() and os.access(activate, os.X_OK):
+                return generation
+        except (OSError, RuntimeError):
+            continue
+    return None
 
 
 @timing("preparation")
@@ -1194,14 +1214,14 @@ def apply(root, roles=None, packages=None, check=False, capabilities=None, previ
                 write_json(stage / "foundation.json", info)
                 write_json(stage / "finite-template.json", {"schema": 1, "generator": "finite-home-init", "version": info["version"]})
             profile = read_json(stage / "profile.json")
-            require_helper_schema(profile)
             change = selection_change(roles, packages, capabilities)
-            result = prepare_profile_change(stage, root, original, raw_hash, change)
-            if result["preview"]["status"] == "blocked":
-                raise ValueError(result["preview"]["reason"])
-            if approve_preview is not None and approve_preview != result["approvalToken"]:
-                raise ValueError("Preview is stale or selections changed; request a fresh --preview")
-            profile = result["preview"]["candidate"]
+            if approve_preview is not None or any(value is not None for value in change.values()):
+                result = prepare_profile_change(stage, root, original, raw_hash, change)
+                if result["preview"]["status"] == "blocked":
+                    raise ValueError(result["preview"]["reason"])
+                if approve_preview is not None and approve_preview != result["approvalToken"]:
+                    raise ValueError("Preview is stale or selections changed; request a fresh --preview")
+                profile = result["preview"]["candidate"]
             if tree_digest(root) != original or profile_hash(root) != raw_hash:
                 raise ValueError("Configuration changed while preparing the profile; nothing built")
             write_staged_profile(stage, profile)

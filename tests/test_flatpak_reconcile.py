@@ -29,6 +29,7 @@ class FlatpakReconcile(unittest.TestCase):
             check=True,
             capture_output=True,
             text=True,
+            timeout=15,
         )
         self.assertEqual(actual, {**previous, "packages": [installed, unselected]})
         self.assertEqual(previous["packages"], [installed, missing, pinned_branch, unselected])
@@ -36,7 +37,7 @@ class FlatpakReconcile(unittest.TestCase):
     def test_legacy_string_records_and_qualified_refs(self):
         previous = {"packages": ["app/dev.example.App/x86_64/beta", "dev.example.Absent"]}
         selected = {"packages": [{"appId": app} for app in previous["packages"]]}
-        stdout = "dev.example.App/x86_64/beta\n"
+        stdout = "app/dev.example.App/x86_64/beta\n"
         with patch("flatpak_reconcile.subprocess.run", return_value=CompletedProcess([], 0, stdout)):
             self.assertEqual(reconcile("flatpak", previous, selected), {"packages": ["app/dev.example.App/x86_64/beta"]})
 

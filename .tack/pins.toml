@@ -1,6 +1,6 @@
 # Tack pins are resolved by flake.nix. Update sources with tack update <group>.
 [tack]
-recomposable = true
+recomposable = false
 
 [all_follow]
 nixpkgs = "nixpkgs"
