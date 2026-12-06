@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    # Feature changes are validated by pull_request; main validates the merge.
+    # Feature changes are validated by pull_request; delivery branches validate their merges.
     # Tag preparation still calls this workflow for the exact release source.
-    branches: [main]
+    branches: [main, 'release-*']
   pull_request:
   merge_group:
   workflow_dispatch:

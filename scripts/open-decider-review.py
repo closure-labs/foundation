@@ -5,6 +5,10 @@ import json
 import os
 import re
 import subprocess
+from urllib.parse import urlencode
+
+
+RELEASE_BRANCH = re.compile(r'release-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)')
 
 
 def api(path, method='GET', payload=None):
@@ -22,14 +26,17 @@ def open_review(repository, number, head, actor, bot):
 
     repo_api = f'repos/{repository}'
     source = api(f'{repo_api}/pulls/{number}')
-    if (source['state'] != 'open' or source['draft'] or source['user']['login'] != actor
-            or source['base']['ref'] != 'main' or source['head']['sha'] != head
+    base = source['base']['ref']
+    if (source['state'] != 'open' or source['draft'] is not False or source['user']['login'] != actor
+            or (base != 'main' and not RELEASE_BRANCH.fullmatch(base)) or source['head']['sha'] != head
+            or (source['base']['repo'] or {}).get('full_name') != repository
             or (source['head']['repo'] or {}).get('full_name') != repository):
-        raise ValueError('Expected your open, ready, same-repository PR to main at the supplied SHA')
+        raise ValueError('Expected your open, ready, same-repository PR to main or release-X.Y.Z at the supplied SHA')
 
     branch = f'decider/pr-{number}'
     owner = repository.split('/')[0]
-    existing = api(f'{repo_api}/pulls?state=open&base=main&head={owner}:{branch}')
+    filters = urlencode({'state': 'open', 'base': base, 'head': f'{owner}:{branch}'})
+    existing = api(f'{repo_api}/pulls?{filters}')
     if existing:
         review = existing[0]
     else:
@@ -43,11 +50,14 @@ def open_review(repository, number, head, actor, bot):
 
         description = f'Review handoff for #{number} at `{head}`.\n\n{source["body"] or ""}'
         review = api(f'{repo_api}/pulls', 'POST', {
-            'title': source['title'], 'body': description, 'base': 'main', 'head': branch,
+            'title': source['title'], 'body': description, 'base': base, 'head': branch,
         })
 
-    if review['user']['login'] != bot or review['head']['sha'] != head:
-        raise ValueError('The handoff PR has a different revision or author')
+    if (review['state'] != 'open' or review['draft'] is not False or review['user']['login'] != bot
+            or review['base']['ref'] != base or review['head']['ref'] != branch or review['head']['sha'] != head
+            or (review['base']['repo'] or {}).get('full_name') != repository
+            or (review['head']['repo'] or {}).get('full_name') != repository):
+        raise ValueError('The handoff PR is not open and ready with the expected author, repository, branches and revision')
     return review['html_url']
 
 

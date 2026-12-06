@@ -35,7 +35,7 @@ foundation home apply
 
 Review the lock diff before applying. This direct Nix command does not perform the staged updater's CI qualification, backups or personal-input preservation checks. Commit your reviewed `flake.nix` and `flake.lock` together. A version tag or exact commit remains valid for manual pinning; do not run the staged update command if you intend to keep that pin. An explicit staged update can advance supported fixed-pin consumers to the reviewed immutable main commit without changing them into branch-tracking consumers.
 
-GitHub's `/releases/latest` URL means the latest published release, not the latest `main` commit; it is not the flake update channel. Version tags and release archives remain optional human-readable milestones. See [Nix flake references and lock files](https://nix.dev/manual/nix/2.22/command-ref/new-cli/nix3-flake) and [GitHub release links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
+GitHub's `/releases/latest` URL points to the latest published release. Use its version tag for an explicit release pin, or the `main` flake reference for staged development updates. See [Releasing](RELEASING.md), [Nix flake references and lock files](https://nix.dev/manual/nix/2.22/command-ref/new-cli/nix3-flake) and [GitHub release links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
 
 Explicit local Git pins remain manually maintained. See [pinning a checkout](CONFIGURATION.md#pin-a-source-checkout).
 

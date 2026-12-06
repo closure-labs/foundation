@@ -33,7 +33,7 @@ A shorter plan requires:
 
 Without that evidence, CI runs full validation. Rename detection is disabled so both old and new paths are considered. Missing files, unknown ownership, changed graphs and descriptor fingerprints force the conservative path. Documentation skips require the same proof; the generated architecture diagram is never documentation-only.
 
-Manual runs, merge groups, release calls and explicit checkout overrides always validate fully. Focused runs request affected build checks plus generated-file checks. Nix's derivation cache determines what actually rebuilds.
+Manual runs, merge groups, release calls, version-branch pushes and explicit checkout overrides always validate fully. Focused runs request affected build checks plus generated-file checks. Nix's derivation cache determines what actually rebuilds.
 
 Focused changes to the shared Nixpkgs provider, home constructor or public
 exports also run the Nix contract suite. Default profile matrices alone do not
@@ -44,7 +44,7 @@ and explicitly selected personal packages for Bluefin and Bluefin DX.
 
 ## Binary cache
 
-The required `CI gate` uses Nix substituters for pulls, merge groups and `main`.
+The required `CI gate` uses Nix substituters for pulls, merge groups and delivery branches.
 To opt in to reuse Foundation's signed workstation closure, create a public
 Cachix cache with a managed signing key. Set the repository variables
 `FOUNDATION_CACHIX_CACHE` to the cache name and `FOUNDATION_CACHIX_PUBLIC_KEY`
@@ -86,7 +86,8 @@ reviewer to approve a maintainer-authored PR through GitHub's **Approve** action
 
 When the maintainer is the only available reviewer, dispatch **Open Decider
 review handoff** from `main` with their original PR number and full head SHA.
-The configured Decider App opens a separate PR at that exact commit. Review
+The configured Decider App opens a separate PR at that exact commit against
+the same `main` or `release-X.Y.Z` base. Review
 and approve the App-authored PR in GitHub, then close the original once the
 handoff is verified. The workflow leaves approval and merging to humans.
 
