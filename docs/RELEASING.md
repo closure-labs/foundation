@@ -42,7 +42,7 @@ Create a new version and branch for subsequent releases and leave published tags
 
 The tag workflow checks that the tag identifies the matching branch tip, runs full CI for that commit, and prepares the GitHub release draft. Review the notes, download the source archive, and run `sha256sum -c SHA256SUMS` before publishing. Keep GitHub release immutability enabled so the published version can be verified downstream.
 
-For a failed preparation, correct the issue through review. Retry **Prepare release** with the existing tag while it still matches the reviewed branch tip. Use a new version if a shared release needs correction. A maintainer publishes the draft after review.
+For a transient preparation failure, rerun the original **Prepare release** run triggered by pushing the tag while it still matches the reviewed branch tip. Finite and the Foundation home updater use that tag-push run as release evidence. If the tagged source needs a code change, review it through a new version and tag. A maintainer publishes the draft after review.
 
 ## 5. Adopt the version in Finite
 

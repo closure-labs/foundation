@@ -40,7 +40,9 @@ Select **Nix Software Center** under **Desktop and browsers** in `foundation hom
 
 Install and remove applications from the software center to update `softwarePackages` in your personal `profile.json`. Foundation resolves those Nixpkgs attributes through its locked stable package set and uses the usual build-before-activation transaction. Keep hand-written package choices, graphics and package overrides, and other settings in `customize.nix`.
 
-The first launch after a Nixpkgs revision change indexes that revision and caches the result locally. Use `foundation home software list` to inspect the packages managed by the software center. The normal Foundation update workflow advances the pinned package set and applies the resulting generation.
+The Installed page identifies software from your Foundation profile, the host, known Flatpaks, and the software center. You can remove only entries managed through the software center. Use `foundation home software inventory` for provider details or `foundation home software list` for the managed selections.
+
+The first launch after a Nixpkgs revision change indexes that revision and caches the result locally. If Foundation updates while the catalog is open, close and reopen the software center to refresh it before applying changes.
 
 ## Add personal Nix settings
 

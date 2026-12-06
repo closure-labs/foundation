@@ -54,9 +54,10 @@ settings and works with Nix's usual substituters when they are unset.
 To publish builds, add `CACHIX_AUTH_TOKEN` with write access to the cache as
 an environment secret in `foundation-cache`. Restrict that environment to
 `main`. The separate **Publish Foundation binary cache** workflow rebuilds or
-substitutes the default public workstation closure from an exact successful
-`main` push and uploads that closure to Cachix. The upload runs outside the
-required gate, and neither PR nor merge-queue CI receives the write token.
+substitutes the default workstation and optional Xinux Software Center closures
+from an exact successful `main` push and uploads them to Cachix. The upload
+runs outside the required gate, and neither PR nor merge-queue CI receives the
+write token.
 
 ## Automation dependency updates
 

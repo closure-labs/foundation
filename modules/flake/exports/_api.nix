@@ -1,11 +1,13 @@
 {inputs}: let
   inherit (inputs.nixpkgs) lib;
   version = lib.removeSuffix "\n" (builtins.readFile ../../../VERSION);
+  sourceMetadata = builtins.fromJSON (builtins.readFile ../../../foundation.json);
   catalog = import ../../../lib/catalog.nix;
   normalizeProfile = import ../../../lib/normalize-profile.nix {inherit catalog;};
   profileComposition = import ../../../lib/profile-drafts {inherit catalog;};
   sourceInfo = {
     inherit version;
+    inherit (sourceMetadata) releasePins;
     compatibility = 1;
     schema = 1;
     rev = inputs.self.rev or null;
@@ -36,6 +38,7 @@ in {
   inherit (homeCatalog) profileCapabilities;
   profileDrafts = profileComposition;
   resolveProfile = profileComposition.resolve;
+  softwareInventory = import ../../profiles/composition/_software-inventory.nix { inherit profileComposition; };
   profileChanges = {
     schema = 1;
     preview = import ../../../lib/profile-changes.nix {inherit catalog;};

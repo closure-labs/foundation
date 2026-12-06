@@ -27,6 +27,8 @@ grep -F 'Select Storage diagnostics' disabled-storage.log
 PATH="${storage%/*}:$PATH" "$cli" home storage --help >/dev/null
 PATH="${storage%/*}:$PATH" "$cli" home storage --json > cli-storage.json
 jq -e '.schema == 1 and (.home | type == "object") and .store.path == "/nix/store"' cli-storage.json
+PATH="${storage%/*}:$PATH" "$cli" home storage --redact --json > cli-storage-redacted.json
+jq -e '.schema == 1 and .redacted and .home.path == null and .store.path == null' cli-storage-redacted.json
 [[ ! -e "$FINITE_HOME_FLAKE_PATH" ]]
 # Invalid input to check must fail before any consumer can be created or activated.
 if "$cli" home check --unknown-option; then exit 1; fi

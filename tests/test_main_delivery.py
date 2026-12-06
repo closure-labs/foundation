@@ -70,7 +70,7 @@ class MainDeliveryTests(unittest.TestCase):
 
     def test_same_version_new_revision_updates_but_backward_history_does_not(self):
         candidate={**INFO,'rev':'b'*40}
-        with patch.object(home,'installed_info',return_value=INFO), patch.object(home,'foundation_source',return_value={}), patch.object(home,'main_data',return_value=(candidate,LOCK)):
+        with patch.object(home,'installed_info',return_value=INFO), patch.object(home,'foundation_source',return_value={}), patch.object(home,'locked_release_tag',return_value=None), patch.object(home,'main_data',return_value=(candidate,LOCK)):
             with patch.object(home,'github_api',return_value={'status':'ahead','merge_base_commit':{'sha':INFO['rev']}}):
                 self.assertEqual(home.available(None)[1],candidate)
             for status in ('behind','diverged','identical'):

@@ -41,17 +41,19 @@ jobs:
           extra-conf: |
             extra-substituters = https://${{ vars.FOUNDATION_CACHIX_CACHE }}.cachix.org
             extra-trusted-public-keys = ${{ vars.FOUNDATION_CACHIX_PUBLIC_KEY }}
-      - name: Realize the reusable workstation closure
+      - name: Realize the workstation and Xinux closures
         id: build
         run: |
-          out=$(nix build --no-link --no-update-lock-file --print-out-paths --print-build-logs \
-            path:.#checks.x86_64-linux.home)
-          test -n "$out"
-          printf 'path=%s\n' "$out" >> "$GITHUB_OUTPUT"
-      - name: Publish the signed closure
+          outputs=$(nix build --no-link --no-update-lock-file --print-out-paths --print-build-logs \
+            path:.#checks.x86_64-linux.home \
+            path:.#packages.x86_64-linux.xinux-software-center)
+          mapfile -t store_paths <<< "$outputs"
+          test "${#store_paths[@]}" -eq 2
+          printf 'paths=%s %s\n' "${store_paths[@]}" >> "$GITHUB_OUTPUT"
+      - name: Publish the signed closures
         uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: ${{ vars.FOUNDATION_CACHIX_CACHE }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipAddingSubstituter: true
-          pathsToPush: ${{ steps.build.outputs.path }}
+          pathsToPush: ${{ steps.build.outputs.paths }}

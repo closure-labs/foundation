@@ -24,6 +24,9 @@ class HomeSoftwareTests(unittest.TestCase):
         (self.root / "customize.nix").write_text("{ pkgs, ... }: { home.packages = [ pkgs.jq ]; }\n")
         (self.root / "flake.lock").write_text("consumer lock")
         self.activation = self.base / "candidate"
+        package_present = patch.object(home, "software_package_present", return_value=False)
+        self.package_present = package_present.start()
+        self.addCleanup(package_present.stop)
 
     def test_cli_lists_only_managed_packages_json(self):
         original = home.read_json(self.profile)
@@ -66,6 +69,7 @@ class HomeSoftwareTests(unittest.TestCase):
 
         with (
             patch.object(home, "software_source"),
+            patch.object(home, "software_inventory", return_value={"packages": {}}),
             patch.object(home, "previous_generation", return_value=None),
             patch.object(home, "prepare_generation") as prepare,
             patch.object(home, "build", side_effect=build),
@@ -96,6 +100,7 @@ class HomeSoftwareTests(unittest.TestCase):
         digest = home.tree_digest(self.root)
         with (
             patch.object(home, "software_source"),
+            patch.object(home, "software_inventory", return_value={"packages": {}}),
             patch.object(home, "prepare_generation") as prepare,
             patch.object(home, "commit_stage") as commit,
             patch.object(home, "build", side_effect=[ValueError("package unavailable"), self.activation]) as build,
@@ -114,6 +119,7 @@ class HomeSoftwareTests(unittest.TestCase):
         failure = subprocess.CalledProcessError(1, "activate")
         with (
             patch.object(home, "software_source"),
+            patch.object(home, "software_inventory", return_value={"packages": {}}),
             patch.object(home, "previous_generation", return_value=previous),
             patch.object(home, "build", return_value=self.activation),
             patch.object(home, "prepare_generation"),
@@ -138,3 +144,55 @@ class HomeSoftwareTests(unittest.TestCase):
         self.assertIn("target.lib.inputs.nixpkgs.outPath", command[-1])
         with patch.object(home, "capture", return_value="github:NixOS/nixpkgs"), self.assertRaisesRegex(ValueError, "source path"):
             home.software_source(self.root)
+
+    def test_inventory_matches_declared_or_observed_application_identity(self):
+        original = home.read_json(self.profile)
+        home.write_json(self.profile, {**original, "softwarePackages": ["firefox", "ripgrep"]})
+        source = "/nix/store/catalog-source"
+        declarations = {"nix": ["firefox", "neovim"], "host": ["lutris", "steam"],
+                        "flatpak": ["com.github.tchx84.Flatseal", "net.lutris.Lutris"]}
+        with (
+            patch.object(home, "software_eval", return_value=json.dumps({"source": source, "declarations": declarations})),
+            patch.object(home, "installed_flatpaks", return_value={
+                "user": {"com.github.tchx84.Flatseal", "org.mozilla.firefox", "project.SimilarSteamName"},
+                "system": {"com.github.tchx84.Flatseal", "net.lutris.Lutris"},
+            }),
+            patch.object(home.os, "access", return_value=False),
+        ):
+            self.assertEqual(home.software_inventory(self.root), {"source": source, "packages": {
+                "firefox": ["software-center", "foundation-profile", "user-flatpak"],
+                "ripgrep": ["software-center"],
+                "neovim": ["foundation-profile"],
+                "flatseal": ["foundation-flatpak", "system-flatpak"],
+                "lutris": ["system-flatpak"],
+            }})
+
+    def test_catalog_changes_reject_install_and_removal_before_build(self):
+        home.write_json(self.profile, {**home.read_json(self.profile), "softwarePackages": ["ripgrep"]})
+        original = self.profile.read_bytes()
+        old = "/nix/store/old-source"
+        new = "/nix/store/new-source"
+        with (
+            patch.object(home, "software_eval", return_value=json.dumps({"source": new, "declarations": {}})),
+            patch.object(home, "software_source", return_value=new),
+            patch.object(home, "build") as build,
+        ):
+            for action, attribute in (("install", "hello"), ("remove", "ripgrep"), ("install", "ripgrep")):
+                with self.subTest(action=action, attribute=attribute), self.assertRaisesRegex(ValueError, "catalog changed"):
+                    home.edit_software(self.root, action, attribute, catalog_source=old)
+            build.assert_not_called()
+        self.assertEqual(self.profile.read_bytes(), original)
+
+    def test_install_only_rejects_known_providers_and_matching_package_outputs(self):
+        with (
+            patch.object(home, "software_inventory", return_value={"packages": {"firefox": ["foundation-profile"]}}),
+            patch.object(home, "build", return_value=self.activation) as build,
+        ):
+            with self.assertRaisesRegex(ValueError, "already supplied"):
+                home.edit_software(self.root, "install", "firefox")
+            self.package_present.return_value = True
+            with self.assertRaisesRegex(ValueError, "already supplied"):
+                home.edit_software(self.root, "install", "alias")
+            self.package_present.return_value = False
+            home.edit_software(self.root, "install", "firefox-bin", check=True)
+            build.assert_called_once()

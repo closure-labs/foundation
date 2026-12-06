@@ -32,20 +32,20 @@ index f489b73..993dc82 100644
 -    window::{AppMsg, INSTALLED_PACKAGES_STATE, NIX_DATA_CONFIG_STATE, SystemPkgs},
 +    window::{AppMsg, INSTALLED_PACKAGES_STATE, SystemPkgs},
  };
-
+ 
  use super::components::carousel::{CarouselModel, CarouselOutput};
 @@ -27,7 +26,6 @@ pub struct ExplorePageModel {
      navigation: adw::NavigationView,
-
+ 
      system_pkg_type: SystemPkgs,
 -    config: NixDataConfig,
-
+ 
      #[tracker::no_eq]
      recommended_apps: FactoryVecDeque<PkgTile>,
 @@ -120,8 +118,6 @@ impl SimpleComponent for ExplorePageModel {
              }
          });
-
+ 
 -        let config = NIX_DATA_CONFIG_STATE.read().clone();
 -
          let featured_carousel =
@@ -53,17 +53,60 @@ index f489b73..993dc82 100644
                  .launch(())
 @@ -133,7 +129,6 @@ impl SimpleComponent for ExplorePageModel {
              navigation: adw::NavigationView::new(),
-
+ 
              system_pkg_type,
 -            config,
-
+ 
              recommended_apps: FactoryVecDeque::builder()
                  .launch(gtk::FlowBox::new())
+diff --git a/src/ui/installed/components/installed_item.rs b/src/ui/installed/components/installed_item.rs
+index 35d188d..6054e6c 100644
+--- a/src/ui/installed/components/installed_item.rs
++++ b/src/ui/installed/components/installed_item.rs
+@@ -12,6 +12,8 @@ pub struct InstalledItem {
+     pub summary: Option<String>,
+     pub icon: Option<String>,
+     pub pkgtype: InstallType,
++    pub provider: String,
++    pub catalog_source: String,
+     pub busy: bool,
+     pub version: String,
+ }
+@@ -45,7 +47,11 @@ impl FactoryComponent for InstalledItemModel {
+             adw::ActionRow {
+                 add_css_class: "card",
+                 set_title: &self.item.name,
+-                set_subtitle: &self.item.version,
++                set_subtitle: &if self.item.version.is_empty() || self.item.pkgtype != InstallType::User {
++                    self.item.provider.clone()
++                } else {
++                    format!("{} · {} {}", self.item.provider, gettextrs::gettext("Catalog version"), self.item.version)
++                },
+                 add_prefix = &adw::Bin {
+                     set_valign: gtk::Align::Center,
+                     set_margin_vertical: 8,
+@@ -90,6 +96,7 @@ impl FactoryComponent for InstalledItemModel {
+                     } else {
+                         gtk::Button {
+                             add_css_class: "flat",
++                            set_visible: self.item.pkgtype == InstallType::User,
+                             set_valign: gtk::Align::Center,
+                             set_halign: gtk::Align::End,
+                             set_icon_name: "user-trash-symbolic",
+@@ -217,6 +224,8 @@ impl FactoryComponent for InstalledItemModel {
+             summary: sum,
+             icon: parent.icon,
+             pkgtype: parent.pkgtype,
++            provider: parent.provider,
++            catalog_source: parent.catalog_source,
+             busy: parent.busy,
+             version: parent.version,
+         };
 diff --git a/src/ui/installed/install_worker.rs b/src/ui/installed/install_worker.rs
-index fb18180..1ba4d7d 100644
+index fb18180..80c38c3 100644
 --- a/src/ui/installed/install_worker.rs
 +++ b/src/ui/installed/install_worker.rs
-@@ -1,354 +1,98 @@
+@@ -1,354 +1,99 @@
 -use anyhow::{Result, anyhow};
 +use anyhow::{Context, Result, ensure};
  use log::*;
@@ -88,7 +131,7 @@ index fb18180..1ba4d7d 100644
 +    },
 +    utils::foundation::software_command,
  };
-
+ 
 -#[tracker::track]
  #[derive(Debug)]
 -pub struct InstallAsyncHandler {
@@ -100,7 +143,7 @@ index fb18180..1ba4d7d 100644
 -    syspkgs: SystemPkgs,
 -}
 +pub struct InstallAsyncHandler;
-
+ 
  #[derive(Debug)]
  pub enum InstallAsyncHandlerMsg {
 -    SetConfig(NixDataConfig),
@@ -114,13 +157,13 @@ index fb18180..1ba4d7d 100644
 -pub struct InstallAsyncHandlerInit {
 -    pub syspkgs: SystemPkgs,
  }
-
+ 
  impl Worker for InstallAsyncHandler {
 -    type Init = InstallAsyncHandlerInit;
 +    type Init = ();
      type Input = InstallAsyncHandlerMsg;
      type Output = PackageMessage;
-
+ 
 -    fn init(params: Self::Init, _sender: relm4::ComponentSender<Self>) -> Self {
 -        Self {
 -            process: None,
@@ -138,7 +181,7 @@ index fb18180..1ba4d7d 100644
 +    fn init(_: Self::Init, _: ComponentSender<Self>) -> Self {
 +        Self
      }
-
+ 
 -    fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
 -        self.reset();
 -        match msg {
@@ -347,7 +390,7 @@ index fb18180..1ba4d7d 100644
 +        });
      }
  }
-
+ 
 -async fn installsys(
 -    pkg: String,
 -    action: PackageAction,
@@ -385,7 +428,7 @@ index fb18180..1ba4d7d 100644
 -        p = format!("pkgs.{}", p);
      }
 +}
-
+ 
 -    let out = match action {
 -        PackageAction::Install => {
 -            match nix_editor::write::addtoarr(&f, "environment.systemPackages", vec![p]) {
@@ -451,13 +494,14 @@ index fb18180..1ba4d7d 100644
 -        .args(&rebuildargs)
 +    let mut process = software_command(action)
 +        .arg(&work.package)
++        .args(["--catalog-source", &work.catalog_source])
 +        .stdout(Stdio::null())
          .stderr(Stdio::piped())
 -        .stdin(Stdio::piped())
 -        .spawn()?;
 +        .spawn()
 +        .with_context(|| format!("Could not run 'foundation home software {action}'"))?;
-
+ 
 -    cmd.stdin.take().unwrap().write_all(out.as_bytes()).await?;
 -    let stderr = cmd.stderr.take().unwrap();
 -    let reader = tokio::io::BufReader::new(stderr);
@@ -486,11 +530,11 @@ index fb18180..1ba4d7d 100644
 +    Ok(())
  }
 diff --git a/src/ui/installed/installed_page.rs b/src/ui/installed/installed_page.rs
-index d2a4654..d5120ab 100644
+index d2a4654..4dd1755 100644
 --- a/src/ui/installed/installed_page.rs
 +++ b/src/ui/installed/installed_page.rs
 @@ -11,7 +11,7 @@ use relm4::{
-
+ 
  use crate::ui::{
      package::package_page::{
 -        InstallType, NotifyPage, PackageAction, PackagePageInit, PackagePageModel, WorkPackage,
@@ -503,25 +547,39 @@ index d2a4654..d5120ab 100644
                                          set_label: &format!(
                                              "{} — {}",
 -                                            gettext("User (nix profile)"),
-+                                            gettext("Managed by Foundation"),
++                                            gettext("Software Center"),
                                              model.installeduserlist.len()
                                          ),
                                      },
-@@ -132,7 +132,8 @@ impl SimpleComponent for InstalledPageModel {
+@@ -108,7 +108,7 @@ impl SimpleComponent for InstalledPageModel {
+                                         #[watch]
+                                         set_label: &format!(
+                                             "{} — {}",
+-                                            gettext("System (configuration.nix)"),
++                                            gettext("Other providers"),
+                                             model.installedsystemlist.len()
+                                         ),
+                                     },
+@@ -132,7 +132,7 @@ impl SimpleComponent for InstalledPageModel {
                          } else {
                              adw::StatusPage {
                                  set_icon_name: Some("library-symbolic"),
 -                                set_title: &gettext("No apps found"),
-+                                set_title: &gettext("No Foundation-managed apps"),
-+                                set_description: Some(&gettext("Apps added through the software center appear here.")),
++                                set_title: &gettext("No installed apps in the catalog"),
                              }
                          }
                      }
-@@ -237,11 +238,9 @@ impl SimpleComponent for InstalledPageModel {
+@@ -235,13 +235,15 @@ impl SimpleComponent for InstalledPageModel {
+                 self.set_package_page(Some(package_page));
+             }
              InstalledPageMsg::Remove(item) => {
++                if item.pkgtype != InstallType::User {
++                    return;
++                }
                  let work = WorkPackage {
                      package: item.pkg,
 -                    package_name: item.pname,
++                    catalog_source: item.catalog_source,
                      install_type: item.pkgtype,
                      action: PackageAction::Remove,
                      block: false,
@@ -529,7 +587,7 @@ index d2a4654..d5120ab 100644
                  };
                  let _ = sender.output(AppMsg::AddInstalledToWorkQueue(work));
              }
-@@ -250,7 +249,7 @@ impl SimpleComponent for InstalledPageModel {
+@@ -250,7 +252,7 @@ impl SimpleComponent for InstalledPageModel {
                      let mut installeduserlist_guard = self.installeduserlist.guard();
                      for i in 0..installeduserlist_guard.len() {
                          if let Some(item) = installeduserlist_guard.get_mut(i)
@@ -539,7 +597,7 @@ index d2a4654..d5120ab 100644
                          {
                              item.item.busy = false;
 diff --git a/src/ui/package/package_page.rs b/src/ui/package/package_page.rs
-index c9b460f..7b90e08 100644
+index c9b460f..88c03ec 100644
 --- a/src/ui/package/package_page.rs
 +++ b/src/ui/package/package_page.rs
 @@ -3,10 +3,8 @@ use gettextrs::gettext;
@@ -584,9 +642,9 @@ index c9b460f..7b90e08 100644
 -    },
 +    utils::packages::AppData,
  };
-
+ 
  use super::components::{
-@@ -59,8 +47,6 @@ use super::components::{
+@@ -59,11 +47,11 @@ use super::components::{
  #[tracker::track]
  #[derive(Debug)]
  pub struct PackagePageModel {
@@ -595,10 +653,15 @@ index c9b460f..7b90e08 100644
      name: String,
      package: String,
      package_name: String,
-@@ -72,17 +58,8 @@ pub struct PackagePageModel {
++    catalog_source: Option<String>,
++    provider: Option<String>,
+     summary: Option<String>,
+     description: Option<String>,
+     version: Option<String>,
+@@ -72,17 +60,8 @@ pub struct PackagePageModel {
      urls: Vec<LinkItemInit>,
      screenshot_urls: Vec<String>,
-
+ 
 -    position: String,
 -
 -    broken: bool,
@@ -607,23 +670,24 @@ index c9b460f..7b90e08 100644
 -    unfree: bool,
 -
      launchable: Option<Launch>,
-
+ 
 -    system_package_type: SystemPkgs,
 -
      #[tracker::no_eq]
      icon: gtk::Image,
      #[tracker::no_eq]
-@@ -106,22 +83,14 @@ pub struct PackagePageModel {
+@@ -106,22 +85,15 @@ pub struct PackagePageModel {
      installed_system_packages: HashSet<String>,
-
+ 
      work_queue: HashSet<WorkPackage>,
 -    online: bool,
  }
-
+ 
  #[derive(Debug, Hash, Eq, PartialEq, Clone)]
  pub struct WorkPackage {
      pub package: String,
 -    pub package_name: String,
++    pub catalog_source: String,
      pub install_type: InstallType,
      pub action: PackageAction,
      pub block: bool,
@@ -634,12 +698,12 @@ index c9b460f..7b90e08 100644
 -pub enum NotifyPage {
 -    Installed,
  }
-
+ 
  #[derive(Debug, Hash, Eq, PartialEq, Clone)]
-@@ -150,18 +119,8 @@ pub enum InstallType {
+@@ -150,18 +122,8 @@ pub enum InstallType {
      System,
  }
-
+ 
 -#[derive(Debug, PartialEq, Eq)]
 -pub struct License {
 -    pub free: Option<bool>,
@@ -655,7 +719,7 @@ index c9b460f..7b90e08 100644
      UpdateInstalledPackages {
          system_packages: Vec<InstalledItem>,
          user_packages: Vec<InstalledItem>,
-@@ -172,16 +131,9 @@ pub enum PackageMessage {
+@@ -172,16 +134,9 @@ pub enum PackageMessage {
      SetCarouselPage(CarouselPage),
      Install,
      Remove,
@@ -672,7 +736,7 @@ index c9b460f..7b90e08 100644
      ShowReleases,
      ShowToast(String),
      Noop,
-@@ -256,23 +208,7 @@ impl AsyncComponent for PackagePageModel {
+@@ -256,23 +211,7 @@ impl AsyncComponent for PackagePageModel {
                  set_child = toast_overlay -> adw::ToastOverlay {
                      gtk::Box {
                          set_orientation: gtk::Orientation::Vertical,
@@ -697,7 +761,23 @@ index c9b460f..7b90e08 100644
                          gtk::ScrolledWindow {
                              set_vexpand: true,
                              set_hexpand: true,
-@@ -379,21 +315,10 @@ impl AsyncComponent for PackagePageModel {
+@@ -348,6 +287,15 @@ impl AsyncComponent for PackagePageModel {
+                                                             #[watch]
+                                                             set_label: &model.version.clone().unwrap_or_else(||  gettext("Unknown").to_string()),
+                                                         },
++                                                        gtk::Label {
++                                                            add_css_class: "dim-label",
++                                                            set_halign: gtk::Align::Start,
++                                                            set_wrap: true,
++                                                            #[watch]
++                                                            set_visible: model.provider.is_some(),
++                                                            #[watch]
++                                                            set_label: model.provider.as_deref().unwrap_or_default(),
++                                                        },
+                                                     },
+                                                 },
+ 
+@@ -379,21 +327,10 @@ impl AsyncComponent for PackagePageModel {
                                                                              set_can_focus: false,
                                                                          },
                                                                          gtk::Label {
@@ -720,7 +800,16 @@ index c9b460f..7b90e08 100644
                                                              }
                                                          } else if model.installed_packages.contains(&model.package) {
                                                              gtk::Box {
-@@ -426,32 +351,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -419,6 +356,8 @@ impl AsyncComponent for PackagePageModel {
+                                                                     set_valign: gtk::Align::Fill,
+                                                                     add_css_class: "destructive-action",
+                                                                     add_css_class: "circular",
++                                                                    #[watch]
++                                                                    set_visible: model.installed_user_packages.contains(&model.package),
+                                                                     set_icon_name: "user-trash-symbolic",
+                                                                     set_width_request: 44,
+                                                                     connect_clicked[sender] => move |_| {
+@@ -426,32 +365,6 @@ impl AsyncComponent for PackagePageModel {
                                                                      }
                                                                  }
                                                              }
@@ -753,7 +842,12 @@ index c9b460f..7b90e08 100644
                                                          } else {
                                                              gtk::Box {
                                                                  set_halign: gtk::Align::End,
-@@ -469,15 +368,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -465,19 +378,11 @@ impl AsyncComponent for PackagePageModel {
+                                                                     add_css_class: "pill",
+                                                                     set_width_request: 105,
+                                                                     set_label: &gettext("Install"),
++                                                                    set_sensitive: model.catalog_source.is_some(),
+                                                                     connect_clicked[sender] => move |_| {
                                                                          sender.input(PackageMessage::Install);
                                                                      },
                                                                  },
@@ -769,10 +863,10 @@ index c9b460f..7b90e08 100644
                                                              }
                                                          },
                                                      }
-@@ -485,133 +375,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -485,133 +390,6 @@ impl AsyncComponent for PackagePageModel {
                                              }
                                          },
-
+ 
 -                                        gtk::ScrolledWindow {
 -                                            set_vscrollbar_policy: gtk::PolicyType::Never,
 -                                            gtk::Box {
@@ -903,7 +997,7 @@ index c9b460f..7b90e08 100644
                                          #[name(install_options_small)]
                                          gtk::Box {
                                              set_margin_top: 20,
-@@ -623,17 +386,8 @@ impl AsyncComponent for PackagePageModel {
+@@ -623,17 +401,8 @@ impl AsyncComponent for PackagePageModel {
                                                          add_css_class: "pill",
                                                          set_hexpand: true,
                                                          set_sensitive: false,
@@ -922,7 +1016,15 @@ index c9b460f..7b90e08 100644
                                                  }
                                              } else if model.installed_packages.contains(&model.package) {
                                                  gtk::Box {
-@@ -661,27 +415,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -655,33 +424,14 @@ impl AsyncComponent for PackagePageModel {
+                                                         add_css_class: "pill",
+                                                         add_css_class: "destructive-action",
+                                                         set_hexpand: true,
++                                                        #[watch]
++                                                        set_visible: model.installed_user_packages.contains(&model.package),
+                                                         set_label: &gettext("Delete"),
+                                                         connect_clicked[sender] => move |_| {
+                                                             sender.input(PackageMessage::Remove)
                                                          }
                                                      },
                                                  }
@@ -950,7 +1052,12 @@ index c9b460f..7b90e08 100644
                                              } else {
                                                  gtk::Box {
                                                      set_spacing: 8,
-@@ -696,13 +429,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -692,17 +442,11 @@ impl AsyncComponent for PackagePageModel {
+                                                         add_css_class: "suggested-action",
+                                                         set_hexpand: true,
+                                                         set_label: &gettext("Install"),
++                                                        set_sensitive: model.catalog_source.is_some(),
+                                                         connect_clicked[sender] => move |_| {
                                                              sender.input(PackageMessage::Install);
                                                          },
                                                      },
@@ -964,10 +1071,10 @@ index c9b460f..7b90e08 100644
                                                  }
                                              },
                                          },
-@@ -910,26 +636,11 @@ impl AsyncComponent for PackagePageModel {
+@@ -910,26 +654,11 @@ impl AsyncComponent for PackagePageModel {
          },
      }
-
+ 
 -    menu! {
 -        installtype: {
 -            &gettext("User (nix profile)") => NixProfileAction,
@@ -991,10 +1098,10 @@ index c9b460f..7b90e08 100644
          INSTALLED_PACKAGES_STATE.subscribe(sender.input_sender(), |state| {
              PackageMessage::UpdateInstalledPackages {
                  system_packages: state.installed_system_packages.clone(),
-@@ -937,10 +648,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -937,10 +666,6 @@ impl AsyncComponent for PackagePageModel {
              }
          });
-
+ 
 -        NIX_DATA_CONFIG_STATE.subscribe(sender.input_sender(), |state| {
 -            PackageMessage::UpdateConfig(state.clone())
 -        });
@@ -1002,9 +1109,9 @@ index c9b460f..7b90e08 100644
          let package_ = init.package.clone();
          APPSTREAM_DATA_STATE.subscribe(sender.input_sender(), move |state| {
              let app_data = state
-@@ -952,14 +659,8 @@ impl AsyncComponent for PackagePageModel {
+@@ -952,50 +677,46 @@ impl AsyncComponent for PackagePageModel {
          });
-
+ 
          let install_worker = InstallAsyncHandler::builder()
 -            .detach_worker(InstallAsyncHandlerInit {
 -                syspkgs: init.syspkgs.clone(),
@@ -1015,13 +1122,19 @@ index c9b460f..7b90e08 100644
 -        install_worker.emit(InstallAsyncHandlerMsg::SetConfig(config.clone()));
 -
 -        let online = *ONLINE_STATE.read();
-
-         let installed_packages = INSTALLED_PACKAGES_STATE.read();
-         let installed_system_packages = installed_packages
-@@ -973,27 +674,14 @@ impl AsyncComponent for PackagePageModel {
-             .map(|item| item.pkg.to_string())
-             .collect::<HashSet<_>>();
-
+ 
+-        let installed_packages = INSTALLED_PACKAGES_STATE.read();
+-        let installed_system_packages = installed_packages
+-            .installed_system_packages
+-            .iter()
+-            .map(|item| item.pkg.to_string())
+-            .collect::<HashSet<_>>();
+-        let installed_user_packages = installed_packages
+-            .installed_user_packages
+-            .iter()
+-            .map(|item| item.pkg.to_string())
+-            .collect::<HashSet<_>>();
+-
 -        let install_type = {
 -            let is_system_pkg = installed_system_packages.contains(&init.package);
 -            let is_user_pkg = installed_user_packages.contains(&init.package);
@@ -1033,25 +1146,56 @@ index c9b460f..7b90e08 100644
 -                    .and_then(|state| state.install_type)
 -                    .unwrap_or(InstallType::User),
 -            }
--        };
--
-+        let install_type = InstallType::User;
-         let installed_packages = match install_type {
-             InstallType::System => installed_system_packages.clone(),
-             InstallType::User => installed_user_packages.clone(),
++        let (installed_system_packages, installed_user_packages, provider) = {
++            let installed = INSTALLED_PACKAGES_STATE.read();
++            (
++                installed
++                    .installed_system_packages
++                    .iter()
++                    .map(|item| item.pkg.clone())
++                    .collect::<HashSet<_>>(),
++                installed
++                    .installed_user_packages
++                    .iter()
++                    .map(|item| item.pkg.clone())
++                    .collect::<HashSet<_>>(),
++                package_provider(
++                    &init.package,
++                    &installed.installed_user_packages,
++                    &installed.installed_system_packages,
++                ),
++            )
          };
-
+-
+-        let installed_packages = match install_type {
+-            InstallType::System => installed_system_packages.clone(),
+-            InstallType::User => installed_user_packages.clone(),
++        let (pool, catalog_source) = {
++            let db = PACKAGES_DB_STATE.read();
++            (db.pool.clone(), db.source.clone())
+         };
+ 
++        let install_type = InstallType::User;
++        let installed_packages = installed_system_packages
++            .union(&installed_user_packages)
++            .cloned()
++            .collect();
++
          let mut model = PackagePageModel {
 -            config,
 -            name: String::default(),
 +            name: init.package.clone(),
              package: init.package.clone(),
              package_name: String::default(),
++            catalog_source,
++            provider,
              summary: None,
-@@ -1003,13 +691,6 @@ impl AsyncComponent for PackagePageModel {
+             description: None,
+             version: None,
+@@ -1003,13 +724,6 @@ impl AsyncComponent for PackagePageModel {
              urls: vec![],
              screenshot_urls: vec![],
-
+ 
 -            position: String::default(),
 -
 -            broken: false,
@@ -1062,18 +1206,18 @@ index c9b460f..7b90e08 100644
              icon: gtk::Image::from_icon_name("package-x-generic"),
              screenshots: FactoryVecDeque::builder()
                  .launch(adw::Carousel::new())
-@@ -1034,144 +715,38 @@ impl AsyncComponent for PackagePageModel {
+@@ -1034,144 +748,37 @@ impl AsyncComponent for PackagePageModel {
              installed_packages,
              installed_user_packages,
              installed_system_packages,
 -            system_package_type: init.syspkgs,
-
+ 
              work_queue: HashSet::new(),
              launchable: None,
 -            online,
              tracker: 0,
          };
-
+ 
 -        let package_db = &PACKAGES_DB_STATE.read().packages_db;
 -        if let Ok(pool) = &SqlitePool::connect(&format!("sqlite://{}", package_db)).await {
 -            let pkgdata: Result<
@@ -1098,7 +1242,6 @@ index c9b460f..7b90e08 100644
 -        SELECT pname, version, system, description, longdescription, license, platforms, maintainers, position, broken, insecure, unsupported, unfree
 -        FROM pkgs JOIN meta ON (pkgs.attribute = meta.attribute) WHERE pkgs.attribute = $1
 -            "#,
-+        let pool = PACKAGES_DB_STATE.read().pool.clone();
 +        if let Some(pool) = &pool {
 +            let package: Result<(String, String, String), _> = sqlx::query_as(
 +                "SELECT pname, version, description FROM pkgs JOIN meta USING (attribute) WHERE attribute = $1",
@@ -1143,7 +1286,7 @@ index c9b460f..7b90e08 100644
 +                model.summary = (!description.is_empty()).then_some(description);
                  model.version = Some(version);
 +            }
-
+ 
 -                model.broken = broken;
 -                model.insecure = insecure;
 -                model.unsupported = unsupported;
@@ -1227,10 +1370,10 @@ index c9b460f..7b90e08 100644
              }
          } else {
              error!("No pkgdb!");
-@@ -1202,51 +777,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1202,51 +809,6 @@ impl AsyncComponent for PackagePageModel {
          let widgets = view_output!();
          widgets.install_stack.set_hhomogeneous(false);
-
+ 
 -        let mut install_type_group = RelmActionGroup::<ModeActionGroup>::new();
 -
 -        let nixprofile: RelmAction<NixProfileAction> = {
@@ -1278,8 +1421,8 @@ index c9b460f..7b90e08 100644
 -
          AsyncComponentParts { model, widgets }
      }
-
-@@ -1258,16 +788,6 @@ impl AsyncComponent for PackagePageModel {
+ 
+@@ -1258,20 +820,15 @@ impl AsyncComponent for PackagePageModel {
      ) {
          self.reset();
          match msg {
@@ -1296,7 +1439,41 @@ index c9b460f..7b90e08 100644
              PackageMessage::UpdateInstalledPackages {
                  system_packages,
                  user_packages,
-@@ -1319,19 +839,11 @@ impl AsyncComponent for PackagePageModel {
+             } => {
++                self.set_provider(package_provider(
++                    &self.package,
++                    &user_packages,
++                    &system_packages,
++                ));
+                 let system_packages = system_packages
+                     .iter()
+                     .map(|item| item.pkg.to_string())
+@@ -1283,10 +840,20 @@ impl AsyncComponent for PackagePageModel {
+ 
+                 self.set_installed_system_packages(system_packages);
+                 self.set_installed_user_packages(user_packages);
+-                self.set_installed_packages(match self.install_type {
+-                    InstallType::System => self.installed_system_packages.clone(),
+-                    InstallType::User => self.installed_user_packages.clone(),
+-                });
++                self.set_installed_packages(
++                    self.installed_system_packages
++                        .union(&self.installed_user_packages)
++                        .cloned()
++                        .collect(),
++                );
++                if self.launchable.is_none() && self.installed_user_packages.contains(&self.package)
++                {
++                    self.set_launchable(terminal_launcher(&self.package_name));
++                } else if !self.installed_user_packages.contains(&self.package)
++                    && matches!(self.launchable, Some(Launch::TerminalApp(_)))
++                {
++                    self.set_launchable(None);
++                }
+             }
+             PackageMessage::UpdateAppData(app_data) => {
+                 if let Some(app_data) = app_data {
+@@ -1319,19 +886,18 @@ impl AsyncComponent for PackagePageModel {
                  self.carousel_page = page;
              }
              PackageMessage::Install => {
@@ -1304,11 +1481,16 @@ index c9b460f..7b90e08 100644
 -                if !online {
 -                    let _ = sender.output(AppMsg::CheckNetwork);
 -                    self.online = false;
--                    return;
--                }
++                let Some(source) = &self.catalog_source else {
++                    return;
++                };
++                if self.installed_packages.contains(&self.package) {
+                     return;
+                 }
                  let w = WorkPackage {
                      package: self.package.to_string(),
 -                    package_name: self.package_name.to_string(),
++                    catalog_source: source.clone(),
                      install_type: self.install_type.clone(),
                      action: PackageAction::Install,
                      block: false,
@@ -1316,11 +1498,20 @@ index c9b460f..7b90e08 100644
                  };
                  self.work_queue.insert(w.clone());
                  if self.work_queue.len() == 1 {
-@@ -1341,11 +853,9 @@ impl AsyncComponent for PackagePageModel {
+@@ -1339,13 +905,18 @@ impl AsyncComponent for PackagePageModel {
+                 }
+             }
              PackageMessage::Remove => {
++                let Some(source) = &self.catalog_source else {
++                    return;
++                };
++                if !self.installed_user_packages.contains(&self.package) {
++                    return;
++                }
                  let w = WorkPackage {
                      package: self.package.to_string(),
 -                    package_name: self.package_name.to_string(),
++                    catalog_source: source.clone(),
                      install_type: self.install_type.clone(),
                      action: PackageAction::Remove,
                      block: false,
@@ -1328,26 +1519,24 @@ index c9b460f..7b90e08 100644
                  };
                  self.work_queue.insert(w.clone());
                  if self.work_queue.len() == 1 {
-@@ -1353,30 +863,21 @@ impl AsyncComponent for PackagePageModel {
+@@ -1353,51 +924,8 @@ impl AsyncComponent for PackagePageModel {
                  }
              }
              PackageMessage::FinishedProcess(work) => {
 -                let _ = nix_data_xinux::utils::refreshicons();
                  self.work_queue.remove(&work);
-                 trace!("WORK QUEUE: {}", self.work_queue.len());
-                 match work.action {
-                     PackageAction::Install => {
-                         match work.install_type {
-                             InstallType::System => self
+-                trace!("WORK QUEUE: {}", self.work_queue.len());
+-                match work.action {
+-                    PackageAction::Install => {
+-                        match work.install_type {
+-                            InstallType::System => self
 -                                .installed_user_packages
-+                                .installed_system_packages
-                                 .insert(work.package.to_string()),
-                             InstallType::User => {
+-                                .insert(work.package.to_string()),
+-                            InstallType::User => {
 -                                self.installed_system_packages.insert(work.package.clone())
-+                                self.installed_user_packages.insert(work.package.clone())
-                             }
-                         };
-                         self.installed_packages.insert(work.package.to_string());
+-                            }
+-                        };
+-                        self.installed_packages.insert(work.package.to_string());
 -                        if self.launchable.is_none()
 -                            && let Ok(o) = Command::new("command")
 -                                .arg("-v")
@@ -1358,14 +1547,18 @@ index c9b460f..7b90e08 100644
 -                            self.set_launchable(Some(Launch::TerminalApp(
 -                                self.package_name.to_string(),
 -                            )))
-+                        if self.launchable.is_none() {
-+                            self.set_launchable(terminal_launcher(&self.package_name));
-                         }
-                     }
-                     PackageAction::Remove => {
-@@ -1390,14 +891,6 @@ impl AsyncComponent for PackagePageModel {
-                     }
-                 }
+-                        }
+-                    }
+-                    PackageAction::Remove => {
+-                        match work.install_type {
+-                            InstallType::System => {
+-                                self.installed_system_packages.remove(&work.package)
+-                            }
+-                            InstallType::User => self.installed_user_packages.remove(&work.package),
+-                        };
+-                        self.installed_packages.remove(&work.package);
+-                    }
+-                }
                  let _ = sender.output(AppMsg::UpdateInstalledPkgs);
 -                if let Some(n) = &work.notify {
 -                    match n {
@@ -1378,7 +1571,7 @@ index c9b460f..7b90e08 100644
                  if !self.work_queue.is_empty()
                      && let Some(w) = self.work_queue.clone().iter().next()
                  {
-@@ -1407,13 +900,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1407,13 +935,6 @@ impl AsyncComponent for PackagePageModel {
              }
              PackageMessage::FailedProcess(work) => {
                  self.work_queue.remove(&work);
@@ -1392,7 +1585,7 @@ index c9b460f..7b90e08 100644
                  if !self.work_queue.is_empty()
                      && let Some(w) = self.work_queue.clone().iter().next()
                  {
-@@ -1421,39 +907,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1421,39 +942,6 @@ impl AsyncComponent for PackagePageModel {
                          .emit(InstallAsyncHandlerMsg::Process(w.clone()));
                  }
              }
@@ -1432,7 +1625,7 @@ index c9b460f..7b90e08 100644
              PackageMessage::Launch => {
                  if let Some(l) = &self.launchable {
                      match l {
-@@ -1466,58 +919,6 @@ impl AsyncComponent for PackagePageModel {
+@@ -1466,58 +954,6 @@ impl AsyncComponent for PackagePageModel {
                      }
                  }
              }
@@ -1491,14 +1684,23 @@ index c9b460f..7b90e08 100644
              PackageMessage::ShowReleases => {
                  self.releases_dialog
                      .as_ref()
-@@ -1549,100 +950,13 @@ impl AsyncComponent for PackagePageModel {
+@@ -1549,100 +985,24 @@ impl AsyncComponent for PackagePageModel {
      }
  }
-
+ 
 -fn launchterm(cmd: &str) {
 -    let _ = Command::new("kgx").arg("-e").arg(cmd).spawn();
--}
--
++fn package_provider(
++    attribute: &str,
++    user: &[InstalledItem],
++    system: &[InstalledItem],
++) -> Option<String> {
++    user.iter()
++        .chain(system)
++        .find(|item| item.pkg == attribute)
++        .map(|item| item.provider.clone())
+ }
+ 
 -fn addlicense(pkglicense: &LicenseEnum, licenses: &mut Vec<License>) {
 -    match pkglicense {
 -        LicenseEnum::Single(l) => {
@@ -1596,9 +1798,9 @@ index c9b460f..7b90e08 100644
 +    gtk::glib::find_program_in_path(package_name)?;
 +    Some(Launch::TerminalApp(package_name.to_owned()))
  }
-
+ 
  fn html_to_pango(text: &str) -> String {
-@@ -1768,14 +1082,8 @@ fn apply_appstream_data(
+@@ -1768,14 +1128,8 @@ fn apply_appstream_data(
          && let Some(d) = l.desktopid.first()
      {
          Some(Launch::GtkApp(d.clone()))
@@ -1615,8 +1817,8 @@ index c9b460f..7b90e08 100644
      } else {
          None
      };
-@@ -2000,11 +1308,3 @@ fn normalize_screenshot(old_path: &str, new_path: &str) -> anyhow::Result<()> {
-
+@@ -2000,11 +1354,3 @@ fn normalize_screenshot(old_path: &str, new_path: &str) -> anyhow::Result<()> {
+ 
      Ok(())
  }
 -
@@ -1628,7 +1830,7 @@ index c9b460f..7b90e08 100644
 -relm4::new_stateless_action!(LaunchAction, RunActionGroup, "launch");
 -relm4::new_stateless_action!(TermShellAction, RunActionGroup, "term");
 diff --git a/src/ui/search/search_page.rs b/src/ui/search/search_page.rs
-index 2250907..96f3abc 100644
+index 2250907..4c11d05 100644
 --- a/src/ui/search/search_page.rs
 +++ b/src/ui/search/search_page.rs
 @@ -7,7 +7,7 @@ use relm4::{
@@ -1638,10 +1840,10 @@ index 2250907..96f3abc 100644
 -use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 +use sqlx::{QueryBuilder, Sqlite};
  use std::{collections::HashSet, convert::identity};
-
+ 
  use crate::ui::{
 @@ -81,7 +81,7 @@ impl Component for SearchPageModel {
-
+ 
                                  adw::Clamp {
                                      gtk::SearchEntry {
 -                                        set_placeholder_text: Some(&gettext("Search apps")),
@@ -1649,13 +1851,24 @@ index 2250907..96f3abc 100644
                                          connect_search_changed[sender] => move |search_entry| {
                                              sender.input(SearchPageMsg::Search(search_entry.text().to_string()));
                                          },
+@@ -157,8 +157,8 @@ impl Component for SearchPageModel {
+     ) -> ComponentParts<Self> {
+         INSTALLED_PACKAGES_STATE.subscribe(sender.input_sender(), |state| {
+             SearchPageMsg::UpdateInstalledPackages {
+-                system_packages: state.installed_user_packages.clone(),
+-                user_packages: state.installed_system_packages.clone(),
++                system_packages: state.installed_system_packages.clone(),
++                user_packages: state.installed_user_packages.clone(),
+             }
+         });
+ 
 @@ -321,9 +321,9 @@ async fn search_packages(
          .map(std::string::ToString::to_string)
          .collect();
-
+ 
 -    let packgages_db = PACKAGES_DB_STATE.read().packages_db.clone();
 +    let pool = PACKAGES_DB_STATE.read().pool.clone();
-
+ 
 -    if let Ok(pool) = &SqlitePool::connect(&format!("sqlite://{packgages_db}")).await {
 +    if let Some(pool) = &pool {
          let mut query = QueryBuilder::<Sqlite>::new(
@@ -1666,9 +1879,9 @@ index 38b199b..57d1dc8 100644
 --- a/src/ui/shortcuts.rs
 +++ b/src/ui/shortcuts.rs
 @@ -42,10 +42,6 @@ impl SimpleComponent for ShortcutsDialog {
-
+ 
          let general_section = adw::ShortcutsSection::new(Some(&gettext("General")));
-
+ 
 -        general_section.add(adw::ShortcutsItem::new(
 -            &gettext("Preferences"),
 -            "<Control>comma",
@@ -1677,10 +1890,10 @@ index 38b199b..57d1dc8 100644
              &gettext("Shortcuts"),
              "<Control>question",
 diff --git a/src/ui/window.rs b/src/ui/window.rs
-index aa6a388..26afc45 100644
+index aa6a388..6d63a04 100644
 --- a/src/ui/window.rs
 +++ b/src/ui/window.rs
-@@ -1,23 +1,18 @@
+@@ -1,24 +1,16 @@
  use gettextrs::gettext;
  use log::*;
 -use nix_data_xinux::config::configfile::NixDataConfig;
@@ -1697,17 +1910,19 @@ index aa6a388..26afc45 100644
      prelude::{AsyncComponent, AsyncComponentParts},
  };
 -use sqlx::{Sqlite, SqlitePool};
-+use sqlx::Sqlite;
- use std::{
-     collections::{HashMap, HashSet},
-     convert::identity,
+-use std::{
+-    collections::{HashMap, HashSet},
+-    convert::identity,
 -    fs,
 -    path::Path,
 -    time::Duration,
- };
-
+-};
++use sqlx::Sqlite;
++use std::{collections::HashMap, convert::identity};
+ 
  use crate::{
-@@ -31,32 +26,19 @@ use crate::{
+     config::{self, PROFILE},
+@@ -31,32 +23,19 @@ use crate::{
          explore::explore_page::{ExplorePageModel, ExplorePageMsg},
          installed::{
              components::installed_item::InstalledItem,
@@ -1740,12 +1955,12 @@ index aa6a388..26afc45 100644
 -    },
 +    utils::{cli, foundation, packages::AppData},
  };
-
+ 
  pub static REBUILD_BROKER: MessageBroker<RebuildMsg> = MessageBroker::new();
-@@ -75,15 +57,10 @@ pub struct InstalledPackagesState {
-
+@@ -75,15 +54,10 @@ pub struct InstalledPackagesState {
+ 
  pub static INSTALLED_PACKAGES_STATE: SharedState<InstalledPackagesState> = SharedState::new();
-
+ 
 -pub static NIX_DATA_CONFIG_STATE: SharedState<NixDataConfig> = SharedState::new();
 -
 -pub static ONLINE_STATE: SharedState<bool> = SharedState::new();
@@ -1758,33 +1973,35 @@ index aa6a388..26afc45 100644
      #[tracker::no_eq]
      windowloading: WorkerController<WindowAsyncHandler>,
      #[tracker::no_eq]
-@@ -96,7 +73,6 @@ pub struct AppModel {
+@@ -95,8 +69,7 @@ pub struct AppModel {
+     // pkgitems: HashMap<String, PkgItem>,
      appdata: HashMap<String, AppData>,
      installeduserpkgs: HashMap<String, String>,
-     installedsystempkgs: HashSet<String>,
+-    installedsystempkgs: HashSet<String>,
 -    syspkgtype: SystemPkgs,
++    installedsystempkgs: HashMap<String, String>,
      recommended_apps: Vec<String>,
      category_apps_recommended: HashMap<PkgCategory, Vec<String>>,
      category_apps_all: HashMap<PkgCategory, Vec<String>>,
-@@ -104,8 +80,6 @@ pub struct AppModel {
+@@ -104,8 +77,6 @@ pub struct AppModel {
      #[tracker::no_eq]
      search_page: Controller<SearchPageModel>,
-
+ 
 -    #[tracker::no_eq]
 -    preferencespage: Controller<PreferencesPageModel>,
      #[tracker::no_eq]
      explore_page: Controller<ExplorePageModel>,
-
-@@ -136,8 +110,6 @@ pub struct AppModel {
-
+ 
+@@ -136,8 +107,6 @@ pub struct AppModel {
+ 
      #[tracker::no_eq]
      installed_page: Controller<InstalledPageModel>,
 -    #[tracker::no_eq]
 -    update_page: AsyncController<UpdatePageModel>,
-
+ 
      #[tracker::no_eq]
      package_page: Option<AsyncController<PackagePageModel>>,
-@@ -146,21 +118,17 @@ pub struct AppModel {
+@@ -146,21 +115,17 @@ pub struct AppModel {
      #[tracker::no_eq]
      rebuild: Controller<RebuildModel>,
      #[tracker::no_eq]
@@ -1796,7 +2013,7 @@ index aa6a388..26afc45 100644
 +    #[tracker::no_eq]
 +    pending_scheme: Option<cli::scheme::Scheme>,
  }
-
+ 
  #[derive(Debug)]
  pub enum AppMsg {
 -    UpdateSysconfig(Option<String>),
@@ -1810,7 +2027,7 @@ index aa6a388..26afc45 100644
      Initialize(
          HashMap<String, AppData>,
          Vec<String>,
-@@ -171,13 +139,9 @@ pub enum AppMsg {
+@@ -171,13 +136,9 @@ pub enum AppMsg {
      UpdateInstalledPkgs,
      UpdateInstalledPage,
      AddInstalledToWorkQueue(WorkPackage),
@@ -1824,20 +2041,20 @@ index aa6a388..26afc45 100644
      OpenExplorePage,
      OpenInstalledPage,
      OpenSearchPage,
-@@ -197,10 +161,10 @@ pub struct PkgItem {
-
+@@ -197,10 +158,10 @@ pub struct PkgItem {
+ 
  #[derive(Debug)]
  pub enum AppAsyncMsg {
 -    UpdateInstalledPkgs(HashSet<String>, HashMap<String, String>),
-+    UpdateInstalledPkgs(anyhow::Result<HashMap<String, String>>),
++    UpdateInstalledPkgs(anyhow::Result<foundation::Inventory>),
 +    FinishedInstalledWork(WorkPackage),
      LoadRecommended(Vec<PkgTile>),
      LoadCategory(PkgCategory, Vec<CategoryTile>, Vec<CategoryTile>),
 -    SetNetwork(bool),
  }
-
+ 
  #[relm4::component(pub, async)]
-@@ -253,7 +217,7 @@ impl AsyncComponent for AppModel {
+@@ -253,7 +214,7 @@ impl AsyncComponent for AppModel {
              adw::NavigationSplitView {
                  #[wrap(Some)]
                  set_sidebar = &adw::NavigationPage {
@@ -1846,7 +2063,7 @@ index aa6a388..26afc45 100644
                      #[wrap(Some)]
                      set_child = &adw::ToolbarView {
                          add_top_bar = &adw::HeaderBar {
-@@ -293,7 +257,7 @@ impl AsyncComponent for AppModel {
+@@ -293,7 +254,7 @@ impl AsyncComponent for AppModel {
                                      set_margin_bottom: 18,
                                  },
                                  gtk::Label {
@@ -1855,7 +2072,7 @@ index aa6a388..26afc45 100644
                                      set_wrap: true,
                                      set_justify: gtk::Justification::Center,
                                      set_margin_bottom: 24,
-@@ -306,8 +270,8 @@ impl AsyncComponent for AppModel {
+@@ -306,8 +267,8 @@ impl AsyncComponent for AppModel {
                              add_top_bar = &adw::HeaderBar {},
                              adw::StatusPage {
                                  set_icon_name: Some("horizontal-arrows-disabled-symbolic"),
@@ -1866,23 +2083,23 @@ index aa6a388..26afc45 100644
                                  gtk::Button {
                                      add_css_class: "pill",
                                      set_halign: gtk::Align::Center,
-@@ -343,7 +307,6 @@ impl AsyncComponent for AppModel {
+@@ -343,7 +304,6 @@ impl AsyncComponent for AppModel {
              add_titled_with_icon: (model.category_utility_page.widget(), Some("utility"), &gettext("Utility"), "build-alt-symbolic"),
-
+ 
              add_titled_with_icon: (model.installed_page.widget(), Some("installed"), &gettext("Installed"), "library-symbolic"),
 -            add_titled_with_icon: (model.update_page.widget(), Some("updates"), &gettext("Updates"), "nsc-update-symbolic"),
-
-
+ 
+ 
              connect_visible_child_notify[navigation] => move |_| {
-@@ -354,7 +317,6 @@ impl AsyncComponent for AppModel {
-
+@@ -354,7 +314,6 @@ impl AsyncComponent for AppModel {
+ 
      menu! {
          mainmenu: {
 -            &gettext("Preferences") => PreferencesAction,
              &gettext("Shortcuts") => ShortcutsAction,
              &gettext("About") => AboutAction,
          }
-@@ -366,82 +328,11 @@ impl AsyncComponent for AppModel {
+@@ -366,82 +325,11 @@ impl AsyncComponent for AppModel {
          root: Self::Root,
          sender: AsyncComponentSender<Self>,
      ) -> AsyncComponentParts<Self> {
@@ -1955,7 +2172,7 @@ index aa6a388..26afc45 100644
 -
 -        sender.input(AppMsg::CheckNetwork);
 +        let syspkgtype = SystemPkgs::None;
-
+ 
          let windowloading = WindowAsyncHandler::builder()
              .detach_worker(())
              .forward(sender.input_sender(), identity);
@@ -1966,10 +2183,10 @@ index aa6a388..26afc45 100644
          let search_page = SearchPageModel::builder()
              .launch(syspkgtype.clone())
              .forward(sender.input_sender(), identity);
-@@ -527,30 +418,17 @@ impl AsyncComponent for AppModel {
+@@ -527,30 +415,17 @@ impl AsyncComponent for AppModel {
              .launch(syspkgtype.clone())
              .forward(sender.input_sender(), identity);
-
+ 
 -        let update_page = UpdatePageModel::builder()
 -            .launch(UpdatePageInit {
 -                window: root.clone().upcast(),
@@ -1992,14 +2209,15 @@ index aa6a388..26afc45 100644
              busy: true,
              appdata: HashMap::new(),
              installeduserpkgs: HashMap::new(),
-             installedsystempkgs: HashSet::new(),
+-            installedsystempkgs: HashSet::new(),
 -            syspkgtype,
++            installedsystempkgs: HashMap::new(),
              recommended_apps: Vec::new(),
              category_apps_recommended: HashMap::new(),
              category_apps_all: HashMap::new(),
-@@ -572,16 +450,13 @@ impl AsyncComponent for AppModel {
+@@ -572,16 +447,13 @@ impl AsyncComponent for AppModel {
              category_utility_page,
-
+ 
              installed_page,
 -            update_page,
              package_page: None,
@@ -2015,11 +2233,11 @@ index aa6a388..26afc45 100644
 +            pending_scheme: cli::cli::parse_cli().scheme,
              tracker: 0,
          };
-
-@@ -593,14 +468,7 @@ impl AsyncComponent for AppModel {
-
+ 
+@@ -593,14 +465,7 @@ impl AsyncComponent for AppModel {
+ 
          sender.input(AppMsg::SetDarkMode(adw::StyleManager::default().is_dark()));
-
+ 
 -        if welcome && nixos {
 -            model.welcomepage.emit(WelcomeMsg::Show);
 -        } else {
@@ -2029,13 +2247,13 @@ index aa6a388..26afc45 100644
 -            ));
 -        }
 +        model.windowloading.emit(WindowAsyncHandlerMsg::CheckCache);
-
+ 
          let widgets = view_output!();
-
-@@ -623,13 +491,6 @@ impl AsyncComponent for AppModel {
+ 
+@@ -623,13 +488,6 @@ impl AsyncComponent for AppModel {
              })
          };
-
+ 
 -        let prefernecespage_action: RelmAction<PreferencesAction> = {
 -            let sender = sender.clone();
 -            RelmAction::new_stateless(move |_| {
@@ -2046,23 +2264,23 @@ index aa6a388..26afc45 100644
          let shortcuts_action = {
              RelmAction::<ShortcutsAction>::new_stateless(move |_| {
                  ShortcutsDialog::builder().launch(()).detach();
-@@ -637,7 +498,6 @@ impl AsyncComponent for AppModel {
+@@ -637,7 +495,6 @@ impl AsyncComponent for AppModel {
          };
-
+ 
          group.add_action(aboutpage);
 -        group.add_action(prefernecespage_action);
          group.add_action(shortcuts_action);
-
+ 
          let actions = group.into_action_group();
-@@ -688,31 +548,10 @@ impl AsyncComponent for AppModel {
+@@ -688,31 +545,10 @@ impl AsyncComponent for AppModel {
          app.set_accelerators_for_action::<OpenSearchPageAction>(&["<Ctrl>f"]);
-
+ 
          app.set_accelerators_for_action::<QuitAction>(&["<Ctrl>q"]);
 -        app.set_accelerators_for_action::<PreferencesAction>(&["<Ctrl>comma"]);
          app.set_accelerators_for_action::<ShortcutsAction>(&["<Ctrl>question"]);
-
+ 
          widgets.load_window_size();
-
+ 
 -        // if model.updates_count > 0 {
 -        //     updatesvs.set_badge_number(
 -        //         total_updates
@@ -2085,8 +2303,8 @@ index aa6a388..26afc45 100644
 -
          AsyncComponentParts { model, widgets }
      }
-
-@@ -726,140 +565,12 @@ impl AsyncComponent for AppModel {
+ 
+@@ -726,140 +562,12 @@ impl AsyncComponent for AppModel {
          match msg {
              AppMsg::TryLoad => {
                  self.busy = true;
@@ -2231,19 +2449,19 @@ index aa6a388..26afc45 100644
              }
              AppMsg::Initialize(
                  app_data,
-@@ -876,8 +587,9 @@ impl AsyncComponent for AppModel {
+@@ -876,8 +584,9 @@ impl AsyncComponent for AppModel {
                  self.set_category_apps_recommended(category_apps_recommended);
                  self.set_category_apps_all(category_apps_all);
-
+ 
 -                self.update_page
 -                    .emit(UpdatePageMsg::UpdateConfig(self.config.clone()));
 +                if let Some(scheme) = self.pending_scheme.take() {
 +                    sender.input(AppMsg::OpenPkgByScheme(scheme));
 +                }
-
+ 
                  sender.input(AppMsg::UpdateInstalledPkgs);
-
-@@ -920,287 +632,70 @@ impl AsyncComponent for AppModel {
+ 
+@@ -920,287 +629,86 @@ impl AsyncComponent for AppModel {
                  }
              },
              AppMsg::UpdateInstalledPkgs => {
@@ -2278,9 +2496,15 @@ index aa6a388..26afc45 100644
 -                        }
 -                    };
 -                    AppAsyncMsg::UpdateInstalledPkgs(installedsystempkgs, installeduserpkgs)
-+                sender.oneshot_command(async {
-+                    AppAsyncMsg::UpdateInstalledPkgs(foundation::installed_packages().await)
-                 });
+-                });
++                let source = PACKAGES_DB_STATE.read().source.clone();
++                if let Some(source) = source {
++                    sender.oneshot_command(async move {
++                        AppAsyncMsg::UpdateInstalledPkgs(
++                            foundation::installed_packages(&source).await,
++                        )
++                    });
++                }
              }
              AppMsg::UpdateInstalledPage => {
                  info!("AppMsg::UpdateInstalledPage");
@@ -2340,48 +2564,12 @@ index aa6a388..26afc45 100644
 -                            pkg: installedpkg.clone(),
 -                            summary: summary.clone(),
 -                            icon: icon.clone(),
-+                let mut items = Vec::new();
-+                let pool = PACKAGES_DB_STATE.read().pool.clone();
-+                if let Some(pool) = pool {
-+                    for attribute in self.installeduserpkgs.keys() {
-+                        let (pname, version, description): (String, String, String) =
-+                            sqlx::query_as(
-+                                "SELECT pname, version, description FROM pkgs JOIN meta USING (attribute) WHERE attribute = $1",
-+                            )
-+                            .bind(attribute)
-+                            .fetch_one(&pool)
-+                            .await
-+                            .unwrap_or_else(|_| (attribute.clone(), String::new(), String::new()));
-+                        let app = self.appdata.get(attribute);
-+                        let name = app
-+                            .and_then(|data| data.name.as_ref())
-+                            .and_then(|name| name.get("C"))
-+                            .cloned()
-+                            .unwrap_or_else(|| pname.clone());
-+                        let summary = app
-+                            .and_then(|data| data.summary.as_ref())
-+                            .and_then(|summary| summary.get("C"))
-+                            .cloned()
-+                            .or_else(|| (!description.is_empty()).then_some(description));
-+                        let icon = app
-+                            .and_then(|data| data.icon.as_ref())
-+                            .and_then(|icon| icon.cached.as_ref())
-+                            .and_then(|icons| icons.first())
-+                            .map(|icon| icon.name.clone());
-+                        items.push(InstalledItem {
-+                            name,
-+                            pname,
-+                            pkg: attribute.clone(),
-+                            summary,
-+                            icon,
-                             pkgtype: InstallType::User,
-                             busy: self
-                                 .installedpagebusy
+-                            pkgtype: InstallType::User,
+-                            busy: self
+-                                .installedpagebusy
 -                                .contains(&(installedpkg.clone(), InstallType::User)),
 -                            version: version.to_string(),
-+                                .contains(&(attribute.clone(), InstallType::User)),
-+                            version,
-                         });
+-                        });
 -                        let nixpkgs_db = &PACKAGES_DB_STATE.read().nixpkgs_db;
 -                        if let Some(latest) = &nixpkgs_db
 -                            && let Ok(latestpool) =
@@ -2490,7 +2678,7 @@ index aa6a388..26afc45 100644
 -                                }
 -                            }
 -                        }
-                     }
+-                    }
 -
 -                    // Add NixOS system to update list
 -                    match self.syspkgtype {
@@ -2534,8 +2722,59 @@ index aa6a388..26afc45 100644
 -                            page.set_title(Some(&gettext("Updates")));
 -                            page.set_badge_number(0);
 -                            page.set_needs_attention(false);
--                        }
--                    }
++                let (pool, source) = {
++                    let db = PACKAGES_DB_STATE.read();
++                    (db.pool.clone(), db.source.clone())
++                };
++                let mut user = Vec::new();
++                let mut system = Vec::new();
++                if let (Some(pool), Some(source)) = (pool, source) {
++                    for (packages, items, kind) in [
++                        (&self.installeduserpkgs, &mut user, InstallType::User),
++                        (&self.installedsystempkgs, &mut system, InstallType::System),
++                    ] {
++                        for (attribute, provider) in packages {
++                            let (pname, version, description): (String, String, String) =
++                            sqlx::query_as(
++                                "SELECT pname, version, description FROM pkgs JOIN meta USING (attribute) WHERE attribute = $1",
++                            )
++                            .bind(attribute)
++                            .fetch_one(&pool)
++                            .await
++                            .unwrap_or_else(|_| (attribute.clone(), String::new(), String::new()));
++                            let app = self.appdata.get(attribute);
++                            let name = app
++                                .and_then(|data| data.name.as_ref())
++                                .and_then(|name| name.get("C"))
++                                .cloned()
++                                .unwrap_or_else(|| pname.clone());
++                            let summary = app
++                                .and_then(|data| data.summary.as_ref())
++                                .and_then(|summary| summary.get("C"))
++                                .cloned()
++                                .or_else(|| (!description.is_empty()).then_some(description));
++                            let icon = app
++                                .and_then(|data| data.icon.as_ref())
++                                .and_then(|icon| icon.cached.as_ref())
++                                .and_then(|icons| icons.first())
++                                .map(|icon| icon.name.clone());
++                            items.push(InstalledItem {
++                                name,
++                                pname,
++                                pkg: attribute.clone(),
++                                summary,
++                                icon,
++                                pkgtype: kind.clone(),
++                                provider: provider.clone(),
++                                catalog_source: source.clone(),
++                                busy: self
++                                    .installedpagebusy
++                                    .contains(&(attribute.clone(), kind.clone())),
++                                version,
++                            });
+                         }
++                        items.sort_by_key(|item| item.name.to_lowercase());
+                     }
 -
 -                    *INSTALLED_PACKAGES_STATE.write() = InstalledPackagesState {
 -                        installed_system_packages: installedsystemitems,
@@ -2552,10 +2791,9 @@ index aa6a388..26afc45 100644
 -                let p = match work.install_type {
 -                    InstallType::User => work.package_name.to_string(),
 -                    InstallType::System => work.package.to_string(),
-+                items.sort_by_key(|item| item.name.to_lowercase());
 +                *INSTALLED_PACKAGES_STATE.write() = InstalledPackagesState {
-+                    installed_system_packages: Vec::new(),
-+                    installed_user_packages: items,
++                    installed_system_packages: system,
++                    installed_user_packages: user,
                  };
 -                self.installedpagebusy.push((p, work.install_type.clone()));
              }
@@ -2577,39 +2815,66 @@ index aa6a388..26afc45 100644
              AppMsg::LoadRecommended => {
 -                let packages_db = PACKAGES_DB_STATE.read().packages_db.clone();
 +                let pool = PACKAGES_DB_STATE.read().pool.clone();
-
+ 
                  let recommended_apps = self.recommended_apps.clone();
-
-@@ -1211,8 +706,7 @@ impl AsyncComponent for AppModel {
+ 
+@@ -1211,8 +719,7 @@ impl AsyncComponent for AppModel {
                  sender.oneshot_command(async move {
                      let mut package_tiles = vec![];
-
+ 
 -                    if let Ok(pool) = &SqlitePool::connect(&format!("sqlite://{packages_db}")).await
 -                    {
 +                    if let Some(pool) = &pool {
                          for package in recommended_apps {
                              // TODO: unify CategoryTile and PkgTile structs or improve this logic
                              let category_tile = make_category_tile(
-@@ -1244,7 +738,7 @@ impl AsyncComponent for AppModel {
+@@ -1220,7 +727,7 @@ impl AsyncComponent for AppModel {
+                                 &app_data,
+                                 pool,
+                                 installed_user.contains_key(&package),
+-                                installed_system.contains(&package),
++                                installed_system.contains_key(&package),
+                             )
+                             .await;
+                             let package_tile = PkgTile {
+@@ -1244,7 +751,7 @@ impl AsyncComponent for AppModel {
              AppMsg::LoadCategory(category) => {
                  info!("AppMsg::LoadCategory({:?})", category);
-
+ 
 -                let packages_db = PACKAGES_DB_STATE.read().packages_db.clone();
 +                let pool = PACKAGES_DB_STATE.read().pool.clone();
-
+ 
                  let category_apps_recommended = self
                      .category_apps_recommended
-@@ -1263,8 +757,7 @@ impl AsyncComponent for AppModel {
+@@ -1263,8 +770,7 @@ impl AsyncComponent for AppModel {
                      let mut catrec = vec![];
                      let mut catall = vec![];
-
+ 
 -                    if let Ok(pool) = &SqlitePool::connect(&format!("sqlite://{packages_db}")).await
 -                    {
 +                    if let Some(pool) = &pool {
                          for package in category_apps_recommended {
                              catrec.push(
                                  make_category_tile(
-@@ -1300,153 +793,6 @@ impl AsyncComponent for AppModel {
+@@ -1272,7 +778,7 @@ impl AsyncComponent for AppModel {
+                                     &app_data,
+                                     pool,
+                                     installed_user.contains_key(&package),
+-                                    installed_system.contains(&package),
++                                    installed_system.contains_key(&package),
+                                 )
+                                 .await,
+                             );
+@@ -1284,7 +790,7 @@ impl AsyncComponent for AppModel {
+                                     &app_data,
+                                     pool,
+                                     installed_user.contains_key(&package),
+-                                    installed_system.contains(&package),
++                                    installed_system.contains_key(&package),
+                                 )
+                                 .await,
+                             );
+@@ -1300,153 +806,6 @@ impl AsyncComponent for AppModel {
                  let scheme = if dark { "Adwaita-dark" } else { "Adwaita" };
                  self.rebuild.emit(RebuildMsg::SetScheme(scheme.to_string()));
              }
@@ -2763,7 +3028,7 @@ index aa6a388..26afc45 100644
              AppMsg::OpenExplorePage => self.viewstack.set_visible_child_name("explore"),
              AppMsg::OpenInstalledPage => self.viewstack.set_visible_child_name("installed"),
              AppMsg::OpenSearchPage => self.viewstack.set_visible_child_name("search"),
-@@ -1462,20 +808,25 @@ impl AsyncComponent for AppModel {
+@@ -1462,20 +821,47 @@ impl AsyncComponent for AppModel {
          _root: &Self::Root,
      ) {
          match msg {
@@ -2778,7 +3043,29 @@ index aa6a388..26afc45 100644
 -                    self.installeduserpkgs = installeduserpkgs.clone();
 +            AppAsyncMsg::UpdateInstalledPkgs(result) => {
 +                match result {
-+                    Ok(packages) => self.installeduserpkgs = packages,
++                    Ok(inventory) => {
++                        if PACKAGES_DB_STATE.read().source.as_deref()
++                            != Some(inventory.source.as_str())
++                        {
++                            return;
++                        }
++                        self.installeduserpkgs.clear();
++                        self.installedsystempkgs.clear();
++                        for (attribute, providers) in inventory.packages {
++                            let label = providers
++                                .iter()
++                                .map(|provider| provider.label())
++                                .collect::<Vec<_>>()
++                                .join(", ");
++                            let installed =
++                                if providers.contains(&foundation::Provider::SoftwareCenter) {
++                                    &mut self.installeduserpkgs
++                                } else {
++                                    &mut self.installedsystempkgs
++                                };
++                            installed.insert(attribute, label);
++                        }
++                    }
 +                    Err(error) => {
 +                        warn!("{error:#}");
 +                        REBUILD_BROKER.send(RebuildMsg::FinishError(Some(format!("{error:#}"))));
@@ -2788,19 +3075,19 @@ index aa6a388..26afc45 100644
                  sender.input(AppMsg::UpdateInstalledPage);
 -                info!("DONE AppAsyncMsg::UpdateInstalledPkgs");
 +                sender.input(AppMsg::LoadRecommended);
-             }
++            }
 +            AppAsyncMsg::FinishedInstalledWork(work) => {
 +                self.installedpagebusy.retain(|(attribute, kind)| {
 +                    attribute != &work.package || kind != &work.install_type
 +                });
 +                self.installed_page.emit(InstalledPageMsg::UnsetBusy(work));
 +                sender.input(AppMsg::UpdateInstalledPkgs);
-+            }
+             }
 +
              AppAsyncMsg::LoadRecommended(recommended_apps) => {
                  self.explore_page
                      .emit(ExplorePageMsg::UpdateRecommendedPackages(recommended_apps));
-@@ -1498,10 +849,6 @@ impl AsyncComponent for AppModel {
+@@ -1498,10 +884,6 @@ impl AsyncComponent for AppModel {
                  .sender()
                  .emit(CategoryPageMsg::UpdatePackages(recommended_apps, all_apps));
              }
@@ -2810,20 +3097,20 @@ index aa6a388..26afc45 100644
 -            }
          }
      }
-
-@@ -1603,7 +950,6 @@ async fn make_category_tile(
+ 
+@@ -1603,7 +985,6 @@ async fn make_category_tile(
  relm4::new_action_group!(MenuActionGroup, "menu");
  relm4::new_stateless_action!(AboutAction, MenuActionGroup, "about");
  relm4::new_stateless_action!(ShortcutsAction, MenuActionGroup, "shortcuts");
 -relm4::new_stateless_action!(PreferencesAction, MenuActionGroup, "preferences");
-
+ 
  relm4::new_action_group!(NavigationActionGroup, "navigation");
  relm4::new_stateless_action!(OpenExplorePageAction, NavigationActionGroup, "explore");
 diff --git a/src/ui/windowloading.rs b/src/ui/windowloading.rs
-index 6fd8c19..ee4c06a 100644
+index 6fd8c19..f40ad17 100644
 --- a/src/ui/windowloading.rs
 +++ b/src/ui/windowloading.rs
-@@ -1,41 +1,44 @@
+@@ -1,41 +1,45 @@
 -use gettextrs::gettext;
  use log::*;
 -use nix_data_xinux::config::configfile::NixDataConfig;
@@ -2843,7 +3130,7 @@ index 6fd8c19..ee4c06a 100644
  };
 -use sqlx::SqlitePool;
 -use std::{collections::HashMap, env, path::Path};
-
+ 
  use crate::{
 -    ui::{
 -        category::components::categories::PkgCategory,
@@ -2855,19 +3142,20 @@ index 6fd8c19..ee4c06a 100644
      },
 -    utils::packages::{AppData, appsteamdata},
  };
-
+ 
 -const NIXOS_PATH: &str = "/etc/nixos";
 +pub static PACKAGES_DB_STATE: SharedState<PackagesDBState> = SharedState::new();
 +pub static APPSTREAM_DATA_STATE: SharedState<HashMap<String, AppData>> = SharedState::new();
-
+ 
  #[derive(Default)]
  pub struct PackagesDBState {
 -    pub packages_db: String,
 -    pub nixpkgs_db: Option<String>,
 -    pub system_db: Option<String>,
 +    pub pool: Option<SqlitePool>,
++    pub source: Option<String>,
  }
-
+ 
 -pub static PACKAGES_DB_STATE: SharedState<PackagesDBState> = SharedState::new();
 -
 -pub static APPSTREAM_DATA_STATE: SharedState<HashMap<String, AppData>> = SharedState::new();
@@ -2877,26 +3165,26 @@ index 6fd8c19..ee4c06a 100644
 +        .connect_with(SqliteConnectOptions::new().filename(path).read_only(true))
 +        .await
 +}
-
+ 
  pub struct WindowAsyncHandler;
-
+ 
  #[derive(Debug)]
  pub enum WindowAsyncHandlerMsg {
 -    CheckCache(SystemPkgs, NixDataConfig),
 -    UpdateDB(SystemPkgs),
 +    CheckCache,
  }
-
+ 
  impl Worker for WindowAsyncHandler {
-@@ -43,499 +46,112 @@ impl Worker for WindowAsyncHandler {
+@@ -43,499 +47,115 @@ impl Worker for WindowAsyncHandler {
      type Input = WindowAsyncHandlerMsg;
      type Output = AppMsg;
-
+ 
 -    fn init(_params: Self::Init, _sender: relm4::ComponentSender<Self>) -> Self {
 +    fn init(_: Self::Init, _: ComponentSender<Self>) -> Self {
          Self
      }
-
+ 
 -    fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
 -        match msg {
 -            WindowAsyncHandlerMsg::CheckCache(syspkgs, _config) => {
@@ -3374,7 +3662,7 @@ index 6fd8c19..ee4c06a 100644
 +        });
 +    }
 +}
-
+ 
 -                    let _pkgdb = if nixos {
 -                        match nix_data_xinux::cache::nixos::nixospkgs().await {
 -                            Ok(p) => p,
@@ -3395,7 +3683,7 @@ index 6fd8c19..ee4c06a 100644
 -                        }
 -                    };
 +async fn load_catalog() -> anyhow::Result<AppMsg> {
-+    let packages_db = foundation_catalog::database().await?;
++    let (source, packages_db) = foundation_catalog::database().await?;
 +    let pool = open_catalog(packages_db).await?;
 +    let available: HashSet<String> = sqlx::query_scalar("SELECT attribute FROM pkgs")
 +        .fetch_all(&pool)
@@ -3456,9 +3744,12 @@ index 6fd8c19..ee4c06a 100644
 +        category_picks.insert(category.clone(), group.iter().take(12).cloned().collect());
 +        category_apps.insert(category, group);
 +    }
-
+ 
 -                    let _nixpkgsdb = nix_data_xinux::cache::profile::nixpkgslatest().await.ok();
-+    *PACKAGES_DB_STATE.write() = PackagesDBState { pool: Some(pool) };
++    *PACKAGES_DB_STATE.write() = PackagesDBState {
++        pool: Some(pool),
++        source: Some(source),
++    };
 +    *APPSTREAM_DATA_STATE.write() = appdata.clone();
 +    Ok(AppMsg::Initialize(
 +        appdata,
@@ -3467,7 +3758,7 @@ index 6fd8c19..ee4c06a 100644
 +        category_apps,
 +    ))
 +}
-
+ 
 -                    let _systemdb = match syspkgs {
 -                        SystemPkgs::None => None,
 -                        SystemPkgs::Flake => nix_data_xinux::cache::flakes::flakespkgs().await.ok(),
@@ -3504,11 +3795,13 @@ index b61b6e3..e2bdd56 100644
  pub mod state;
 diff --git a/src/utils/foundation.rs b/src/utils/foundation.rs
 new file mode 100644
-index 0000000..4864d4d
+index 0000000..694f1a8
 --- /dev/null
 +++ b/src/utils/foundation.rs
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,70 @@
 +use anyhow::{Context, Result, ensure};
++use gettextrs::gettext;
++use serde::Deserialize;
 +use std::collections::HashMap;
 +use tokio::process::Command;
 +
@@ -3518,8 +3811,12 @@ index 0000000..4864d4d
 +    command
 +}
 +
-+pub async fn software_output(action: &str) -> Result<String> {
-+    let output = software_command(action)
++pub async fn software_output(action: &str, catalog_source: Option<&str>) -> Result<String> {
++    let mut command = software_command(action);
++    if let Some(source) = catalog_source {
++        command.args(["--catalog-source", source]);
++    }
++    let output = command
 +        .output()
 +        .await
 +        .with_context(|| format!("Could not run 'foundation home software {action}'"))?;
@@ -3532,21 +3829,52 @@ index 0000000..4864d4d
 +    String::from_utf8(output.stdout).context("Invalid output from Foundation")
 +}
 +
-+pub async fn installed_packages() -> Result<HashMap<String, String>> {
-+    let output = software_output("list").await?;
-+    let packages: Vec<String> =
-+        serde_json::from_str(&output).context("Invalid Foundation software package list")?;
-+    Ok(packages
-+        .into_iter()
-+        .map(|package| (package, String::new()))
-+        .collect())
++#[derive(Debug, Deserialize)]
++pub struct Inventory {
++    pub source: String,
++    pub packages: HashMap<String, Vec<Provider>>,
++}
++
++#[derive(Debug, Copy, Clone, Deserialize, PartialEq, Eq)]
++#[serde(rename_all = "kebab-case")]
++pub enum Provider {
++    SoftwareCenter,
++    FoundationProfile,
++    FoundationFlatpak,
++    UserFlatpak,
++    SystemFlatpak,
++    Host,
++}
++
++impl Provider {
++    pub fn label(self) -> String {
++        gettext(match self {
++            Self::SoftwareCenter => "Software Center",
++            Self::FoundationProfile => "Foundation profile",
++            Self::FoundationFlatpak => "Foundation Flatpak",
++            Self::UserFlatpak => "User Flatpak",
++            Self::SystemFlatpak => "System Flatpak",
++            Self::Host => "Host",
++        })
++    }
++}
++
++pub async fn installed_packages(source: &str) -> Result<Inventory> {
++    let output = software_output("inventory", Some(source)).await?;
++    let inventory: Inventory =
++        serde_json::from_str(&output).context("Invalid Foundation software inventory")?;
++    ensure!(
++        inventory.source == source,
++        "Foundation returned a different Nixpkgs source"
++    );
++    Ok(inventory)
 +}
 diff --git a/src/utils/foundation_catalog.rs b/src/utils/foundation_catalog.rs
 new file mode 100644
-index 0000000..d2547d2
+index 0000000..3d5cdbd
 --- /dev/null
 +++ b/src/utils/foundation_catalog.rs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,167 @@
 +use anyhow::{Context, Result, ensure};
 +use serde::Deserialize;
 +use sqlx::{Connection, QueryBuilder, Sqlite, SqliteConnection, sqlite::SqliteConnectOptions};
@@ -3555,6 +3883,7 @@ index 0000000..d2547d2
 +    fs,
 +    path::{Path, PathBuf},
 +    process,
++    sync::atomic::{AtomicUsize, Ordering},
 +};
 +use tokio::process::Command;
 +
@@ -3567,9 +3896,11 @@ index 0000000..d2547d2
 +    description: String,
 +}
 +
-+pub async fn database() -> Result<PathBuf> {
-+    let source = software_output("source").await?;
-+    let source = Path::new(source.trim());
++static CACHE_WRITE_ID: AtomicUsize = AtomicUsize::new(0);
++
++pub async fn database() -> Result<(String, PathBuf)> {
++    let source_path = software_output("source", None).await?.trim().to_owned();
++    let source = Path::new(&source_path);
 +    ensure!(
 +        source.parent() == Some(Path::new("/nix/store")) && source.is_dir(),
 +        "Foundation returned an invalid Nixpkgs source"
@@ -3580,8 +3911,8 @@ index 0000000..d2547d2
 +        .context("Invalid Foundation Nixpkgs source name")?;
 +    let path = xdg::BaseDirectories::with_prefix("foundation-software-center")
 +        .place_cache_file(format!("catalog-v2-{revision}.sqlite"))?;
-+    if path.is_file() {
-+        return Ok(path);
++    if path.is_file() && validate_database(&path).await.is_ok() {
++        return Ok((source_path, path));
 +    }
 +
 +    let output = Command::new("nix")
@@ -3626,16 +3957,34 @@ index 0000000..d2547d2
 +    );
 +
 +    // Publish only a complete database. A failed index must not prevent retry.
-+    let temporary = path.with_extension(format!("{}.tmp", process::id()));
++    let temporary = path.with_extension(format!(
++        "{}-{}.tmp",
++        process::id(),
++        CACHE_WRITE_ID.fetch_add(1, Ordering::Relaxed)
++    ));
 +    let _ = fs::remove_file(&temporary);
-+    let result = create_database(&temporary, &packages).await;
-+    if result.is_ok() {
-+        fs::rename(&temporary, &path).context("Could not save the Foundation catalog")?;
-+    } else {
++    let result = create_database(&temporary, &packages).await.and_then(|()| {
++        fs::rename(&temporary, &path).context("Could not save the Foundation catalog")
++    });
++    if result.is_err() {
 +        let _ = fs::remove_file(&temporary);
 +    }
 +    result?;
-+    Ok(path)
++    Ok((source_path, path))
++}
++
++async fn validate_database(path: &Path) -> Result<()> {
++    let mut connection =
++        SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(path).read_only(true))
++            .await?;
++    let status: String = sqlx::query_scalar("PRAGMA quick_check(1)")
++        .fetch_one(&mut connection)
++        .await?;
++    ensure!(status == "ok", "The cached Foundation catalog is corrupt");
++    sqlx::query("SELECT pname, version, description FROM pkgs JOIN meta USING (attribute) LIMIT 1")
++        .fetch_one(&mut connection)
++        .await?;
++    Ok(())
 +}
 +
 +fn valid_attribute(attribute: &str) -> bool {

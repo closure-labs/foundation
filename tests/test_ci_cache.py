@@ -23,7 +23,9 @@ class CiCache(unittest.TestCase):
         self.assertIn("github.event.workflow_run.head_repository.full_name == github.repository", workflow)
         self.assertIn("ref: ${{ github.event.workflow_run.head_sha }}", workflow)
         self.assertIn("environment: foundation-cache", workflow)
-        self.assertIn("pathsToPush: ${{ steps.build.outputs.path }}", workflow)
+        self.assertIn("path:.#checks.x86_64-linux.home", workflow)
+        self.assertIn("path:.#packages.x86_64-linux.xinux-software-center", workflow)
+        self.assertIn("pathsToPush: ${{ steps.build.outputs.paths }}", workflow)
 
 
 if __name__ == "__main__":

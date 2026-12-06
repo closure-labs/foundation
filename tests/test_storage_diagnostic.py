@@ -66,6 +66,7 @@ class StorageTests(unittest.TestCase):
         report = self.diagnose()
         self.assertEqual(report["schema"], 1)
         self.assertEqual(report["status"], "shared-btrfs-subvolume")
+        self.assertIs(report["sharedBtrfsFilesystem"], True)
         self.assertEqual(report["home"]["subvolumeId"], 257)
         self.assertEqual(report["store"]["subvolumeId"], 257)
         self.assertEqual(report["store"]["mount"]["target"], str(self.nix))
@@ -75,13 +76,15 @@ class StorageTests(unittest.TestCase):
         })
         display = STORAGE.human_report(report)
         self.assertIn("retain Nix store blocks after garbage collection", display)
-        self.assertIn("1.0 GiB available of 4.0 GiB", display)
+        self.assertIn("Shared Btrfs filesystem space 1.0 GiB available of 4.0 GiB", display)
+        self.assertEqual(display.count("GiB available"), 1)
         self.assertNotIn("Enclosing mount subvolume ID", display)
 
     def test_nested_subvolume_is_distinct_even_with_same_mount_subvolume(self):
         self.rootids[self.store] = "312"
         report = self.diagnose()
         self.assertEqual(report["status"], "separate-btrfs-subvolumes")
+        self.assertIs(report["sharedBtrfsFilesystem"], True)
         self.assertEqual(report["store"]["subvolumeId"], 312)
         self.assertEqual(report["store"]["mount"]["mountSubvolumeId"], 257)
         display = STORAGE.human_report(report)
@@ -92,7 +95,17 @@ class StorageTests(unittest.TestCase):
         self.mounts[self.store]["maj:min"] = "0:44"
         report = self.diagnose()
         self.assertEqual(report["status"], "separate-btrfs-filesystems")
+        self.assertIs(report["sharedBtrfsFilesystem"], False)
         self.assertEqual(report["home"]["subvolumeId"], report["store"]["subvolumeId"])
+        self.assertEqual(STORAGE.human_report(report).count("GiB available"), 2)
+
+    def test_shared_capacity_uses_lower_available_space_reading(self):
+        report = self.diagnose()
+        report["home"]["space"]["availableBytes"] = 2 * GIB
+        display = STORAGE.human_report(report)
+        self.assertIn("Shared Btrfs filesystem space 1.0 GiB available", display)
+        self.assertIn("Showing the lower reading", display)
+        self.assertEqual(display.count("GiB available"), 1)
 
     def test_non_btrfs_store_reports_space_without_btrfs_subvolume_probe(self):
         self.mounts[self.store].update(fstype="ext4", options="rw,relatime", source="/dev/nvme0n1p3")
@@ -119,6 +132,7 @@ class StorageTests(unittest.TestCase):
         self.rootids[self.store] = "not a subvolume ID"
         report = self.diagnose()
         self.assertEqual(report["status"], "indeterminate")
+        self.assertIs(report["sharedBtrfsFilesystem"], True)
         self.assertEqual(report["store"]["mount"]["mountSubvolumeId"], 257)
         self.assertIsNone(report["store"]["subvolumeId"])
         self.assertIn("btrfs did not report", report["store"]["errors"][0])
@@ -148,3 +162,30 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(STORAGE.main(["--json"]), 0)
         diagnose.assert_called_once_with(self.home)
         self.assertEqual(json.loads(output.getvalue()), report)
+
+    def test_redacted_cli_shares_layout_without_identifiers_or_tool_errors(self):
+        report = self.diagnose()
+        report["home"]["errors"].append(f"error from {self.home} on /dev/private-uuid")
+        for args in (["--redact", "--json"], ["--redact"]):
+            output = io.StringIO()
+            with self.subTest(args=args), patch.object(STORAGE, "diagnose", return_value=report), redirect_stdout(output):
+                self.assertEqual(STORAGE.main(args), 0)
+                display = output.getvalue()
+                for identifying in (str(self.base), "/dev/", "subvolid=", "257", "0:38", "private-uuid"):
+                    self.assertNotIn(identifying, display)
+                if "--json" in args:
+                    redacted = json.loads(display)
+                    self.assertTrue(redacted["redacted"])
+                    self.assertEqual(redacted["status"], report["status"])
+                    self.assertIs(redacted["sharedBtrfsFilesystem"], True)
+                    self.assertEqual(redacted["home"]["space"], report["home"]["space"])
+                    self.assertEqual(redacted["store"]["mount"]["filesystem"], "btrfs")
+                else:
+                    self.assertIn("Shared Btrfs filesystem space 1.0 GiB available", display)
+                    self.assertIn("Some storage details were unavailable.", display)
+
+    def test_redaction_hides_custom_filesystem_names(self):
+        self.mounts[self.store]["fstype"] = "fuse.private-name"
+        report = self.diagnose()
+        self.assertEqual(report["store"]["mount"]["filesystem"], "fuse.private-name")
+        self.assertEqual(STORAGE.redact_report(report)["store"]["mount"]["filesystem"], "other")
