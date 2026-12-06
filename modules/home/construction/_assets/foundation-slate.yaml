@@ -1,0 +1,21 @@
+system: base16
+name: Foundation Slate
+author: Foundation contributors
+variant: dark
+palette:
+  base00: "#161C23"
+  base01: "#202832"
+  base02: "#2C3945"
+  base03: "#93A4B2"
+  base04: "#AAB8C4"
+  base05: "#DCE4EA"
+  base06: "#EDF3F7"
+  base07: "#F8FBFD"
+  base08: "#F28F96"
+  base09: "#F3AE7D"
+  base0A: "#E7C579"
+  base0B: "#9BCB9B"
+  base0C: "#7CCDBB"
+  base0D: "#80C8E6"
+  base0E: "#BDB1EC"
+  base0F: "#CFAD9C"

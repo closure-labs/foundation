@@ -37,6 +37,7 @@ in {
         extraSpecialArgs = {
           inherit inputs;
           foundationPackageSets = packageSets;
+          foundationThemes = inputs.self.lib.stylixProfiles;
           foundationHost = vars.host;
           foundationComposition = composition;
           finiteHomeAssets = {

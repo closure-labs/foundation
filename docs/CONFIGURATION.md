@@ -61,6 +61,26 @@ Home Manager merges these modules with Foundation's defaults. Review settings th
 
 For pinned personal text-expansion files, see [Espanso](ESPANSO.md).
 
+## Dark GNOME appearance
+
+Choose one Stylix preset in `customize.nix`.
+
+```nix
+{ foundationThemes, ... }: {
+  imports = [ foundationThemes.foundation-slate ];
+}
+```
+
+| Preset | Palette | GNOME accent |
+| --- | --- | --- |
+| `foundation-slate` | Charcoal-blue surfaces with pale cyan highlights | Teal |
+| `catppuccin-mocha` | Soft lavender and blue on a cool dark background | Purple |
+| `gruvbox-dark-hard` | Warm earth tones on a dark background | Orange |
+
+On GNOME, each preset sets the desktop dark preference and accent, and uses Stylix to generate native GTK 3 and GTK 4 colors. GNOME retains control of the Shell and wallpaper. Flatpaks that follow the desktop appearance setting can pick up dark mode through the portal. For stock GTK colors alongside the desktop preference, add `stylix.targets.gtk.enable = false;` to the same module.
+
+Run `foundation home check` before `foundation home apply`. Remove the import to stop managing the preset. GNOME Settings can select another appearance if the desktop retains its last preference.
+
 ## Edit hardware
 
 Edit the `host` object in `profile.json`, then run the build/apply commands above. The role selector preserves hardware declarations; it does not provide a hardware dialog. [Profiles and hardware](PROFILES.md#host-settings) lists supported fields and model constraints.

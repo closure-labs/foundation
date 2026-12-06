@@ -80,6 +80,10 @@ its `legacyPackages` bypasses Foundation's policy. Existing personal files are
 not rewritten; the new-consumer example uses the shared weekly package set.
 This policy does not manage Flatpak, Homebrew or independently supplied inputs.
 
+### Appearance presets
+
+`foundation.lib.stylixProfiles` exports the standalone Home Manager modules for Foundation Slate, Catppuccin Mocha and Gruvbox Dark Hard. The same modules are available through `foundationThemes` in personal Foundation modules. [Choose a dark preset](CONFIGURATION.md#dark-gnome-appearance)
+
 ## Catalogs and profiles
 
 | Entry point | Purpose |

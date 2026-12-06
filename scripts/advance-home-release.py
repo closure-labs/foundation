@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Advance the stable pair in Tack as one change."""
+"""Advance the matching Nixpkgs, Home Manager and Stylix pins together."""
 from pathlib import Path
 import re
 import subprocess
@@ -10,11 +10,19 @@ import tomllib
 
 PINS = ".tack/pins.toml"
 LOCK = ".tack/pins.lock.json"
-STABLE_PINS = ("nixpkgs", "home-manager")
+STABLE_PINS = ("nixpkgs", "home-manager", "foundation-stylix")
 
 
-def stable_pair(root):
-    """Read the core series and verify Home Manager uses the same series."""
+def stable_urls(series):
+    return {
+        "nixpkgs": f"https://flakehub.com/f/DeterminateSystems/nixpkgs-{series}-chilled/0.1",
+        "home-manager": f"https://flakehub.com/f/nix-community/home-manager/0.{series.replace('.', '')}",
+        "foundation-stylix": f"github:nix-community/stylix/release-{series}",
+    }
+
+
+def stable_series(root):
+    """Read the Nixpkgs series and verify the accompanying declarations."""
     groups = tomllib.loads((root / PINS).read_text())["inputs"]
     pkgs = re.fullmatch(
         r"https://flakehub\.com/f/DeterminateSystems/nixpkgs-(\d{2})\.(05|11)-chilled/0\.1",
@@ -23,9 +31,11 @@ def stable_pair(root):
     if pkgs is None:
         raise ValueError("Expected a stable Nixpkgs URL")
     version = ".".join(pkgs.groups())
-    home = "https://flakehub.com/f/nix-community/home-manager/0." + version.replace(".", "")
-    if groups["core"]["home-manager"]["url"] != home:
-        raise ValueError("Stable Nixpkgs and Home Manager pins must use the same series")
+    urls = stable_urls(version)
+    if groups["core"]["home-manager"]["url"] != urls["home-manager"]:
+        raise ValueError("Stable Home Manager must match the Nixpkgs series")
+    if groups["desktop-integration"]["foundation-stylix"]["url"] != urls["foundation-stylix"]:
+        raise ValueError("Stable Stylix must match the Nixpkgs series")
     return version
 
 
@@ -36,13 +46,19 @@ def next_series(current):
 
 
 def available(candidate):
-    for repository, branch in (("NixOS/nixpkgs", "nixos-" + candidate), ("nix-community/home-manager", "release-" + candidate)):
+    branches = (
+        ("NixOS/nixpkgs", "nixos-" + candidate),
+        ("nix-community/home-manager", "release-" + candidate),
+        ("nix-community/stylix", "release-" + candidate),
+    )
+    for repository, branch in branches:
         result = subprocess.run(["git", "ls-remote", "--exit-code", "--heads", "https://github.com/" + repository + ".git", "refs/heads/" + branch], timeout=30, capture_output=True)
         if result.returncode == 2:
-            print("The next stable pair is not available")
+            print(f"{repository} does not have a {branch} branch yet")
             return False
         result.check_returncode()
-    for url in (f"https://flakehub.com/f/DeterminateSystems/nixpkgs-{candidate}-chilled/0.1", f"https://flakehub.com/f/nix-community/home-manager/0.{candidate.replace('.', '')}"):
+    urls = stable_urls(candidate)
+    for url in (urls["nixpkgs"], urls["home-manager"]):
         try:
             with urllib.request.urlopen(url, timeout=30):
                 pass
@@ -55,18 +71,23 @@ def available(candidate):
 
 
 def advance(root):
-    current = stable_pair(root)
+    current = stable_series(root)
     candidate = next_series(current)
     if not available(candidate):
         return False
 
     pins, lock = root / PINS, root / LOCK
     before = {path: path.read_bytes() for path in (pins, lock)}
+    text = before[pins].decode("utf-8")
+    current_urls, candidate_urls = stable_urls(current), stable_urls(candidate)
+    for name in STABLE_PINS:
+        pattern = r"^([ \t]*url[ \t]*=[ \t]*)([\"'])" + re.escape(current_urls[name]) + r"\2"
+        text, count = re.subn(pattern, lambda match: f"{match[1]}{match[2]}{candidate_urls[name]}{match[2]}",
+                              text, flags=re.MULTILINE)
+        if count != 1:
+            raise ValueError(f"Expected one stable URL declaration for {name}")
     try:
-        text = pins.read_text()
-        text = text.replace(f"nixpkgs-{current}-chilled", f"nixpkgs-{candidate}-chilled")
-        text = text.replace("home-manager/0." + current.replace(".", ""), "home-manager/0." + candidate.replace(".", ""))
-        pins.write_text(text)
+        pins.write_bytes(text.encode("utf-8"))
         subprocess.run(
             ["nix", "run", "--no-update-lock-file", "path:.#tack", "--", "update", *STABLE_PINS],
             cwd=root, check=True,

@@ -8,6 +8,7 @@
     "determinate": "https://flakehub.com/f/DeterminateSystems/determinate/3",
     "devenv": "github:cachix/devenv/v2.2.2",
     "flake-parts": "https://flakehub.com/f/hercules-ci/flake-parts/0.1",
+    "foundation-stylix": "github:nix-community/stylix/release-26.05",
     "gen": "github:sini/gen/857e01c2b5830673dc13fdc07a3f77fb5cf62343",
     "home-manager": "https://flakehub.com/f/nix-community/home-manager/0.2605",
     "import-tree": "github:denful/import-tree/a164a12202f58eb67559bd33b5592f20660d9baf",
@@ -90,6 +91,15 @@
     "rev": "cd489559845d81f673a12885576016c65cbe9363",
     "narHash": "sha256-o7ey9gEilsxaifqJWnBDlYSKbNWYQYtKwDyXeZU2kaU=",
     "lastModified": 1794427683
+  },
+  "foundation-stylix": {
+    "type": "github",
+    "owner": "nix-community",
+    "repo": "stylix",
+    "rev": "dfb8f93ee16d817811363b26c64d9e59bec03c5b",
+    "narHash": "sha256-/odhJRZ0iueFk7Ik25/KTZJlgjtNPdzZPdG7KO2FWhM=",
+    "lastModified": 1791578552,
+    "public": true
   },
   "gen": {
     "type": "github",

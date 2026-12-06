@@ -66,6 +66,11 @@ in
       "home/commands"
       "home/construction"
     ];
+    stylix-profiles = check [
+      "flake/exports"
+      "home/construction"
+      "hosts/desktops/gnome"
+    ];
   };
   fullChecks = plans.full.checks;
 }

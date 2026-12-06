@@ -54,6 +54,16 @@ in
       '';
   nixgl-wrapper = import ../../tests/nixgl-wrapper.nix { foundation = inputs.self; };
   desktop-icons = import ../../tests/icon-packages.nix { foundation = inputs.self; };
+  stylix-profiles =
+    let
+      stylesheets = import ../../tests/stylix-profiles.nix { foundation = inputs.self; };
+    in
+    pkgs.runCommand "foundation-stylix-profiles" { } ''
+      for stylesheet in ${pkgs.lib.concatMapStringsSep " " toString stylesheets}; do
+        test -s "$stylesheet"
+      done
+      touch "$out"
+    '';
   xinux-software-center =
     let
       softwareCenter = inputs.self.packages.${system}.xinux-software-center;

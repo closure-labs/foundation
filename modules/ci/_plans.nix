@@ -11,6 +11,7 @@
     "ci-graph"
     "consumer-template"
     "xinux-software-center"
+    "stylix-profiles"
   ];
   automation.checks = [
     "profile-generation"
