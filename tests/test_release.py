@@ -1,8 +1,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 spec = importlib.util.spec_from_file_location("release", Path(__file__).resolve().parents[1] / "scripts/release.py")
@@ -92,6 +94,58 @@ class ReleaseMetadataTests(unittest.TestCase):
             self.write_changelog(contents)
             with self.subTest(contents=contents), self.assertRaises(ValueError):
                 release.release_metadata(self.root)
+
+
+class ReleaseBranchTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.git("init", "-q")
+        self.git("commit", "--allow-empty", "-qm", "Published release")
+        self.published = self.git("rev-parse", "HEAD")
+        self.git("tag", "-am", "Release 0.8.3", "v0.8.3")
+        self.git("update-ref", "refs/remotes/origin/release-0.8.3", self.published)
+        self.git("commit", "--allow-empty", "-qm", "Development")
+        self.main = self.git("rev-parse", "HEAD")
+        self.git("update-ref", "refs/remotes/origin/main", self.main)
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-c", "user.name=Release test", "-c", "user.email=release@example.test", *args],
+                                       cwd=self.root, text=True).strip()
+
+    def test_resolves_main_release_branches_and_annotated_tags(self):
+        self.assertEqual(release.release_branch_source(self.root, "0.8.4", "main"), ("release-0.8.4", self.main))
+        for base in ("release-0.8.3", "v0.8.3"):
+            with self.subTest(base=base):
+                self.assertEqual(release.release_branch_source(self.root, "0.8.4", base), ("release-0.8.4", self.published))
+
+    def test_existing_version_can_only_be_backfilled_at_its_tag(self):
+        self.assertEqual(release.release_branch_source(self.root, "0.8.3", "v0.8.3"), ("release-0.8.3", self.published))
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            release.release_branch_source(self.root, "0.8.3", "main")
+
+    def test_rejects_unknown_or_invalid_references(self):
+        for version, base in (("01.8.4", "main"), ("0.8", "main"), ("0.8.4", "../main"), ("0.8.4", "release-0.8.2")):
+            with self.subTest(version=version, base=base), self.assertRaises(ValueError):
+                release.release_branch_source(self.root, version, base)
+
+    def test_repeated_creation_accepts_same_commit_and_never_moves_a_branch(self):
+        for current in (self.main, self.published):
+            with self.subTest(current=current), patch.dict("os.environ", {"GITHUB_REPOSITORY": "closure-labs/foundation"}), \
+                    patch.object(release, "release_branch_source", return_value=("release-0.8.4", self.main)), \
+                    patch.object(release.subprocess, "run", side_effect=[
+                        subprocess.CompletedProcess([], 1, "", "already exists"),
+                        subprocess.CompletedProcess([], 0, current + "\n", ""),
+                    ]) as command:
+                if current == self.main:
+                    self.assertEqual(release.cut_release_branch(self.root, "0.8.4", "main"), f"release-0.8.4 points to {self.main}")
+                else:
+                    with self.assertRaisesRegex(ValueError, "update it through a pull request"):
+                        release.cut_release_branch(self.root, "0.8.4", "main")
+                self.assertEqual(command.call_count, 2)
+                self.assertIn("POST", command.call_args_list[0].args[0])
+                self.assertNotIn("PATCH", command.call_args_list[1].args[0])
 
 
 if __name__ == "__main__":

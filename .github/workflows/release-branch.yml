@@ -1,0 +1,41 @@
+name: Cut release branch
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Full release version, for example 0.8.4
+        required: true
+        type: string
+      from:
+        description: Starting branch or version tag (main, release-X.Y.Z, or vX.Y.Z)
+        default: main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-branch-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  branch:
+    name: Create the version branch
+    if: github.repository == 'closure-labs/foundation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Cut without moving any existing ref
+        env:
+          VERSION: ${{ inputs.version }}
+          BASE: ${{ inputs.from }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py --cut-branch "$VERSION" --from-ref "$BASE"

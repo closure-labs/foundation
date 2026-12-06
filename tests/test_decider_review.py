@@ -23,10 +23,14 @@ class DeciderReviewTests(unittest.TestCase):
     def setUp(self):
         self.source = {
             'state': 'open', 'draft': False, 'user': {'login': ACTOR},
-            'title': 'Title', 'body': 'Body', 'base': {'ref': 'main'},
+            'title': 'Title', 'body': 'Body', 'base': {'ref': 'main', 'repo': {'full_name': REPO}},
             'head': {'sha': SHA, 'repo': {'full_name': REPO}},
         }
-        self.handoff = {'user': {'login': BOT}, 'head': {'sha': SHA}, 'html_url': URL}
+        self.handoff = {
+            'state': 'open', 'draft': False, 'user': {'login': BOT}, 'html_url': URL,
+            'base': {'ref': 'main', 'repo': {'full_name': REPO}},
+            'head': {'ref': BRANCH, 'sha': SHA, 'repo': {'full_name': REPO}},
+        }
 
     def run_handoff(self, sha=SHA):
         return MODULE.open_review(REPO, '63', sha, ACTOR, BOT)
@@ -53,10 +57,45 @@ class DeciderReviewTests(unittest.TestCase):
                 self.run_handoff()
             api.assert_called_once()
 
+    def test_release_handoff_preserves_the_source_base(self):
+        base = 'release-0.8.4'
+        self.source['base']['ref'] = base
+        self.handoff['base']['ref'] = base
+        with patch.object(MODULE, 'api', side_effect=[self.source, [], {}, self.handoff]) as api:
+            self.assertEqual(self.run_handoff(), URL)
+        self.assertEqual(api.call_args_list[1],
+                         call(f'repos/{REPO}/pulls?state=open&base={base}&head=closure-labs%3Adecider%2Fpr-63'))
+        self.assertEqual(api.call_args.args[2]['base'], base)
+
+    def test_unsupported_release_branch_names_are_rejected_before_writes(self):
+        for base in ('feature', 'release/0.8.4', 'release-0.8', 'release-00.8.4', 'release-0.8.4-rc1'):
+            with self.subTest(base=base), patch.object(MODULE, 'api', return_value=self.source) as api:
+                self.source['base']['ref'] = base
+                with self.assertRaisesRegex(ValueError, 'main or release-X.Y.Z'):
+                    self.run_handoff()
+                api.assert_called_once()
+
+    def test_draft_or_forked_source_is_rejected_before_writes(self):
+        for changes in ({'draft': True}, {'head': {'sha': SHA, 'repo': {'full_name': 'fork/foundation'}}}):
+            with self.subTest(changes=changes), patch.object(MODULE, 'api', return_value=self.source | changes) as api:
+                with self.assertRaisesRegex(ValueError, 'open, ready, same-repository PR'):
+                    self.run_handoff()
+                api.assert_called_once()
+
     def test_matching_existing_handoff_is_reused(self):
         with patch.object(MODULE, 'api', side_effect=[self.source, [self.handoff]]) as api:
             self.assertEqual(self.run_handoff(), URL)
             self.assertEqual(api.call_count, 2)
+
+    def test_handoff_for_a_different_base_cannot_be_reused_or_returned(self):
+        self.source['base']['ref'] = 'release-0.8.4'
+        for result in ([self.handoff], []):
+            with self.subTest(existing=bool(result)):
+                responses = [self.source, result] + ([] if result else [{}, self.handoff])
+                with patch.object(MODULE, 'api', side_effect=responses) as api:
+                    with self.assertRaisesRegex(ValueError, 'expected author, repository, branches and revision'):
+                        self.run_handoff()
+                self.assertEqual(api.call_count, len(responses))
 
     def test_wrong_existing_branch_is_never_moved(self):
         collision = subprocess.CalledProcessError(1, 'gh api')

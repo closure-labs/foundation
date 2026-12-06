@@ -99,6 +99,7 @@ class CiPlanTests(unittest.TestCase):
         for event in ("workflow_dispatch", "merge_group", "workflow_call", "unknown"):
             self.assertTrue(ci.requires_full(event, "refs/heads/main"))
         self.assertTrue(ci.requires_full("push", "refs/tags/v1"))
+        self.assertTrue(ci.requires_full("push", "refs/heads/release-0.8.4"))
         self.assertTrue(ci.requires_full("pull_request", "", True))
         self.assertFalse(ci.requires_full("pull_request", ""))
 

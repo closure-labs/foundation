@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pull_request:
-        description: Your open Foundation pull request against main
+        description: Your open Foundation pull request against main or release-X.Y.Z
         required: true
         type: string
       head_sha:
