@@ -8,6 +8,8 @@ series, minor releases may change configuration interfaces.
 
 - Offer Foundation Slate, Catppuccin Mocha and Gruvbox Dark Hard as opt-in Stylix presets for GNOME.
 
+- Add Vates Dark and Darcula presets with readable accents for native GTK applications.
+
 - Add an opt-in storage diagnostic for home and the Nix store, including shared Btrfs subvolume detection and a JSON report.
 
 - Prepare releases on dedicated `release-X.Y.Z` branches and publish matching immutable tags for exact-version consumers.

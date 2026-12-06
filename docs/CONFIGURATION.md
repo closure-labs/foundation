@@ -76,6 +76,12 @@ Choose one Stylix preset in `customize.nix`.
 | `foundation-slate` | Charcoal-blue surfaces with pale cyan highlights | Teal |
 | `catppuccin-mocha` | Soft lavender and blue on a cool dark background | Purple |
 | `gruvbox-dark-hard` | Warm earth tones on a dark background | Orange |
+| `vates-dark` | Spatial Blue, Open Beige, and violet from the XCP-ng and Xen Orchestra visual identity | Purple |
+| `darcula` | Charcoal-gray surfaces with soft purple, green, and amber | Orange |
+
+Vates Dark combines Spatial Blue from XCP-ng 8.3’s `xsconsole` with the navy surfaces and violet accent shared by XO Lite and XO 6. [Vates brand colors](https://vates.tech/en/about-vates/marketing-assets-and-brand-guidelines/) · [XCP-ng 8.3 console colors](https://github.com/xcp-ng-rpms/xsconsole/blob/495a5b247d96f27f902b08e3e63a8780a79d2fc7/SOURCES/xsconsole-10.1.13-define-xcp-ng-colors.XCP-ng.patch) · [Shared XO dark tokens](https://github.com/vatesfr/xen-orchestra/blob/7c91201a13e370cfeea283b3ed73b0af0d22f4a1/%40xen-orchestra/web-core/lib/assets/css/_colors.pcss#L104)
+
+Darcula uses the pinned Base16 scheme with lighter purple, green, and amber for desktop controls and a soft red for alerts. [Base16 Darcula](https://github.com/tinted-theming/schemes/blob/d70255b752ac8328ee3d549c72a1a55ce5fc794f/base16/darcula.yaml)
 
 On GNOME, each preset sets the desktop dark preference and accent, and uses Stylix to generate native GTK 3 and GTK 4 colors. GNOME retains control of the Shell and wallpaper. Flatpaks that follow the desktop appearance setting can pick up dark mode through the portal. For stock GTK colors alongside the desktop preference, add `stylix.targets.gtk.enable = false;` to the same module.
 
