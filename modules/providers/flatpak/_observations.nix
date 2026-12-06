@@ -4,16 +4,30 @@ let
     mkdir -p "$out"
     cp ${../../../scripts/service_observation.py} "$out/service_observation.py"
     cp ${../../../scripts/foundation_observations.py} "$out/foundation_observations.py"
+    cp ${../../../scripts/flatpak_reconcile.py} "$out/flatpak_reconcile.py"
   '';
+  reconcile = original:
+    let
+      installMarker = "# Flatpak installation commands. The script manages the update lifecycles";
+      refreshState = ''OLD_STATE="$(printf '%s\0%s' "$OLD_STATE" "$NEW_STATE" | ${pkgs.python3}/bin/python3 ${source}/flatpak_reconcile.py ${pkgs.flatpak}/bin/flatpak)"'';
+    in
+    pkgs.runCommand "foundation-flatpak-managed-install" { } ''
+      cp ${original} "$out"
+      chmod 755 "$out"
+      substituteInPlace "$out" --replace-fail \
+        ${lib.escapeShellArg installMarker} \
+        ${lib.escapeShellArg "${refreshState}\n${installMarker}"}
+    '';
   observe =
     original:
     pkgs.writeShellScript "foundation-observe-flatpak" ''
-      exec ${pkgs.python3}/bin/python3 ${source}/service_observation.py ${lib.escapeShellArg (toString original)}
+      exec ${pkgs.python3}/bin/python3 ${source}/service_observation.py ${lib.escapeShellArg (toString (reconcile original))}
     '';
 in
 {
-  # Transform only the pinned provider's single executable, after definitions
-  # merge. Keep Type, restart policy, activation DAG and synchronous startup.
+  # Let the pinned provider re-run its normal install branch for a declared
+  # app that is absent from the user installation. Keep persistent state,
+  # updater policy and the activation DAG under the provider's control.
   options.systemd.user.services = lib.mkOption {
     apply = lib.mapAttrs (
       name: unit:

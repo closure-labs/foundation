@@ -6,6 +6,14 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Use Foundation's nixGL-wrapped ChatGPT launcher for the app menu and Codex links, and remove stale shortcuts registered by older ChatGPT packages.
+
+- Route Ghostty's app menu entry and New Window action through Foundation's nixGL wrapper.
+
+- Include the GTK 4 Camera Controls app and launcher with the camera-controls capability.
+
+- Restore selected user Flatpaks that have disappeared from the installation even when routine updates are disabled.
+
 - Offer Foundation Slate, Catppuccin Mocha and Gruvbox Dark Hard as opt-in Stylix presets for GNOME.
 
 - Add Vates Dark and Darcula presets with readable accents for native GTK applications.

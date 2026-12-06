@@ -25,7 +25,7 @@
   nixApps = lib.filterAttrs (name: app: app.provider == "nix" && name != "firefox") plan.applications;
   packages =
     lib.mapAttrs (_: app: let
-      raw =
+      upstream =
         if (app.recipe or null) == "finite-ghostty"
         then import ../modules/apps/ghostty/_package.nix {pkgs = home.pkgs;}
         else if (app.recipe or null) == "zoom-gnome-media-keys" && plan.profile.host.desktop == "gnome"
@@ -33,6 +33,10 @@
         else if app.input == "ai"
         then foundation.lib.inputs.${app.pin}.packages.x86_64-linux.${app.attribute}
         else lib.getAttrFromPath (lib.splitString "." app.attribute) sources.${app.pin or app.input};
+      raw =
+        if (app.recipe or null) == "foundation-chatgpt-desktop"
+        then import ../modules/apps/chatgpt-desktop/_package.nix {package = upstream;}
+        else upstream;
       expected =
         if app.graphical
         then
@@ -46,7 +50,7 @@
         else raw;
     in {
       installedOnce = builtins.length (builtins.filter (path: path == expected.outPath) installed) == 1;
-      rawAbsent = !app.graphical || !(builtins.elem raw.outPath installed);
+      rawAbsent = !app.graphical || !(builtins.elem upstream.outPath installed || builtins.elem raw.outPath installed);
       wrapperUsesNixGL = !app.graphical || lib.hasInfix "nixGLCombinedWrapper" expected.buildCommand;
     })
     nixApps;
