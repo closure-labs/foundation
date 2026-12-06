@@ -1253,17 +1253,17 @@ def software_source(root):
 
 def installed_flatpaks():
     binary = Path("/usr/bin/flatpak")
+    apps = {"user": set(), "system": set()}
     if not binary.is_file():
-        return set()
-    apps = set()
-    for scope in ("--user", "--system"):
+        return apps
+    for scope in apps:
         try:
-            output = subprocess.run([str(binary), "list", scope, "--app", "--columns=application:full"],
+            output = subprocess.run([str(binary), "list", f"--{scope}", "--app", "--columns=application:full"],
                                     capture_output=True, text=True, timeout=5)
         except (OSError, subprocess.TimeoutExpired):
             continue
         if output.returncode == 0:
-            apps.update(line.strip() for line in output.stdout.splitlines())
+            apps[scope].update(line.strip() for line in output.stdout.splitlines())
     return apps
 
 
@@ -1271,8 +1271,12 @@ def software_inventory(root, catalog_source=None):
     _, selected = software_packages(root)
     expression = '''{
       inherit source;
-      declarations = if (CATALOG_SOURCE == null || CATALOG_SOURCE == source) && target.lib ? softwareInventory then target.lib.softwareInventory
-        (builtins.fromJSON (builtins.readFile (root.outPath + "/profile.json"))) else {};
+      declarations = if (CATALOG_SOURCE == null || CATALOG_SOURCE == source) && target.lib ? softwareInventory then
+        let profile = builtins.fromJSON (builtins.readFile (root.outPath + "/profile.json"));
+        in target.lib.softwareInventory {
+          inherit profile;
+          homeConfig = root.homeConfigurations.${profile.identity.username}.config or null;
+        } else {};
     }'''.replace("CATALOG_SOURCE", nix_value(catalog_source))
     data = json.loads(software_eval(root, expression, arguments=["--json"]))
     validate_software_source(data["source"], catalog_source)
@@ -1288,12 +1292,15 @@ def software_inventory(root, catalog_source=None):
     for attribute in sorted(set(declarations.get("nix", []))):
         add(attribute, "foundation-profile")
     for attribute in sorted(set(declarations.get("host", [])) & {"steam", "lutris"}):
-        if os.access(Path("/usr/bin") / attribute, os.X_OK):
+        binary = Path("/usr/bin") / attribute
+        if binary.is_file() and os.access(binary, os.X_OK):
             add(attribute, "host")
     installed = installed_flatpaks()
     for attribute, app_id in SOFTWARE_FLATPAKS.items():
-        if app_id in installed:
-            add(attribute, "foundation-flatpak" if app_id in declarations.get("flatpak", []) else "flatpak")
+        if app_id in installed["user"]:
+            add(attribute, "foundation-flatpak" if app_id in declarations.get("flatpak", []) else "user-flatpak")
+        if app_id in installed["system"]:
+            add(attribute, "system-flatpak")
     return {"source": data["source"], "packages": packages}
 
 

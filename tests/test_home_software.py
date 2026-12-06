@@ -150,18 +150,21 @@ class HomeSoftwareTests(unittest.TestCase):
         home.write_json(self.profile, {**original, "softwarePackages": ["firefox", "ripgrep"]})
         source = "/nix/store/catalog-source"
         declarations = {"nix": ["firefox", "neovim"], "host": ["lutris", "steam"],
-                        "flatpak": ["com.github.tchx84.Flatseal"]}
+                        "flatpak": ["com.github.tchx84.Flatseal", "net.lutris.Lutris"]}
         with (
             patch.object(home, "software_eval", return_value=json.dumps({"source": source, "declarations": declarations})),
-            patch.object(home, "installed_flatpaks", return_value={"net.lutris.Lutris", "com.github.tchx84.Flatseal", "project.SimilarSteamName"}),
+            patch.object(home, "installed_flatpaks", return_value={
+                "user": {"com.github.tchx84.Flatseal", "org.mozilla.firefox", "project.SimilarSteamName"},
+                "system": {"com.github.tchx84.Flatseal", "net.lutris.Lutris"},
+            }),
             patch.object(home.os, "access", return_value=False),
         ):
             self.assertEqual(home.software_inventory(self.root), {"source": source, "packages": {
-                "firefox": ["software-center", "foundation-profile"],
+                "firefox": ["software-center", "foundation-profile", "user-flatpak"],
                 "ripgrep": ["software-center"],
                 "neovim": ["foundation-profile"],
-                "flatseal": ["foundation-flatpak"],
-                "lutris": ["flatpak"],
+                "flatseal": ["foundation-flatpak", "system-flatpak"],
+                "lutris": ["system-flatpak"],
             }})
 
     def test_catalog_changes_reject_install_and_removal_before_build(self):

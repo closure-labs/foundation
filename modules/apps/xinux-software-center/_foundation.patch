@@ -60,7 +60,7 @@ index f489b73..993dc82 100644
              recommended_apps: FactoryVecDeque::builder()
                  .launch(gtk::FlowBox::new())
 diff --git a/src/ui/installed/components/installed_item.rs b/src/ui/installed/components/installed_item.rs
-index 35d188d..fd1d5d5 100644
+index 35d188d..6054e6c 100644
 --- a/src/ui/installed/components/installed_item.rs
 +++ b/src/ui/installed/components/installed_item.rs
 @@ -12,6 +12,8 @@ pub struct InstalledItem {
@@ -77,33 +77,23 @@ index 35d188d..fd1d5d5 100644
                  add_css_class: "card",
                  set_title: &self.item.name,
 -                set_subtitle: &self.item.version,
-+                set_subtitle: &if self.item.version.is_empty() {
++                set_subtitle: &if self.item.version.is_empty() || self.item.pkgtype != InstallType::User {
 +                    self.item.provider.clone()
 +                } else {
-+                    format!("{} · {}", self.item.provider, self.item.version)
++                    format!("{} · {} {}", self.item.provider, gettextrs::gettext("Catalog version"), self.item.version)
 +                },
                  add_prefix = &adw::Bin {
                      set_valign: gtk::Align::Center,
                      set_margin_vertical: 8,
-@@ -87,7 +93,7 @@ impl FactoryComponent for InstalledItemModel {
-                         gtk::Spinner {
-                             set_spinning: true,
-                         }
--                    } else {
-+                    } else if self.item.pkgtype == InstallType::User {
+@@ -90,6 +96,7 @@ impl FactoryComponent for InstalledItemModel {
+                     } else {
                          gtk::Button {
                              add_css_class: "flat",
++                            set_visible: self.item.pkgtype == InstallType::User,
                              set_valign: gtk::Align::Center,
-@@ -99,6 +105,8 @@ impl FactoryComponent for InstalledItemModel {
-                                 let _ = sender.output(InstalledItemMsg::Delete(item.clone()));
-                             }
-                         }
-+                    } else {
-+                        gtk::Box {},
-                     },
-                     gtk::Image{
-                         add_css_class: "dimmed",
-@@ -217,6 +225,8 @@ impl FactoryComponent for InstalledItemModel {
+                             set_halign: gtk::Align::End,
+                             set_icon_name: "user-trash-symbolic",
+@@ -217,6 +224,8 @@ impl FactoryComponent for InstalledItemModel {
              summary: sum,
              icon: parent.icon,
              pkgtype: parent.pkgtype,
@@ -3805,10 +3795,10 @@ index b61b6e3..e2bdd56 100644
  pub mod state;
 diff --git a/src/utils/foundation.rs b/src/utils/foundation.rs
 new file mode 100644
-index 0000000..20d8ea5
+index 0000000..694f1a8
 --- /dev/null
 +++ b/src/utils/foundation.rs
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,70 @@
 +use anyhow::{Context, Result, ensure};
 +use gettextrs::gettext;
 +use serde::Deserialize;
@@ -3851,7 +3841,8 @@ index 0000000..20d8ea5
 +    SoftwareCenter,
 +    FoundationProfile,
 +    FoundationFlatpak,
-+    Flatpak,
++    UserFlatpak,
++    SystemFlatpak,
 +    Host,
 +}
 +
@@ -3861,7 +3852,8 @@ index 0000000..20d8ea5
 +            Self::SoftwareCenter => "Software Center",
 +            Self::FoundationProfile => "Foundation profile",
 +            Self::FoundationFlatpak => "Foundation Flatpak",
-+            Self::Flatpak => "Flatpak",
++            Self::UserFlatpak => "User Flatpak",
++            Self::SystemFlatpak => "System Flatpak",
 +            Self::Host => "Host",
 +        })
 +    }

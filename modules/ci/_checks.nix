@@ -65,8 +65,18 @@ in
       };
       installed = map (pkg: pkg.outPath) selected.config.home.packages;
       launcher = selected.config.lib.nixGL.wrap softwareCenter;
-      desktopInventory = api.softwareInventory (profile // { roles = [ "developer" ]; });
-      gamingInventory = api.softwareInventory (profile // { foundation = "bazzite"; roles = [ "gaming" ]; });
+      desktopInventory = api.softwareInventory { profile = profile // { roles = [ "developer" ]; }; };
+      gamingInventory = api.softwareInventory { profile = profile // { foundation = "bazzite"; roles = [ "gaming" ]; }; };
+      customizedInventory = api.softwareInventory {
+        inherit profile;
+        homeConfig = {
+          programs.firefox.enable = false;
+          services.flatpak = {
+            enable = true;
+            packages = [{ appId = "net.lutris.Lutris"; }];
+          };
+        };
+      };
     in
     assert builtins.elem launcher.outPath installed;
     assert builtins.elem pkgs.hello.outPath installed;
@@ -74,6 +84,8 @@ in
     assert builtins.elem "opentofu" desktopInventory.nix;
     assert builtins.elem "lutris" gamingInventory.host;
     assert !(builtins.elem "lutris" gamingInventory.nix);
+    assert !(builtins.elem "firefox" customizedInventory.nix);
+    assert customizedInventory.flatpak == [ "net.lutris.Lutris" ];
     pkgs.runCommand "foundation-xinux-software-center-check" { } ''
       test -x ${launcher}/bin/nix-software-center
       test -f ${launcher}/share/applications/uz.xinux.NixSoftwareCenter.desktop
