@@ -82,7 +82,7 @@ This policy does not manage Flatpak, Homebrew or independently supplied inputs.
 
 ### Appearance presets
 
-`foundation.lib.stylixProfiles` exports the standalone Home Manager modules for Foundation Slate, Catppuccin Mocha and Gruvbox Dark Hard. The same modules are available through `foundationThemes` in personal Foundation modules. [Choose a dark preset](CONFIGURATION.md#dark-gnome-appearance)
+`foundation.lib.stylixProfiles` exports the standalone Home Manager modules for Foundation Slate, Catppuccin Mocha, Gruvbox Dark Hard, Vates Dark and Darcula. The same modules are available through `foundationThemes` in personal Foundation modules. [Choose a dark preset](CONFIGURATION.md#dark-gnome-appearance)
 
 ## Catalogs and profiles
 

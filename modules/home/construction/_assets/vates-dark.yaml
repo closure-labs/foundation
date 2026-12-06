@@ -1,0 +1,21 @@
+system: base16
+name: Vates Dark
+author: Foundation contributors, based on Vates product colors
+variant: dark
+palette:
+  base00: "#1A1B38" # Spatial Blue and xsconsole popup
+  base01: "#111225" # XO dark surface
+  base02: "#2B2A45" # Raised Spatial Blue surface
+  base03: "#9D9CBA"
+  base04: "#BFBFC6" # XO secondary text
+  base05: "#FFFCE4" # Open Beige
+  base06: "#F8F8FA" # xsconsole normal text
+  base07: "#FFFFFF"
+  base08: "#F76F78" # XO danger with stronger contrast on raised surfaces
+  base09: "#F08019" # Orange World
+  base0A: "#FFCF7A"
+  base0B: "#2CA878" # Infra Green and XO success
+  base0C: "#2CA3F2" # XO info
+  base0D: "#8F84FF" # Extra Blue and shared XO and xsconsole accent
+  base0E: "#9B92FF" # XO link color
+  base0F: "#BE1621" # Vates Red
