@@ -3,6 +3,7 @@
   profile = (builtins.fromJSON (builtins.readFile ../profile.json)) // {schema = 3;};
   home = foundation.lib.mkHomeConfiguration {inherit profile;};
   pkgs = home.pkgs;
+  inherit (pkgs) lib;
   app = pkgs.runCommand "foundation-wrapper-fixture" {meta.mainProgram = "fixture";} ''
     mkdir -p "$out/bin" "$out/share/applications" "$out/share/dbus-1/services" "$out/share/systemd/user"
     printf '#!${pkgs.runtimeShell}\nprintf "wrapped fixture: %%s\\n" "$1"\n' > "$out/bin/fixture"
@@ -12,8 +13,64 @@
     printf '[Service]\nExecStart=%s/bin/fixture service\n' "$out" > "$out/share/systemd/user/fixture.service"
   '';
   wrapped = home.config.lib.nixGL.wrap app;
+  chatgpt = pkgs.stdenvNoCC.mkDerivation {
+    pname = "chatgpt";
+    version = "fixture";
+    dontUnpack = true;
+    meta.mainProgram = "chatgpt";
+    installPhase = ''
+      runHook preInstall
+      mkdir -p "$out/bin" "$out/lib/chatgpt" "$out/share/applications"
+      cat > "$out/lib/chatgpt/codex-launcher" <<'EOF'
+      #!${pkgs.runtimeShell}
+      desktop_source="@desktopSource@"
+      data_home="''${XDG_DATA_HOME:-''${HOME:+$HOME/.local/share}}"
+      if [ -n "$data_home" ]; then
+        mkdir -p "$data_home/applications"
+        ln -sfn "$desktop_source" "$data_home/applications/chatgpt.desktop"
+      fi
+      printf 'ChatGPT fixture received: %s\n' "$@"
+      EOF
+      substituteInPlace "$out/lib/chatgpt/codex-launcher" \
+        --replace-fail @desktopSource@ "$out/share/applications/chatgpt.desktop"
+      chmod +x "$out/lib/chatgpt/codex-launcher"
+      ln -s ../lib/chatgpt/codex-launcher "$out/bin/chatgpt"
+      printf '[Desktop Entry]\nType=Application\nName=ChatGPT fixture\nExec=%s/bin/chatgpt %%U\nMimeType=x-scheme-handler/codex;\n' "$out" \
+        > "$out/share/applications/chatgpt.desktop"
+      runHook postInstall
+    '';
+  };
+  wrappedChatGPT = home.config.lib.nixGL.wrap (import ../modules/apps/chatgpt-desktop/_package.nix {package = chatgpt;});
+  ghostty = pkgs.runCommand "ghostty-fixture" {version = "fixture";} ''
+    mkdir -p "$out/bin" "$out/share/applications"
+    printf '#!${pkgs.runtimeShell}\nprintf "Ghostty fixture received: %%s\\n" "$1"\n' > "$out/bin/ghostty"
+    chmod +x "$out/bin/ghostty"
+    printf '[Desktop Entry]\nType=Application\nName=Ghostty fixture\nExec=%s/bin/ghostty %%U\nDBusActivatable=true\n' "$out" \
+      > "$out/share/applications/com.mitchellh.ghostty.desktop"
+  '';
+  wrappedGhostty = home.config.lib.nixGL.wrap (import ../modules/apps/ghostty/_package.nix {pkgs = pkgs // {inherit ghostty;};});
+
+  fixtureHome = "/foundation-launchers-test";
+  chatgptConfig = enable:
+    (foundation.lib.mkHomeConfiguration {
+      profile = profile // {identity = profile.identity // {homeDirectory = fixtureHome;};};
+      modules = [
+        ../modules/apps/chatgpt-desktop/_home.nix
+        {
+          xdg = {
+            dataHome = "${fixtureHome}/xdg-data";
+            configHome = "${fixtureHome}/xdg-config";
+            mimeApps.enable = enable;
+          };
+        }
+      ];
+    }).config;
+  unmanaged = chatgptConfig false;
+  managed = chatgptConfig true;
+  activation = config: pkgs.writeText "chatgpt-activation" config.home.activation.chatgptDesktop.data;
 in
-  pkgs.runCommand "foundation-nixgl-launch-paths" {} ''
+  assert managed.xdg.mimeApps.defaultApplications."x-scheme-handler/codex" == ["chatgpt.desktop"];
+  pkgs.runCommand "foundation-nixgl-launch-paths" {nativeBuildInputs = [pkgs.glib.bin pkgs.python3];} ''
     test "${app}" != "${wrapped}"
     for file in share/applications/fixture.desktop share/dbus-1/services/fixture.service share/systemd/user/fixture.service; do
       grep -F '${wrapped}/bin/fixture' "${wrapped}/$file"
@@ -22,5 +79,73 @@ in
     grep -F nixGLCombinedWrapper '${wrapped}/bin/fixture'
     '${wrapped}/bin/fixture' 'argument with spaces' > result.txt
     grep -Fx 'wrapped fixture: argument with spaces' result.txt
+
+    fixtureDirectory="$PWD/fixture-home"
+    export XDG_CURRENT_DESKTOP=GNOME
+    export XDG_CONFIG_HOME="$fixtureDirectory/xdg-config"
+    export XDG_DATA_HOME="$fixtureDirectory/xdg-data"
+    profileDirectory=$(printf '%s' ${lib.escapeShellArg unmanaged.home.profileDirectory} | sed "s|${fixtureHome}|$fixtureDirectory|g")
+    export XDG_DATA_DIRS="$profileDirectory/share"
+    mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/applications" "$(dirname "$profileDirectory")"
+    ln -s ${wrappedChatGPT} "$profileDirectory"
+
+    # Match the production activation environment without building the whole home.
+    sed "s|${fixtureHome}|$fixtureDirectory|g" ${activation unmanaged} > activate-chatgpt
+    sed "s|${fixtureHome}|$fixtureDirectory|g" ${activation managed} > activate-managed-chatgpt
+    run() { "$@"; }
+    assert_gio_exec() {
+      python3 ${./check-chatgpt-gio.py} ${lib.getLib pkgs.glib}/lib/libgio-2.0.so.0 "$1"
+    }
+    desktop="$XDG_DATA_HOME/applications/chatgpt.desktop"
+    mimeapps="$XDG_CONFIG_HOME/mimeapps.list"
+    printf '[Desktop Entry]\nType=Application\nName=Previous Codex handler\nExec=%s/bin/chatgpt %%U\nMimeType=x-scheme-handler/codex;\n' ${chatgpt} \
+      > "$XDG_DATA_HOME/applications/previous-codex.desktop"
+    printf '[Default Applications]\ntext/plain=example.desktop;\nx-scheme-handler/codex=previous-codex.desktop;\n' > "$mimeapps"
+    source ./activate-chatgpt
+    grep -Fx 'text/plain=example.desktop;' "$mimeapps"
+    grep -Fx 'x-scheme-handler/codex=chatgpt.desktop' "$mimeapps"
+
+    # The old package's desktop entry takes precedence before activation.
+    ln -s ${chatgpt}/share/applications/chatgpt.desktop "$desktop"
+    assert_gio_exec ${chatgpt}/bin/chatgpt
+    source ./activate-chatgpt
+    test ! -L "$desktop"
+    assert_gio_exec ${wrappedChatGPT}/bin/chatgpt
+    grep -Fx 'Exec=${wrappedChatGPT}/bin/chatgpt %U' "${wrappedChatGPT}/share/applications/chatgpt.desktop"
+
+    ${wrappedChatGPT}/bin/chatgpt 'codex://foundation-fixture' > chatgpt-result.txt
+    grep -Fx 'ChatGPT fixture received: codex://foundation-fixture' chatgpt-result.txt
+    test ! -e "$desktop"
+
+    ln -s ${builtins.storeDir}/00000000000000000000000000000000-chatgpt-old/share/applications/chatgpt.desktop "$desktop"
+    source ./activate-chatgpt
+    test ! -L "$desktop"
+
+    cp ${wrappedChatGPT}/share/applications/chatgpt.desktop other.desktop
+    sed 's/^Name=.*/Name=User-owned desktop entry/' other.desktop > "$desktop"
+    source ./activate-chatgpt
+    grep -Fx 'Name=User-owned desktop entry' "$desktop"
+    rm "$desktop"
+    ln -s "$PWD/other.desktop" "$desktop"
+    source ./activate-chatgpt
+    test "$(readlink "$desktop")" = "$PWD/other.desktop"
+
+    ln -sfn ${wrappedChatGPT}/share/applications/chatgpt.desktop "$desktop"
+    source ./activate-chatgpt
+    test "$(readlink "$desktop")" = "${wrappedChatGPT}/share/applications/chatgpt.desktop"
+
+    rm "$desktop" "$mimeapps"
+    source ./activate-managed-chatgpt
+    test ! -e "$mimeapps"
+    printf '[Default Applications]\ntext/plain=example.desktop;\n' > external-mimeapps.list
+    ln -s "$PWD/external-mimeapps.list" "$mimeapps"
+    source ./activate-chatgpt
+    test -L "$mimeapps"
+    test "$(cat external-mimeapps.list)" = "$(printf '[Default Applications]\ntext/plain=example.desktop;')"
+
+    ghosttyDesktop='${wrappedGhostty}/share/applications/com.mitchellh.ghostty.desktop'
+    grep -Fx 'DBusActivatable=false' "$ghosttyDesktop"
+    grep -Fx 'Exec=${wrappedGhostty}/bin/ghostty %U' "$ghosttyDesktop"
+    grep -F nixGLCombinedWrapper '${wrappedGhostty}/bin/ghostty'
     touch "$out"
   ''

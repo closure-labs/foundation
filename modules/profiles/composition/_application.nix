@@ -26,6 +26,8 @@
     else raw;
   configured = if (app.recipe or null) == "zoom-gnome-media-keys" && foundationComposition.profile.host.desktop == "gnome"
     then licensed.override {targetPkgs = p: [p.gnome-settings-daemon];}
+    else if (app.recipe or null) == "foundation-chatgpt-desktop"
+    then import ../../apps/chatgpt-desktop/_package.nix {package = licensed;}
     else licensed;
   wrapped = if app.graphical then config.lib.nixGL.wrap configured else configured;
   package = if app.removeIconBuildFiles or false then

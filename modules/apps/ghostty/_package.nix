@@ -8,6 +8,7 @@ pkgs.symlinkJoin {
     desktop_source=$(readlink -f "$desktop")
     install -m 0444 "$desktop_source" "$desktop.new"
     substituteInPlace "$desktop.new" \
+      --replace-fail "${pkgs.ghostty}/bin/ghostty" "$out/bin/ghostty" \
       --replace-fail 'DBusActivatable=true' 'DBusActivatable=false'
     mv -f "$desktop.new" "$desktop"
   '';

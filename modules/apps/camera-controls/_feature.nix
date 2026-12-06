@@ -2,8 +2,8 @@
   "id" = "apps/camera-controls";
   "metadata" = {
     "application" = {
-      "attribute" = "cameractrls";
-      "declaration" = "nix:nixpkgs:cameractrls";
+      "attribute" = "cameractrls-gtk4";
+      "declaration" = "nix:nixpkgs:cameractrls-gtk4";
       "graphical" = true;
       "input" = "nixpkgs";
       "provider" = "nix";
