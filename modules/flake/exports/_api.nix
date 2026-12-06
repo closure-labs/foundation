@@ -38,6 +38,7 @@ in {
   inherit (homeCatalog) profileCapabilities;
   profileDrafts = profileComposition;
   resolveProfile = profileComposition.resolve;
+  stylixProfiles = import ../../home/construction/_stylix-profiles.nix { stylix = inputs.foundation-stylix; };
   softwareInventory = import ../../profiles/composition/_software-inventory.nix { inherit profileComposition; };
   profileChanges = {
     schema = 1;

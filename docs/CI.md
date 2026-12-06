@@ -115,7 +115,7 @@ manage native flake locks, and Foundation's root lock has no inputs.
 | Lane | Trigger | PR |
 | --- | --- | --- |
 | Rolling | Daily at 16:23 UTC, or manual | Refreshes moving pins and pairs Den with its tested gen revision. Reuses `automation/flake-lock`, preserves approved or queued proposals, and enables approval-gated auto-merge. |
-| Stable | Mondays at 08:41 UTC, or manual | Advances Home Manager and stable Nixpkgs together once both branches and mirrors are available. Reuses `automation/stable-home-release`; queue manually after review. |
+| Stable | Mondays at 08:41 UTC, or manual | Advances Nixpkgs, Home Manager, and Stylix together once their release branches and the FlakeHub mirrors are available. Reuses `automation/stable-home-release` for review and manual queueing. |
 | Exact | Manual: select devenv, import-tree or tack-tool and enter a full upstream commit SHA | Updates the fixed pin via Tack without changing its source repository. Reuses `automation/tack-<pin>`; queue manually after review. |
 
 The resolver uses the workflow's read-only GitHub token for Tack lookups.

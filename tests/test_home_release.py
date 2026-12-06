@@ -27,7 +27,11 @@ url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1"
 [inputs.core.home-manager]
 url = "https://flakehub.com/f/nix-community/home-manager/0.2605"
 
+[inputs.desktop-integration.foundation-stylix]
+url = "github:nix-community/stylix/release-26.05"
+
 # personal comment
+# historical Stylix example: github:nix-community/stylix/release-26.05
 """
         )
         (self.root / release.LOCK).write_text("old lock")
@@ -42,7 +46,7 @@ url = "https://flakehub.com/f/nix-community/home-manager/0.2605"
 
     def test_tack_declarations_are_authoritative(self):
         (self.root / "flake.nix").write_text("generated output is deliberately stale")
-        self.assertEqual(release.stable_pair(self.root), "26.05")
+        self.assertEqual(release.stable_series(self.root), "26.05")
 
     def test_malformed_duplicate_and_mismatched_owners_fail_before_network(self):
         path = self.root / release.PINS
@@ -54,22 +58,35 @@ url = "https://flakehub.com/f/nix-community/home-manager/0.2605"
                     release.advance(self.root)
                 availability.assert_not_called()
 
-    def test_unavailable_pair_does_not_mutate(self):
+    def test_mismatched_stylix_series_fails_before_network(self):
+        path = self.root / release.PINS
+        path.write_text(path.read_text().replace('url = "github:nix-community/stylix/release-26.05"',
+                                                 'url = "github:nix-community/stylix/release-26.11"'))
+        before = self.snapshot()
+        with patch.object(release, "available") as availability:
+            with self.assertRaisesRegex(ValueError, "Stylix must match the Nixpkgs series"):
+                release.advance(self.root)
+        availability.assert_not_called()
+        self.assertEqual(self.snapshot(), before)
+
+    def test_unavailable_series_does_not_mutate(self):
         with patch.object(release, "available", return_value=False), patch.object(release.subprocess, "run") as run:
             self.assertFalse(release.advance(self.root))
         run.assert_not_called()
         self.assertEqual(self.snapshot(), self.before)
 
-    def test_advances_only_the_core_pair(self):
+    def test_advances_all_three_stable_pins_together(self):
         def run(command, **kwargs):
-            self.assertEqual(release.stable_pair(self.root), "26.11")
-            self.assertEqual(command[-2:], list(release.STABLE_PINS))
+            self.assertEqual(release.stable_series(self.root), "26.11")
+            self.assertEqual(command[-4:], ["update", "nixpkgs", "home-manager", "foundation-stylix"])
             self.assertEqual(kwargs, {"cwd": self.root, "check": True})
             (self.root / release.LOCK).write_text("new lock")
 
         with patch.object(release, "available", return_value=True), patch.object(release.subprocess, "run", side_effect=run):
             self.assertTrue(release.advance(self.root))
-        self.assertIn("# personal comment", (self.root / release.PINS).read_text())
+        pins = (self.root / release.PINS).read_text()
+        self.assertIn("# personal comment", pins)
+        self.assertIn("# historical Stylix example: github:nix-community/stylix/release-26.05", pins)
         self.assertEqual((self.root / release.LOCK).read_text(), "new lock")
 
     def test_failed_tack_update_restores_both_files(self):
@@ -90,10 +107,23 @@ url = "https://flakehub.com/f/nix-community/home-manager/0.2605"
             with self.assertRaises(subprocess.CalledProcessError):
                 release.available("26.11")
 
-    def test_checks_both_branches_and_mirrors(self):
+    def test_missing_stylix_branch_keeps_manifest_and_lock_unchanged(self):
+        results = [subprocess.CompletedProcess([], code) for code in (0, 0, 2)]
+        with patch.object(release.subprocess, "run", side_effect=results) as run, \
+             patch.object(release.urllib.request, "urlopen") as fetch:
+            self.assertFalse(release.advance(self.root))
+        self.assertEqual(run.call_args.args[0][-2:], ["https://github.com/nix-community/stylix.git", "refs/heads/release-26.11"])
+        fetch.assert_not_called()
+        self.assertEqual(self.snapshot(), self.before)
+
+    def test_checks_all_branches_and_both_mirrors(self):
         with patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, patch.object(release.urllib.request, "urlopen", return_value=MagicMock()) as fetch:
             self.assertTrue(release.available("26.11"))
-        self.assertEqual([c.args[0][-1] for c in run.call_args_list], ["refs/heads/nixos-26.11", "refs/heads/release-26.11"])
+        self.assertEqual([c.args[0][-2:] for c in run.call_args_list], [
+            ["https://github.com/NixOS/nixpkgs.git", "refs/heads/nixos-26.11"],
+            ["https://github.com/nix-community/home-manager.git", "refs/heads/release-26.11"],
+            ["https://github.com/nix-community/stylix.git", "refs/heads/release-26.11"],
+        ])
         self.assertEqual([c.args[0] for c in fetch.call_args_list], [
             "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.11-chilled/0.1",
             "https://flakehub.com/f/nix-community/home-manager/0.2611",

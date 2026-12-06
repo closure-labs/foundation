@@ -109,7 +109,7 @@ jobs:
           set -euo pipefail
           case "$UPDATE_MODE:$EXACT_PIN" in
             rolling:*) branch=automation/flake-lock; summary='update Tack inputs' ;;
-            stable:*) branch=automation/stable-home-release; summary='advance stable Home Manager and Nixpkgs' ;;
+            stable:*) branch=automation/stable-home-release; summary='advance stable Home Manager, Nixpkgs, and Stylix' ;;
             exact:devenv|exact:import-tree|exact:tack-tool)
               branch="automation/tack-$EXACT_PIN"; summary="update the $EXACT_PIN Tack pin" ;;
             *) exit 2 ;;
