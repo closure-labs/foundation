@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install, migrate and update a personal consumer of immutable Foundation main revisions."""
+"""Install, migrate and update a personal consumer of Foundation."""
 import argparse
 import contextlib
 import copy
@@ -24,6 +24,10 @@ from pathlib import Path
 REPOSITORY = "closure-labs/foundation"
 COMPATIBILITY = 1
 MAIN_BRANCH = "main"
+MAIN_WORKFLOW = ".github/workflows/check.yml"
+RELEASE_WORKFLOW = ".github/workflows/release.yml"
+VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+RELEASE_TAG = re.compile(r"v" + VERSION)
 CORE = {"den", "gen", "devenv", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "home-manager", "determinate", "nix-flatpak", "nixGL"}
 EXCLUDED = {".git", ".jj", ".agents", ".aws", ".codex", ".direnv", ".devenv", "result"}
 REFERENCE = re.compile(r'^(\s*(?:inputs\.)?foundation\.url = ")github:closure-labs/foundation/(main|latest-release|[a-f0-9]{40}|v[0-9]+\.[0-9]+\.[0-9]+)(";)$', re.MULTILINE)
@@ -255,7 +259,7 @@ def require_helper_schema(profile, field="normalizeSchemas"):
 
 
 def version(value):
-    if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value):
+    if not re.fullmatch(VERSION, value):
         raise ValueError(f"Invalid release version: {value}")
     return tuple(map(int, value.split(".")))
 
@@ -374,10 +378,13 @@ EXTRAS
 
 def make_template(source, info, output, lock=None, extras=None, *, seed_state_version=True):
     validate_metadata(info)
+    reference = info.get("releaseTag", MAIN_BRANCH)
+    if "releaseTag" in info and reference != "v" + info["version"]:
+        raise ValueError("Foundation release tag differs from its source version")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     (output / "modules").mkdir(mode=0o700, exist_ok=True)
-    (output / "flake.nix").write_text(consumer_flake(info, extras))
-    write_json(output / "flake.lock", consumer_lock(lock or read_json(source / "flake.lock"), info))
+    (output / "flake.nix").write_text(consumer_flake(info, extras, reference))
+    write_json(output / "flake.lock", consumer_lock(lock or read_json(source / "flake.lock"), info, reference))
     write_json(output / "foundation.json", info)
     # Keep this compatibility marker for callers that identify generated configurations.
     write_json(output / "finite-template.json", {"schema": 1, "generator": "finite-home-init", "version": info["version"]})
@@ -797,35 +804,42 @@ def github_api(path):
 
 
 def require_main_ci(rev):
+    return require_ci(rev)
+
+
+def require_ci(rev, tag=None):
     """No stale-success fallback: the latest canonical run/attempt must pass."""
-    workflow = github_api("actions/workflows/check.yml")
+    path, ref, gate = ((RELEASE_WORKFLOW, tag, "Release validation / CI gate")
+                       if tag else (MAIN_WORKFLOW, MAIN_BRANCH, "CI gate"))
+    selected_source = f"Foundation {tag}" if tag else "Latest Foundation main commit"
+    workflow = github_api("actions/workflows/" + path.rsplit("/", 1)[-1])
     if (type(workflow.get("id")) is not int or workflow["id"] <= 0
-            or workflow.get("path") != ".github/workflows/check.yml" or workflow.get("state") != "active"):
+            or workflow.get("path") != path or workflow.get("state") != "active"):
         raise ValueError("Foundation CI workflow identity differs")
-    result = github_api(f"actions/workflows/{workflow['id']}/runs?branch=main&event=push&head_sha={rev}&per_page=100")
+    result = github_api(f"actions/workflows/{workflow['id']}/runs?branch={ref}&event=push&head_sha={rev}&per_page=100")
     runs = result.get("workflow_runs")
     if not isinstance(runs, list) or type(result.get("total_count")) is not int or result["total_count"] != len(runs):
         raise ValueError("Foundation CI run inventory is incomplete")
     if not runs:
-        raise ValueError("Latest Foundation main commit has not passed canonical CI; retry after CI succeeds")
+        raise ValueError(f"{selected_source} has not passed canonical CI; retry after CI succeeds")
     for run in runs:
         if type(run.get("run_number")) is not int or type(run.get("id")) is not int:
             raise ValueError("Foundation CI run identity is malformed")
     selected = max(runs, key=lambda run: (run["run_number"], run["id"]))
     run = github_api(f"actions/runs/{selected['id']}")
     if (run.get("id") != selected["id"] or run.get("workflow_id") != workflow["id"]
-            or run.get("path") != ".github/workflows/check.yml" or run.get("head_sha") != rev
-            or run.get("head_branch") != "main" or run.get("event") != "push"
+            or run.get("path") != path or run.get("head_sha") != rev
+            or run.get("head_branch") != ref or run.get("event") != "push"
             or run.get("repository", {}).get("full_name") != REPOSITORY
             or run.get("head_repository", {}).get("full_name") != REPOSITORY
             or type(run.get("run_attempt")) is not int or run["run_attempt"] <= 0):
-        raise ValueError("Foundation CI run is not the canonical main push")
+        raise ValueError(f"Foundation CI run is not the canonical push for {ref}")
     if run.get("status") != "completed" or run.get("conclusion") != "success":
-        raise ValueError("Latest Foundation main commit has not passed canonical CI; retry after CI succeeds")
+        raise ValueError(f"{selected_source} has not passed canonical CI; retry after CI succeeds")
     jobs = github_api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
     if not isinstance(jobs.get("jobs"), list) or jobs.get("total_count") != len(jobs["jobs"]):
         raise ValueError("Foundation CI job inventory is incomplete")
-    gates = [job for job in jobs["jobs"] if job.get("name") == "CI gate"]
+    gates = [job for job in jobs["jobs"] if job.get("name") == gate]
     if (len(gates) != 1 or gates[0].get("status") != "completed"
             or gates[0].get("conclusion") != "success" or gates[0].get("head_sha") != rev):
         raise ValueError("Foundation CI gate did not qualify this revision")
@@ -836,7 +850,7 @@ def require_main_ci(rev):
                 "repository", "head_repository", "run_attempt", "status", "conclusion")
     if any(current.get(key) != run.get(key) for key in identity):
         raise ValueError("Foundation CI qualification changed while checking jobs")
-    return {"workflow": ".github/workflows/check.yml", "runId": run["id"], "runAttempt": run["run_attempt"],
+    return {"workflow": path, "runId": run["id"], "runAttempt": run["run_attempt"],
             "url": f"https://github.com/{REPOSITORY}/actions/runs/{run['id']}"}
 
 
@@ -854,6 +868,11 @@ def main_data():
         raise ValueError("Main did not resolve to an immutable Foundation source")
     rev = resolved["rev"]
     evidence = require_main_ci(rev)
+    info, lock = immutable_data(rev, resolved, MAIN_BRANCH)
+    return {**info, "upstreamCI": evidence}, lock
+
+
+def immutable_data(rev, expected, reference):
     expression = '''let f = builtins.getFlake REF; in {
       metadata = builtins.fromJSON (builtins.readFile (f.outPath + "/foundation.json"));
       lock = builtins.fromJSON (builtins.readFile (f.outPath + "/flake.lock"));
@@ -866,18 +885,63 @@ def main_data():
     if (data.get("rev") != rev or not isinstance(data.get("narHash"), str)
             or not re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", data["narHash"])
             or type(data.get("lastModified")) is not int or data["lastModified"] < 0
-            or any(key in resolved and data.get(key) != resolved[key]
+            or any(key in expected and data.get(key) != expected[key]
                    for key in ("narHash", "lastModified"))):
-        raise ValueError("Selected Foundation differs from the resolved main source")
+        raise ValueError(f"Selected Foundation differs from the resolved {reference} source")
     info = {**data["metadata"], **{key: data[key] for key in ("rev", "narHash", "lastModified")}}
     validate_metadata(info)
-    return {**info, "upstreamCI": evidence}, data["lock"]
+    return info, data["lock"]
+
+
+def release_selection(tag):
+    if not isinstance(tag, str) or not RELEASE_TAG.fullmatch(tag):
+        raise ValueError("Use an exact Foundation release tag in vX.Y.Z form")
+    url = f"https://github.com/{REPOSITORY}/releases/tag/{tag}"
+    release = github_api(f"releases/tags/{tag}")
+    if (not isinstance(release, dict) or release.get("tag_name") != tag
+            or type(release.get("id")) is not int or release["id"] <= 0
+            or release.get("draft") is not False or release.get("prerelease") is not False
+            or release.get("immutable") is not True or release.get("html_url") != url
+            or not isinstance(release.get("published_at"), str)
+            or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", release["published_at"])):
+        raise ValueError(f"Foundation {tag} is not a published immutable stable release")
+    reference = github_api(f"git/ref/tags/{tag}")
+    target = reference.get("object") or {}
+    if reference.get("ref") != f"refs/tags/{tag}" or not re.fullmatch(r"[a-f0-9]{40}", target.get("sha") or ""):
+        raise ValueError(f"Unexpected Foundation release tag ref for {tag}")
+    if target.get("type") == "tag":
+        annotated = github_api(f"git/tags/{target['sha']}")
+        if annotated.get("sha") != target["sha"] or annotated.get("tag") != tag:
+            raise ValueError(f"Unexpected Foundation annotated tag for {tag}")
+        target = annotated.get("object") or {}
+    if target.get("type") != "commit" or not re.fullmatch(r"[a-f0-9]{40}", target.get("sha") or ""):
+        raise ValueError(f"Foundation release tag {tag} must resolve to a commit")
+    return target["sha"], {"id": release["id"], "url": url}
+
+
+def release_data(tag):
+    rev, release = release_selection(tag)
+    evidence = require_ci(rev, tag)
+    info, lock = immutable_data(rev, {}, tag)
+    if tag != "v" + info["version"]:
+        raise ValueError("Foundation release tag differs from its source version")
+    if type(info.get("releasePins")) is not int or info["releasePins"] != 1:
+        raise ValueError(f"Foundation {tag} predates release-aware home updates; use a manual flake pin for that release")
+    return {**info, "releaseTag": tag, "upstreamRelease": release, "upstreamCI": evidence}, lock
 
 
 def revalidate_candidate(info):
     """Keep the frozen source; require its original CI proof to remain current."""
     evidence = info.get("upstreamCI")
-    if not isinstance(evidence, dict) or require_main_ci(info["rev"]) != evidence:
+    if not isinstance(evidence, dict):
+        raise ValueError("Foundation CI qualification changed during preparation; retry the update")
+    if tag := info.get("releaseTag"):
+        if release_selection(tag) != (info["rev"], info["upstreamRelease"]):
+            raise ValueError("Foundation release changed during preparation; retry the update")
+        current = require_ci(info["rev"], tag)
+    else:
+        current = require_main_ci(info["rev"])
+    if current != evidence:
         raise ValueError("Foundation CI qualification changed during preparation; retry the update")
 
 
@@ -889,10 +953,19 @@ def local_foundation_source(source):
             and not url.query and not url.fragment)
 
 
-def foundation_source(root):
+def foundation_node(root):
     lock = read_json(root / "flake.lock")
     reference = lock["nodes"][lock["root"]]["inputs"]["foundation"]
-    node = lock["nodes"][reference]
+    return lock["nodes"][reference]
+
+
+def locked_release_tag(root):
+    reference = foundation_node(root).get("original", {}).get("ref")
+    return reference if isinstance(reference, str) and RELEASE_TAG.fullmatch(reference) else None
+
+
+def foundation_source(root):
+    node = foundation_node(root)
     source = node["locked"]
     published = (source.get("type") == "github" and source.get("owner") == "closure-labs"
                  and source.get("repo") == "foundation")
@@ -935,35 +1008,50 @@ def installed_info(root):
     return installed
 
 
-def available(root):
+def available(root, selected_release=None):
     installed = installed_info(root)
     if local_foundation_source(foundation_source(root)):
+        if selected_release is not None:
+            raise ValueError("Select a published Foundation input manually before switching a local pin to a release")
         return installed, None, None
-    info, lock = main_data()
+    current_tag = locked_release_tag(root)
+    if current_tag and selected_release is None:
+        return installed, None, None
+    info, lock = release_data(selected_release) if selected_release is not None else main_data()
+    if current_tag and current_tag == selected_release and info["rev"] != installed["rev"]:
+        raise ValueError(f"Locked Foundation {current_tag} differs from its published release revision")
     if info["rev"] == installed["rev"]:
         if info["narHash"] != installed["narHash"]:
             raise ValueError("Foundation content hash changed for the installed revision")
-        return installed, None, None
+        if selected_release is None or selected_release == current_tag:
+            return installed, None, None
+        return installed, info, lock
+    candidate = selected_release or "main"
     if version(info["version"]) < version(installed["version"]):
-        raise ValueError("Foundation main would downgrade the installed version")
-    comparison = github_api(f"compare/{installed['rev']}...{info['rev']}")
-    if comparison.get("status") != "ahead" or comparison.get("merge_base_commit", {}).get("sha") != installed["rev"]:
-        raise ValueError("Foundation main is not a forward update of the installed revision; review manually")
+        raise ValueError(f"Foundation {candidate} would downgrade the installed version")
+    if selected_release is None:
+        comparison = github_api(f"compare/{installed['rev']}...{info['rev']}")
+        if comparison.get("status") != "ahead" or comparison.get("merge_base_commit", {}).get("sha") != installed["rev"]:
+            raise ValueError("Foundation main is not a forward update of the installed revision; review manually")
     return installed, info, lock
 
 
-def update(root, check=False):
+def update(root, check=False, selected_release=None):
     require_helper_schema(read_json(root / "profile.json"))
     with locked(root):
-        installed, info, lock = available(root)
+        installed, info, lock = available(root, selected_release)
         if info is None:
             if local_foundation_source(foundation_source(root)):
                 print(f"Foundation {installed['version']} is pinned to a local checkout ({installed['rev'][:12]}). "
                       "Advance the foundation input explicitly, then run foundation home apply. No main update applied.")
+            elif tag := locked_release_tag(root):
+                print(f"Foundation is pinned to {tag} ({installed['rev'][:12]}). "
+                      "Use foundation home update --version vX.Y.Z to select a release.")
             else:
                 print(f"Foundation {installed['version']} is current")
             return
-        print(f"Foundation {installed['version']} ({installed['rev'][:12]}) -> {info['version']} ({info['rev'][:12]})")
+        target = info.get("releaseTag", info["version"])
+        print(f"Foundation {installed['version']} ({installed['rev'][:12]}) -> {target} ({info['rev'][:12]})")
         if check:
             return
         original = tree_digest(root)
@@ -972,15 +1060,16 @@ def update(root, check=False):
             copy_configuration(root, stage)
             text = (stage / "flake.nix").read_text()
             matches = list(REFERENCE.finditer(text))
-            if len(matches) != 1 or matches[0][2] not in (MAIN_BRANCH, "latest-release", installed["rev"], "v" + installed["version"]):
+            current_tag = locked_release_tag(root)
+            if len(matches) != 1 or matches[0][2] not in (MAIN_BRANCH, "latest-release", installed["rev"], current_tag):
                 raise ValueError("The Foundation input was customized; update it manually")
             tracking = matches[0][2] in (MAIN_BRANCH, "latest-release")
-            reference = MAIN_BRANCH if tracking else info['rev']
+            reference = info.get("releaseTag", MAIN_BRANCH if tracking else info["rev"])
             text = REFERENCE.sub(lambda m: m[1] + f"github:{REPOSITORY}/{reference}" + m[3], text)
             (stage / "flake.nix").write_text(text)
             # Let Nix record the declared ref naturally. A moving main is not an
             # excuse to build another commit: fail closed if resolution races CI.
-            if tracking:
+            if reference == MAIN_BRANCH:
                 run(["nix", "flake", "update", "foundation", "--flake", path_flake(stage)])
             else:
                 run(["nix", "flake", "lock", path_flake(stage)])
@@ -989,7 +1078,7 @@ def update(root, check=False):
             selected = new_lock["nodes"][new_lock["nodes"][new_lock["root"]]["inputs"]["foundation"]]
             if (selected["locked"]["rev"] != info["rev"] or selected["locked"]["narHash"] != info["narHash"]
                     or selected.get("original") != foundation_reference(reference)):
-                raise ValueError("Resolved Foundation source differs from the reviewed main revision")
+                raise ValueError("Resolved Foundation source differs from the reviewed revision")
             write_json(stage / "foundation.json", info)
             write_json(stage / "finite-template.json", {"schema": 1, "generator": "finite-home-init", "version": info["version"]})
             activation = build(stage)
@@ -1186,6 +1275,10 @@ def status(root, machine=False, notify=False, review=False):
         text = (f"Installed Foundation: {installed['version']} ({installed['rev'][:12]})\n"
                 "Pinned local checkout. Advance the foundation input explicitly, then run foundation home apply. "
                 "Upstream main was not checked.")
+    elif tag := locked_release_tag(root):
+        result.update(source="github-release", update_policy="explicit-release", release_tag=tag)
+        text = (f"Installed Foundation: {tag} ({installed['rev'][:12]})\n"
+                "Use foundation home update --version vX.Y.Z to select a release.")
     print(json.dumps(result) if machine else text)
     if notify and candidate:
         state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "foundation"
@@ -1247,6 +1340,8 @@ def main():
     for command in ("update", "migrate", "init", "apply"):
         item = sub.add_parser(command)
         item.add_argument("--check", action="store_true")
+        if command == "update":
+            item.add_argument("--version", metavar="vX.Y.Z", help="Select an exact published Foundation release")
         if command == "init":
             selection = item.add_mutually_exclusive_group(required=True)
             selection.add_argument("--profile", type=Path)
@@ -1291,7 +1386,7 @@ def main():
             raise ValueError("Run Foundation configuration commands as the desktop user, not root")
         root = config_root()
         if args.command == "update":
-            update(root, args.check)
+            update(root, args.check, args.version)
         elif args.command == "migrate":
             require_helper_schema(read_json(root / "profile.json"))
             info, lock = main_data()
