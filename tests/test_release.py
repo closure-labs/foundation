@@ -54,6 +54,12 @@ class ReleaseMetadataTests(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 release.release_metadata(self.root, tag)
 
+    def test_release_branch_matches_version_series(self):
+        self.assertEqual(release.release_metadata(self.root, branch="release-0.1")[0], "0.1.0")
+        for branch in ("release-0.2", "release-0.1.0", "release-00.1"):
+            with self.subTest(branch=branch), self.assertRaisesRegex(ValueError, "belongs to release-0.1"):
+                release.release_metadata(self.root, branch=branch)
+
     def test_rejects_invalid_versions(self):
         for version in ("", "v0.1.0", "0.1", "00.1.0", "0.1.0\n0.2.0"):
             (self.root / "VERSION").write_text(version)
@@ -101,51 +107,149 @@ class ReleaseBranchTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.git("init", "-q")
-        self.git("commit", "--allow-empty", "-qm", "Published release")
-        self.published = self.git("rev-parse", "HEAD")
+        self.git("init", "-q", "--initial-branch=main")
+        self.published = self.commit("0.8.3")
         self.git("tag", "-am", "Release 0.8.3", "v0.8.3")
-        self.git("update-ref", "refs/remotes/origin/release-0.8.3", self.published)
-        self.git("commit", "--allow-empty", "-qm", "Development")
-        self.main = self.git("rev-parse", "HEAD")
-        self.git("update-ref", "refs/remotes/origin/main", self.main)
+        self.remote("release-0.8", self.published)
+        self.main = self.commit("0.9.0")
+        self.remote("main", self.main)
 
     def git(self, *args):
         return subprocess.check_output(["git", "-c", "user.name=Release test", "-c", "user.email=release@example.test", *args],
                                        cwd=self.root, text=True).strip()
 
+    def commit(self, version=None):
+        if version is not None:
+            (self.root / "VERSION").write_text(version + "\n")
+            self.git("add", "VERSION")
+        self.git("commit", "--allow-empty", "-qm", "Release fixture")
+        return self.git("rev-parse", "HEAD")
+
+    def remote(self, branch, sha):
+        self.git("update-ref", f"refs/remotes/origin/{branch}", sha)
+
     def test_resolves_main_release_branches_and_annotated_tags(self):
-        self.assertEqual(release.release_branch_source(self.root, "0.8.4", "main"), ("release-0.8.4", self.main))
-        for base in ("release-0.8.3", "v0.8.3"):
-            with self.subTest(base=base):
-                self.assertEqual(release.release_branch_source(self.root, "0.8.4", base), ("release-0.8.4", self.published))
+        for version in ("0.9", "0.9.0"):
+            for base, sha in (("main", self.main), ("release-0.8", self.published), ("v0.8.3", self.published)):
+                with self.subTest(version=version, base=base):
+                    self.assertEqual(release.release_branch_source(self.root, version, base), ("release-0.9", sha))
+        self.assertEqual(release.release_branch_source(self.root, "0.8", "v0.8.3"), ("release-0.8", self.published))
 
     def test_existing_version_can_only_be_backfilled_at_its_tag(self):
-        self.assertEqual(release.release_branch_source(self.root, "0.8.3", "v0.8.3"), ("release-0.8.3", self.published))
+        self.assertEqual(release.release_branch_source(self.root, "0.8.3", "v0.8.3"), ("release-0.8", self.published))
         with self.assertRaisesRegex(ValueError, "already exists"):
             release.release_branch_source(self.root, "0.8.3", "main")
 
     def test_rejects_unknown_or_invalid_references(self):
-        for version, base in (("01.8.4", "main"), ("0.8", "main"), ("0.8.4", "../main"), ("0.8.4", "release-0.8.2")):
+        for version, base in (("01.8.4", "main"), ("0.08", "main"), ("v0.9", "main"),
+                              ("0.9", "../main"), ("0.9", "release-0.7"), ("0.9", "release-0.8.3")):
             with self.subTest(version=version, base=base), self.assertRaises(ValueError):
                 release.release_branch_source(self.root, version, base)
 
     def test_repeated_creation_accepts_same_commit_and_never_moves_a_branch(self):
+        policy = json.dumps(json.loads((Path(__file__).resolve().parents[1] / ".github/rulesets/release-lines.json").read_text())["rules"])
         for current in (self.main, self.published):
             with self.subTest(current=current), patch.dict("os.environ", {"GITHUB_REPOSITORY": "closure-labs/foundation"}), \
-                    patch.object(release, "release_branch_source", return_value=("release-0.8.4", self.main)), \
+                    patch.object(release, "release_branch_source", return_value=("release-0.9", self.main)), \
                     patch.object(release.subprocess, "run", side_effect=[
+                        subprocess.CompletedProcess([], 0, policy, ""),
                         subprocess.CompletedProcess([], 1, "", "already exists"),
                         subprocess.CompletedProcess([], 0, current + "\n", ""),
                     ]) as command:
                 if current == self.main:
-                    self.assertEqual(release.cut_release_branch(self.root, "0.8.4", "main"), f"release-0.8.4 points to {self.main}")
+                    self.assertEqual(release.cut_release_branch(self.root, "0.9", "main"), f"release-0.9 points to {self.main}")
                 else:
                     with self.assertRaisesRegex(ValueError, "update it through a pull request"):
-                        release.cut_release_branch(self.root, "0.8.4", "main")
-                self.assertEqual(command.call_count, 2)
-                self.assertIn("POST", command.call_args_list[0].args[0])
-                self.assertNotIn("PATCH", command.call_args_list[1].args[0])
+                        release.cut_release_branch(self.root, "0.9", "main")
+                self.assertEqual(command.call_count, 3)
+                self.assertTrue(command.call_args_list[0].args[0][-1].endswith("/rules/branches/release-0.9"))
+                create = command.call_args_list[1].args[0]
+                self.assertIn("POST", create)
+                self.assertIn("ref=refs/heads/release-0.9", create)
+                self.assertNotIn("PATCH", command.call_args_list[2].args[0])
+
+    def test_cut_rejects_an_unprotected_branch_before_creating_it(self):
+        with patch.dict("os.environ", {"GITHUB_REPOSITORY": "closure-labs/foundation"}), \
+                patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "[]", "")) as command:
+            with self.assertRaisesRegex(ValueError, "Install the release-line ruleset"):
+                release.create_release_branch("release-0.9", self.main)
+            self.assertEqual(command.call_count, 1)
+            self.assertTrue(command.call_args.args[0][-1].endswith("/rules/branches/release-0.9"))
+
+    def test_main_minor_bump_can_be_processed_after_main_advances(self):
+        patch_commit = self.commit("0.9.1")
+        unchanged = self.commit()
+        self.remote("main", unchanged)
+        self.assertEqual(release.bumped_release_line(self.root, self.main, self.published), ("release-0.9", self.main))
+        self.assertIsNone(release.bumped_release_line(self.root, patch_commit, self.main))
+        self.assertIsNone(release.bumped_release_line(self.root, unchanged, patch_commit))
+
+    def test_batched_main_push_cuts_at_the_validated_head(self):
+        head = self.commit()
+        self.remote("main", head)
+        self.assertEqual(release.bumped_release_line(self.root, head, self.published), ("release-0.9", head))
+        with self.assertRaisesRegex(ValueError, "must precede"):
+            release.bumped_release_line(self.root, self.main, head)
+
+    def test_main_major_bump_is_detected_at_the_merge_commit(self):
+        self.git("switch", "-qc", "major-bump")
+        side_commit = self.commit("1.0.0")
+        self.git("switch", "-q", "main")
+        self.git("merge", "--no-ff", "-qm", "Merge major bump", "major-bump")
+        merged = self.git("rev-parse", "HEAD")
+        self.remote("main", merged)
+        self.assertEqual(release.bumped_release_line(self.root, merged, self.main), ("release-1.0", merged))
+        with self.assertRaises(ValueError):
+            release.bumped_release_line(self.root, side_commit, self.main)
+        with self.assertRaisesRegex(ValueError, "must precede"):
+            release.bumped_release_line(self.root, merged, side_commit)
+
+    def test_automatic_cut_rejects_commit_outside_main(self):
+        unmerged = self.commit("0.10.0")
+        with self.assertRaises(ValueError):
+            release.bumped_release_line(self.root, unmerged, self.main)
+
+    def test_automatic_cut_creates_only_the_new_line_and_does_not_rewind_it(self):
+        patch_commit = self.commit("0.9.1")
+        self.remote("main", patch_commit)
+        with patch.object(release, "create_release_branch", return_value="created") as create:
+            self.assertEqual(release.cut_after_ci(self.root, self.main, self.published), "created")
+            create.assert_called_once_with("release-0.9", self.main)
+            create.reset_mock()
+            self.remote("release-0.9", patch_commit)
+            self.assertIn("already contains", release.cut_after_ci(self.root, self.main, self.published))
+            self.assertIn("No new release line", release.cut_after_ci(self.root, patch_commit, self.main))
+            create.assert_not_called()
+
+    def test_release_tag_resolves_after_series_moves_with_both_event_sha_forms(self):
+        self.git("switch", "-qc", "maintenance", self.published)
+        patch_commit = self.commit("0.8.4")
+        self.remote("release-0.8", patch_commit)
+        self.git("tag", "v0.8.4")
+        annotated = self.git("rev-parse", "refs/tags/v0.8.3")
+        self.assertNotEqual(annotated, self.published)
+        for expected in (None, self.published, annotated):
+            with self.subTest(expected=expected):
+                self.assertEqual(release.resolve_release_tag(self.root, "v0.8.3", expected), self.published)
+        self.assertEqual(release.resolve_release_tag(self.root, "v0.8.4", patch_commit), patch_commit)
+
+    def test_release_tag_rejects_wrong_series_and_wrong_event_commit(self):
+        self.remote("release-0.9", self.main)
+        self.git("tag", "v0.8.4", self.main)
+        self.git("tag", "v0.8.3-rc.1", self.published)
+        for tag, expected in (("v0.8.4", None), ("v0.8.3", self.main), ("v0.8.3-rc.1", None), ("v0.8", None)):
+            with self.subTest(tag=tag, expected=expected), self.assertRaises(ValueError):
+                release.resolve_release_tag(self.root, tag, expected)
+
+    def test_release_tag_rejects_a_merged_side_parent(self):
+        self.git("switch", "-qc", "patch", self.published)
+        side_commit = self.commit("0.8.4")
+        self.git("tag", "v0.8.4", side_commit)
+        self.git("switch", "-qc", "maintenance", self.published)
+        self.git("merge", "--no-ff", "-qm", "Merge maintenance patch", "patch")
+        self.remote("release-0.8", self.git("rev-parse", "HEAD"))
+        with self.assertRaises(ValueError):
+            release.resolve_release_tag(self.root, "v0.8.4", side_commit)
 
 
 if __name__ == "__main__":

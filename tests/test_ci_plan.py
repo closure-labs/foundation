@@ -100,7 +100,7 @@ class CiPlanTests(unittest.TestCase):
         for event in ("workflow_dispatch", "merge_group", "workflow_call", "unknown"):
             self.assertTrue(ci.requires_full(event, "refs/heads/main"))
         self.assertTrue(ci.requires_full("push", "refs/tags/v1"))
-        self.assertTrue(ci.requires_full("push", "refs/heads/release-0.8.4"))
+        self.assertTrue(ci.requires_full("push", "refs/heads/release-0.8"))
         self.assertTrue(ci.requires_full("pull_request", "", True))
         self.assertFalse(ci.requires_full("pull_request", ""))
 
@@ -295,7 +295,7 @@ class QueueProofTests(unittest.TestCase):
         for changes in (
             {"workflow_id": 31}, {"path": ".github/workflows/release.yml"}, {"event": "pull_request"},
             {"head_sha": "b" * 40}, {"head_branch": "main"},
-            {"head_branch": f"gh-readonly-queue/release-1.0.0/pr-9-{BASE}"},
+            {"head_branch": f"gh-readonly-queue/release-1.0/pr-9-{BASE}"},
             {"repository": {"full_name": "someone/foundation"}},
             {"head_repository": {"full_name": "someone/foundation"}},
             {"run_attempt": 3}, {"status": "in_progress"}, {"conclusion": "skipped"},
@@ -347,7 +347,7 @@ class QueueProofTests(unittest.TestCase):
                 ci.report_queue_proof(environment)
             self.assertEqual(output.read_text(), "reused=false\n")
             self.assertIn("Running full Nix validation", summary.read_text())
-            for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"GITHUB_REF": "refs/heads/release-1.0.0"},
+            for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"GITHUB_REF": "refs/heads/release-1.0"},
                             {"CI_PLAN_MODE": "focused"}, {"CI_FULL": "true"}, {"GH_TOKEN": ""}):
                 output.unlink()
                 with contextlib.redirect_stdout(io.StringIO()), patch.object(ci, "merge_queue_proof") as proof:

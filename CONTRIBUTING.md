@@ -32,4 +32,4 @@ Describe the user-visible result, commands run, results and any validation limit
 
 Keep documentation task-oriented. Update the [docs index](docs/README.md) and relevant guide; put temporary plans, benchmarks, QA results and release-preparation notes in the PR instead of committing reports. Retain reusable test tools in `tests/` or `scripts/`.
 
-Push the branch or bookmark and open a PR against `main` for development, or against `release-X.Y.Z` to prepare that release. **CI gate** must pass before merging. Follow [Releasing](docs/RELEASING.md) when preparing a version.
+Push the branch or bookmark and open a PR against `main` for development and new release lines. Target the existing `release-X.Y` branch for a patch or backport. **CI gate** must pass before merging. Follow [Releasing](docs/RELEASING.md) when preparing a version.
