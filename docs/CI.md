@@ -112,6 +112,11 @@ queue as `main` moves. GitHub runs full validation on the combined commit
 through `merge_group`. Allow enough queue time for the full CI run. Use
 **Merge when ready** after approval to let GitHub queue the PR.
 
+In the active `main` ruleset, **Build concurrency** controls how many merge
+queue entries can start checks at once. CI for different PRs and merge-group
+refs runs independently as hosted runners become available. A new commit to
+the same PR supersedes its earlier CI run. [GitHub merge queue settings](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue#managing-a-merge-queue)
+
 ## Tack input proposals
 
 Tack owns the Nix inputs. Dependabot updates GitHub Actions only; do not

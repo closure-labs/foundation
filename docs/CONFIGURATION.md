@@ -61,6 +61,28 @@ Home Manager merges these modules with Foundation's defaults. Review settings th
 
 For pinned personal text-expansion files, see [Espanso](ESPANSO.md).
 
+## Cursor theme and size
+
+On GNOME, read the theme and size from a terminal in your desktop session.
+
+```sh
+gsettings get org.gnome.desktop.interface cursor-theme
+gsettings get org.gnome.desktop.interface cursor-size
+```
+
+Foundation includes the account's XDG icon directory and `~/.icons` when it
+sets up the shell's cursor search path. If an app falls back to a small
+cursor, fully quit it and try `env -u XCURSOR_PATH chatgpt` or
+`env -u XCURSOR_PATH element-desktop`. This lets the app use its standard
+lookup. The comparison helps distinguish missing cursor assets from a
+display scaling problem.
+
+To declare a matching theme and size, add `home.pointerCursor` with
+`gtk.enable = true` and `home.pointerCursor.gtk.enable = true` in
+`customize.nix`. Set its `package`, `name` and `size` to the theme you want.
+Home Manager installs the theme files and applies the same size to GTK and
+GNOME settings.
+
 ## Dark GNOME appearance
 
 Choose one Stylix preset in `customize.nix`.
