@@ -89,6 +89,8 @@ On GNOME, each preset sets the desktop dark preference and accent, and uses Styl
 
 Run `foundation home check` before `foundation home apply`. Remove the import to stop managing the preset. GNOME Settings can select another appearance if the desktop retains its last preference.
 
+When applying from SSH or a TTY, Foundation uses the account's live desktop D-Bus session if available. The running GNOME session can then receive dconf changes such as a new accent color.
+
 ## Edit hardware
 
 Edit the `host` object in `profile.json`, then run the build/apply commands above. The role selector preserves hardware declarations; it does not provide a hardware dialog. [Profiles and hardware](PROFILES.md#host-settings) lists supported fields and model constraints.

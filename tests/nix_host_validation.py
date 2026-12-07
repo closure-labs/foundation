@@ -30,6 +30,8 @@ def main():
         assert {key for key in actual["environment"] if key.startswith("FINITE_GPU_")} == markers
         assert actual["environment"]["FINITE_HOST_DESKTOP"] == declared["desktop"]
         assert actual["batteryPercentage"] is (True if laptop and gnome else None)
+        assert actual["dconfBus"] == ({"before": ["dconfSettings"], "after": ["linkGeneration"]}
+                                       if laptop and gnome else None)
         assert ("finite-dell-xps-9350-panel" in actual["services"]) == (is_dell and gnome)
         assert (GNOME_PORTAL in actual["files"]) == gnome
         assert actual["desktopProviders"]["extension-manager"] == ("nix" if gnome else None)
