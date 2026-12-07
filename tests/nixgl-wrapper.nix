@@ -68,6 +68,10 @@
   unmanaged = chatgptConfig false;
   managed = chatgptConfig true;
   activation = config: pkgs.writeText "chatgpt-activation" config.home.activation.chatgptDesktop.data;
+  cursorPaths = managed.home.sessionSearchVariables.XCURSOR_PATH;
+  cursorExport = pkgs.writeText "cursor-path.sh" (
+    managed.lib.shell.export "XCURSOR_PATH" (managed.lib.shell.prependToVar ":" "XCURSOR_PATH" cursorPaths)
+  );
 in
   assert managed.xdg.mimeApps.defaultApplications."x-scheme-handler/codex" == ["chatgpt.desktop"];
   pkgs.runCommand "foundation-nixgl-launch-paths" {nativeBuildInputs = [pkgs.glib.bin pkgs.python3];} ''
@@ -79,6 +83,13 @@ in
     grep -F nixGLCombinedWrapper '${wrapped}/bin/fixture'
     '${wrapped}/bin/fixture' 'argument with spaces' > result.txt
     grep -Fx 'wrapped fixture: argument with spaces' result.txt
+
+    (
+      export XCURSOR_PATH="$PWD/inherited/icons"
+      source ${cursorExport}
+      expected=${lib.escapeShellArg "${fixtureHome}/xdg-data/icons:${fixtureHome}/.icons:${managed.home.profileDirectory}/share/icons:/usr/share/icons:/usr/share/pixmaps"}
+      test "$XCURSOR_PATH" = "$expected:$PWD/inherited/icons"
+    )
 
     fixtureDirectory="$PWD/fixture-home"
     export XDG_CURRENT_DESKTOP=GNOME
