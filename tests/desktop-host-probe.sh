@@ -14,8 +14,12 @@ selinux=$(timeout 5s getenforce 2>/dev/null) || selinux=unavailable
 printf 'SELinux: %s\n' "$selinux"
 [[ $selinux == Enforcing ]] || unavailable "SELinux enforcing is required for this qualification."
 
-case ${XDG_SESSION_TYPE:-} in
-  wayland|x11) printf 'Graphical session: %s\n' "$XDG_SESSION_TYPE" ;;
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=modules/home/desktop-session/_detect.sh
+source "$repo_dir/modules/home/desktop-session/_detect.sh"
+session=$(foundation_session_type /tmp/.X11-unix)
+case $session in
+  wayland|x11) printf 'Graphical session: %s\n' "$session" ;;
   *) unavailable "Graphical session type could not be established." ;;
 esac
 
