@@ -43,7 +43,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+      - uses: DeterminateSystems/determinate-nix-action@dc616ff0f765e3d16f5719801515cdfbddd37cd2 # v3.24.4
         with:
           extra-conf: |
             extra-substituters = ${{ vars.FOUNDATION_CACHIX_CACHE && vars.FOUNDATION_CACHIX_PUBLIC_KEY && format('https://{0}.cachix.org', vars.FOUNDATION_CACHIX_CACHE) || '' }}
@@ -69,7 +69,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: ${{ needs.fixtures.outputs.mode == 'automation' && '0' || '1' }}
           persist-credentials: false
-      - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+      - uses: DeterminateSystems/determinate-nix-action@dc616ff0f765e3d16f5719801515cdfbddd37cd2 # v3.24.4
         with:
           extra-conf: |
             extra-substituters = ${{ vars.FOUNDATION_CACHIX_CACHE && vars.FOUNDATION_CACHIX_PUBLIC_KEY && format('https://{0}.cachix.org', vars.FOUNDATION_CACHIX_CACHE) || '' }}
