@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Install Devenv for the Developer role from the shared Nixpkgs unstable pin so cold profiles can use the standard Nix binary cache.
+
 - Find the active Home Manager generation across modern and legacy profile layouts so a failed switch can restore it. Plain `foundation home apply` validates the staged profile without evaluating the selection editor.
 
 - Keep basic Zsh commands and history search usable when optional tools are missing. Initialize Fzf once through the selected provider and quote filenames inserted by the file picker.

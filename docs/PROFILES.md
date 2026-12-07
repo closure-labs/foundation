@@ -23,6 +23,8 @@ Use `finite` on both Finite editions, `bluefin` and `bluefin-dx` on the matching
 
 Combine roles with comma-separated IDs, such as `developer,creative` or `family,media`. Roles do not connect accounts, choose sync folders, download games or configure servers. The Support role's Espanso backend needs administrator-managed keyboard access on the host.
 
+The Developer role installs Devenv from Foundation's locked Nixpkgs unstable channel. Personal modules can still access the separate upstream pin through `inputs.devenv`.
+
 ## Add capabilities and packages
 
 Examples of capabilities you can add without selecting another role:

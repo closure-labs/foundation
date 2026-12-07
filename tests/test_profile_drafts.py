@@ -56,6 +56,13 @@ class DraftContractTests(unittest.TestCase):
         for application in ("libreoffice", "vlc", "pinta", "devenv", "steam", "gnome-chess"):
             self.assertNotIn(application, actual["applicationIds"])
 
+    def test_developer_role_uses_shared_unstable_devenv(self):
+        actual = run_draft("resolve", draft(roles=["developer"]))
+        self.assertEqual(actual["applications"]["devenv"], {
+            "attribute": "devenv", "declaration": "nix:nixpkgs-unstable:devenv",
+            "graphical": False, "input": "nixpkgs-unstable", "provider": "nix",
+        })
+
     def test_shared_capabilities_and_applications_are_deduplicated(self):
         actual = run_draft("resolve", draft(roles=["trainer", "family", "creative"], capabilities=["office", "image-editing"]))
         self.assertEqual(actual["applicationIds"].count("libreoffice"), 1)
