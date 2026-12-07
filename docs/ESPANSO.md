@@ -1,6 +1,6 @@
 # Personal Espanso files
 
-Enable the Support role or `support-tools` capability, then keep personal matches in your own repository. The host must provide the keyboard access Espanso needs; Foundation does not grant it.
+Enable the Support role or `support-tools` capability to install `pkgs.espanso-wayland`, the native Wayland build. Plain `pkgs.espanso` is the separate X11 build. The Wayland build needs host-provided access to keyboard event devices and `/dev/uinput` for text injection. Keep personal matches in your own repository. [Espanso Linux requirements](https://espanso.org/docs/install/linux/)
 
 ## 1. Pin a snapshot
 
