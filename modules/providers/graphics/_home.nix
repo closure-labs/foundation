@@ -6,6 +6,13 @@
 }: {
   fonts.fontconfig.enable = true;
 
+  # Generic Linux sets XCURSOR_PATH, which replaces libwayland's default
+  # search path. Retain the locations for user-installed cursor themes.
+  home.sessionSearchVariables.XCURSOR_PATH = lib.mkBefore [
+    "${config.xdg.dataHome}/icons"
+    "${config.home.homeDirectory}/.icons"
+  ];
+
   # A cold Flatpak install exceeded sd-switch's two-minute default in the VM.
   # Allow sd-switch to wait for the managed installation during activation.
   systemd.user.servicesStartTimeoutMs = 15 * 60 * 1000;

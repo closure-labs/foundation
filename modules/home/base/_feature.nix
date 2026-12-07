@@ -32,6 +32,7 @@
     "providers/graphics"
     "home/shell"
     "home/activation"
+    "home/selinux"
     "home/commands"
     "home/password-managers"
   ];
