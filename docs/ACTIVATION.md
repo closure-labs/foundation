@@ -65,6 +65,27 @@ These use the direct build and activation path. Foundation's staged commands als
 
 For Intel IPU7 cameras, see [Camera diagnosis and repair](CAMERA.md).
 
+## SELinux hosts
+
+Foundation's `home/selinux` Den aspect checks the running kernel's SELinux mode
+during Home Manager activation. It is active for both enforcing and permissive
+hosts and is silent when SELinux is disabled or no SELinux interface is visible.
+The mode comes from `selinuxfs`, with the host's `getenforce` as a fallback.
+
+After linking the generation and before Home Manager reloads user services,
+Foundation runs the host's `restorecon` in dry-run mode for the home directory
+and existing XDG configuration, data, user-service and launcher directories
+inside the home. The check uses the installed policy, handles OSTree's home
+symlink and avoids recursive scans. It also reports a `default_t` or
+`unlabeled_t` context on the account's home directory when the host exposes it.
+Reported differences and tool errors are advisory. Finite's system policy and
+persistent Nix store labels are managed by the OS. Guest qualification should
+also exercise the programs and services under enforcing SELinux.
+
+Set `foundation.selinux.enable = false;` in `customize.nix` to disable this
+activation check. `nix build path:.#checks.x86_64-linux.selinux-aspect` exercises
+the Den wiring and simulates the runtime modes and host tools.
+
 ## Recover from a failure
 
 - **Build failure:** the candidate is not activated. Read the error, correct the configuration or retry after a network outage, then run `--check` again.
