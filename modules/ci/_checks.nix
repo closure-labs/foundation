@@ -190,6 +190,31 @@ in
         '';
     }
     {
+      name = "desktop-session";
+      roots = unique ([ "apps/espanso" ] ++ builtins.concatMap profileRoots [
+        (workstation "finite" "gnome")
+        (workstation "bluefin" "gnome")
+        (workstation "bazzite" "kde")
+      ]);
+      build = { inputs, pkgs, ... }:
+        let
+          session = pkgs.callPackage ../home/desktop-session/_package.nix { };
+        in
+        assert import ../../tests/desktop-session.nix { foundation = inputs.self; };
+        pkgs.runCommand "foundation-desktop-session-check" {
+          nativeBuildInputs = [ pkgs.bash pkgs.python3 ];
+        } ''
+          FOUNDATION_SESSION_DETECTOR=${../home/desktop-session/_detect.sh} \
+            python3 ${../../tests/test_desktop_session.py}
+          session=${pkgs.lib.getExe session}
+          "$session" --help
+          test "$(XDG_SESSION_TYPE=wayland DISPLAY=:0 "$session")" = wayland
+          test "$(XDG_SESSION_TYPE=x11 "$session")" = x11
+          test "$(XDG_SESSION_TYPE=tty "$session")" = tty
+          touch "$out"
+        '';
+    }
+    {
       name = "stylix-profiles";
       roots = unique ([ "flake/exports" ] ++ builtins.concatMap profileRoots [
         (workstation "finite" "gnome")
