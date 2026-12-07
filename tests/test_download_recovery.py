@@ -38,8 +38,18 @@ class Recovery(unittest.TestCase):
 
     def test_verified_interruption_restarts_only_realization(self):
         self.assertEqual(self.realize(), '/nix/store/activation')
-        self.assertEqual(self.calls, [900, 897])
+        self.assertEqual(self.calls, [3600, 3597])
         self.assertEqual(self.delays, [2])
+
+    def test_cold_realization_can_finish_after_fifteen_minutes(self):
+        def cold_realization(command, timeout):
+            self.assertGreater(timeout, 1200)
+            self.now += 1200
+            return subprocess.CompletedProcess(command, 0, '/nix/store/activation\n', '')
+
+        result = home.capture_build(['fixture'], clock=self.clock, sleep=self.sleep, execute=cold_realization)
+        self.assertEqual(result, '/nix/store/activation')
+        self.assertEqual(self.delays, [])
 
     def test_three_total_attempts_and_two_four_backoff(self):
         self.results = [(1, INTERRUPTED + RANGE)] * 3
@@ -49,7 +59,7 @@ class Recovery(unittest.TestCase):
 
     def test_nested_attempts_and_backoff_share_deadline(self):
         def slow(command, timeout):
-            self.now += 899
+            self.now += timeout - 1
             return subprocess.CompletedProcess(command, 1, '', INTERRUPTED + RANGE)
         with self.assertRaises(subprocess.TimeoutExpired):
             home.capture_build(['fixture'], clock=self.clock, sleep=self.sleep, execute=slow)

@@ -24,6 +24,7 @@ from pathlib import Path
 REPOSITORY = "closure-labs/foundation"
 NIX_STORE_DIRECTORY = Path("/nix/store")
 COMPATIBILITY = 1
+BUILD_TIMEOUT_SECONDS = 60 * 60
 MAIN_BRANCH = "main"
 MAIN_WORKFLOW = ".github/workflows/check.yml"
 RELEASE_WORKFLOW = ".github/workflows/release.yml"
@@ -168,21 +169,21 @@ def build_attempt(command, timeout):
 def capture_build(command, *, clock=None, sleep=None, execute=None):
     """Retry realization only; configuration generation and activation run once."""
     clock, sleep, execute = clock or time.monotonic, sleep or time.sleep, execute or build_attempt
-    deadline = clock() + 900
+    deadline = clock() + BUILD_TIMEOUT_SECONDS
     for attempt in range(1, 4):
         remaining = deadline - clock()
         if remaining <= 0:
-            raise subprocess.TimeoutExpired(command, 900)
+            raise subprocess.TimeoutExpired(command, BUILD_TIMEOUT_SECONDS)
         result = execute(command, remaining)
         if clock() > deadline:
-            raise subprocess.TimeoutExpired(command, 900)
+            raise subprocess.TimeoutExpired(command, BUILD_TIMEOUT_SECONDS)
         if result.returncode == 0:
             return result.stdout.strip()
         if result.returncode != 1 or attempt == 3 or not download_retryable(result.stderr):
             raise subprocess.CalledProcessError(result.returncode, command, result.stdout, result.stderr)
         delay = 2 * attempt
         if clock() + delay >= deadline:
-            raise subprocess.TimeoutExpired(command, 900)
+            raise subprocess.TimeoutExpired(command, BUILD_TIMEOUT_SECONDS)
         print(f"Foundation: transient realization download failure; retry {attempt + 1}/3 in {delay}s", file=sys.stderr)
         sleep(delay)
     raise AssertionError("Unreachable realization retry state")
