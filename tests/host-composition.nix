@@ -34,6 +34,9 @@ in {
   ipu7OptIn = if host.camera then adminOptIn.foundationIpu7.data else null;
   files = builtins.attrNames c.xdg.configFile;
   batteryPercentage = c.dconf.settings."org/gnome/desktop/interface".show-battery-percentage or null;
+  dconfBus = if c.home.activation ? foundationGnomeDconfBus then {
+    inherit (c.home.activation.foundationGnomeDconfBus) before after;
+  } else null;
   nixgl = c.targets.genericLinux.nixGL.packages != null;
   gpu = c.targets.genericLinux.gpu.enable;
   vulkan = c.targets.genericLinux.nixGL.vulkan.enable;
