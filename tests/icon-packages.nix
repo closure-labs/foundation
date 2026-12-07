@@ -1,13 +1,5 @@
 # Build the actual wrapped pair: an evaluation alone misses buildEnv collisions.
-{foundation}: let
-  profile =
-    (builtins.fromJSON (builtins.readFile ../profile.json))
-    // {
-      schema = 3;
-      roles = [];
-      packages = [];
-      capabilities = ["desktop-comforts"];
-    };
+{foundation, profile}: let
   home = foundation.lib.mkHomeConfiguration {inherit profile;};
   inherit (home) pkgs;
   packages = builtins.filter (p: builtins.elem (p.pname or "") ["gearlever" "smile"]) home.config.home.packages;

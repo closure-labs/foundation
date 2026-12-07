@@ -35,6 +35,14 @@ Without that evidence, CI runs full validation. Rename detection is disabled so 
 
 Manual runs, merge groups, release calls, version-branch pushes and explicit checkout overrides always validate fully. Focused runs request affected build checks plus generated-file checks. Nix's derivation cache determines what actually rebuilds.
 
+When an ordinary push to `main` selects a full plan, it can reuse the canonical
+merge-queue run for the exact commit. The push still runs its fixtures and
+publishes its own `CI gate`. Before skipping the Nix installation and profile
+build, CI verifies that the newest matching merge-queue run completed
+successfully and that its current attempt ran the fixtures, Nix checks, and
+gate successfully. Missing or incomplete evidence runs full Nix validation on
+the push. The workflow summary links to the reused run and attempt.
+
 Focused changes to the shared Nixpkgs provider, home constructor or public
 exports also run the Nix contract suite. Default profile matrices alone do not
 exercise restrictive package policies, invalid constructor inputs or explicit
@@ -63,7 +71,7 @@ write token.
 
 Same-major GitHub Action pin updates use an `automation` plan when the exact base has a successful CI gate and the generated dependency graph is unchanged and valid. The planner compares the complete Git diff: only existing workflow `uses:` lines may change, preserving the action identity and changing only a full commit SHA and its version comment. Documentation may accompany those changes.
 
-[Flake-owned plan declarations](../modules/ci/_plans.nix), exported as `lib.ciPlans`, name the selected checks. The generated manifest carries the same declarations, and the graph check verifies those names against the actual flake check outputs.
+Each [check declaration](../modules/ci/_checks.nix) holds its feature roots and its Nix builder. The flake projects the names into `lib.ciPlans` and the roots into the generated manifest. Planning reads the manifest without evaluating builders. The graph check verifies that all public Nix checks are registered.
 
 Automation plans run workflow lint, all fixtures and Python tests, plus the `profile-generation`, `check-tack-pins` and `ci-graph` build checks. They skip the profile matrix and full home build. This exercises Nix setup and packaged helpers while retaining the strict required gate. Major action updates, workflow logic/permissions/runner changes, added or deleted workflows, mixed runtime changes and unavailable diff evidence use full validation.
 
@@ -116,7 +124,10 @@ manage native flake locks, and Foundation's root lock has no inputs.
 | --- | --- | --- |
 | Rolling | Daily at 16:23 UTC, or manual | Refreshes moving pins and pairs Den with its tested gen revision. Reuses `automation/flake-lock`, preserves approved or queued proposals, and enables approval-gated auto-merge. |
 | Stable | Mondays at 08:41 UTC, or manual | Advances Nixpkgs, Home Manager, and Stylix together once their release branches and the FlakeHub mirrors are available. Reuses `automation/stable-home-release` for review and manual queueing. |
-| Exact | Manual: select devenv, import-tree or tack-tool and enter a full upstream commit SHA | Updates the fixed pin via Tack without changing its source repository. Reuses `automation/tack-<pin>`; queue manually after review. |
+| Exact | Manual: select devenv or import-tree and enter a full upstream commit SHA | Updates the fixed pin via Tack without changing its source repository. Reuses `automation/tack-<pin>`; queue manually after review. |
+
+Review [Tack tool upgrades](MODULES.md#upgrade-tack) as vendor changes. The
+tool revision and vendored resolver are verified together before publication.
 
 The resolver uses the workflow's read-only GitHub token for Tack lookups.
 When its two pin files change, it checks that the declarations match the lock.

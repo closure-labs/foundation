@@ -62,7 +62,26 @@ After activation, open a new terminal and follow [Configuration](CONFIGURATION.m
 
 Record the image digest or deployment commit and the Foundation revision. On a fresh, disposable installation, complete the prerequisite Nix setup and activate Foundation from the actual graphical desktop. Run `bash tests/atomic-desktop-smoke.sh` from a checkout of that revision, then run `foundation home apply` again and repeat the smoke check. Reboot into the same image and repeat it to verify the user service environment and store paths persist. Open a sandboxed application's file picker and start a screen-share session to exercise the selected portal backend.
 
-Before testing rollback, apply a second generation with a harmless change to personal configuration. From the same desktop account, activate the prior generation and pass its recorded store path to `bash tests/atomic-desktop-smoke.sh /nix/store/…-home-manager-generation`. Compare the output and the installed Flatpak lists across the two runs. On Bazzite, check the desktop launcher lists one Steam and one Lutris, then launch them through the desktop. Use a physical machine for Gaming Mode, Vulkan, NVIDIA and hybrid graphics. The Finite image repository already exercises the fresh and image-upgrade paths in its qualification VMs.
+Before testing rollback, apply a second generation with a harmless change to personal configuration. From the same desktop account, activate the prior generation and pass its recorded store path to `bash tests/atomic-desktop-smoke.sh /nix/store/…-home-manager-generation`. Use two generations produced by the same Foundation revision so both contain the managed Flatpak manifest. The smoke check verifies a completed unit run and the declared user Flatpak refs for each generation. On Bazzite, check the desktop launcher lists one Steam and one Lutris, then launch them through the desktop. Use a physical machine for Gaming Mode, Vulkan, NVIDIA and hybrid graphics. The Finite image repository already exercises the fresh and image-upgrade paths in its qualification VMs.
+
+### Bluefin LTS pilot
+
+Bluefin LTS is a CentOS Stream 10 candidate for separate qualification. Use one disposable x86_64 GNOME VM, record the exact trusted image digest and Foundation commit, and keep SELinux enforcing. Provision host-visible Nix using the image's supported setup and check the following from the VM's graphical session.
+
+The x86_64 manifest resolved from Bluefin's `lts` tag on December 6, 2026 is
+`ghcr.io/ublue-os/bluefin@sha256:11de17c6716d5296869a95d26633df729a5de0b0558557f4b27cea2a49ac48dd`.
+It is a candidate for the pilot. Verify it through the upstream image trust
+policy before installing it.
+
+```sh
+bash tests/desktop-host-probe.sh
+nix run path:.#home-profile -- --foundation bluefin --format json > "$HOME/foundation-profile.json"
+nix run path:.#home-init -- --profile "$HOME/foundation-profile.json" --check
+nix run path:.#home-init -- --profile "$HOME/foundation-profile.json"
+bash tests/atomic-desktop-smoke.sh
+```
+
+The probe reports OS identity, SELinux mode, Nix connectivity and the user manager's available cgroup controllers. The `bluefin` preset exercises the current Classic integration, including its inherited Brew and Fzf requirements. Record any prerequisite failure against that exact LTS image. Use the reapply, reboot, rollback and portal checks above to complete the pilot. The qualification evidence applies to the tested image and account configuration. [Bluefin LTS upstream](https://docs.projectbluefin.io/lts/)
 
 ## Use a source checkout
 

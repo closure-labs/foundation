@@ -6,12 +6,6 @@
 : "${XDG_STATE_HOME:=${HOME}/.local/state}"
 export XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
 
-# This file also doubles as a user-local bootstrap on systems where the
-# image-level /etc/zshenv change has not been deployed yet.
-if [[ -z "${ZDOTDIR:-}" && -d "${XDG_CONFIG_HOME}/zsh" ]]; then
-  export ZDOTDIR="${XDG_CONFIG_HOME}/zsh"
-fi
-
 export EDITOR="nvim"
 export VISUAL="nvim"
 

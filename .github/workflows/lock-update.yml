@@ -14,7 +14,7 @@ on:
       pin:
         description: 'Fixed pin (only for exact mode)'
         type: choice
-        options: [devenv, import-tree, tack-tool]
+        options: [devenv, import-tree]
         default: devenv
       revision:
         description: 'Full upstream commit SHA (required in exact mode)'
@@ -58,10 +58,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          case "$UPDATE_MODE" in
-            rolling) python3 scripts/update-locks.py ;;
-            stable) python3 scripts/advance-home-release.py ;;
-            exact) python3 scripts/update-locks.py --pin="$EXACT_PIN" --revision="$EXACT_REVISION" ;;
+          case "$UPDATE_MODE:$EXACT_PIN" in
+            rolling:*) python3 scripts/update-locks.py ;;
+            stable:*) python3 scripts/advance-home-release.py ;;
+            exact:devenv|exact:import-tree)
+              python3 scripts/update-locks.py --pin="$EXACT_PIN" --revision="$EXACT_REVISION" ;;
             *) exit 2 ;;
           esac
       - name: Detect changed pins
@@ -110,7 +111,7 @@ jobs:
           case "$UPDATE_MODE:$EXACT_PIN" in
             rolling:*) branch=automation/flake-lock; summary='update Tack inputs' ;;
             stable:*) branch=automation/stable-home-release; summary='advance stable Home Manager, Nixpkgs, and Stylix' ;;
-            exact:devenv|exact:import-tree|exact:tack-tool)
+            exact:devenv|exact:import-tree)
               branch="automation/tack-$EXACT_PIN"; summary="update the $EXACT_PIN Tack pin" ;;
             *) exit 2 ;;
           esac

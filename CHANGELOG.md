@@ -6,6 +6,16 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Install Devenv for the Developer role from the shared Nixpkgs unstable pin so cold profiles can use the standard Nix binary cache.
+
+- Find the active Home Manager generation across modern and legacy profile layouts so a failed switch can restore it. Plain `foundation home apply` validates the staged profile without evaluating the selection editor.
+
+- Keep basic Zsh commands and history search usable when optional tools are missing. Initialize Fzf once through the selected provider and quote filenames inserted by the file picker.
+
+- Support using the opt-in Stylix presets directly in a standalone Home Manager configuration.
+
+- Reuse full Nix validation from the main merge queue for eligible pushes of the exact same commit. Focused launcher changes run the relevant `nixgl-wrapper` checks.
+
 - Use Foundation's nixGL-wrapped ChatGPT launcher for the app menu and Codex links, and remove stale shortcuts registered by older ChatGPT packages.
 
 - Route Ghostty's app menu entry and New Window action through Foundation's nixGL wrapper.

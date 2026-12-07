@@ -8,21 +8,28 @@ fi
 
 fail() { echo "Desktop smoke check failed: $*" >&2; exit 1; }
 
-[[ $(getenforce) == Enforcing ]] || fail "SELinux is not enforcing"
-nix store info >/dev/null
-profile="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
-generation=$(realpath -e "$profile") || fail "no active Home Manager generation"
-[[ $generation == /nix/store/* && -x $generation/activate ]] ||
-  fail "the active generation is not executable from the host Nix store"
+tests_dir="$(dirname -- "${BASH_SOURCE[0]}")"
+bash "$tests_dir/desktop-host-probe.sh" || fail "desktop host prerequisites failed"
+scripts_dir="$tests_dir/../scripts"
+export PYTHONDONTWRITEBYTECODE=1
+generation=$(python3 - "$scripts_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from home import previous_generation
+
+generation = previous_generation()
+if generation is None:
+    sys.exit(1)
+print(generation)
+PY
+) || fail "no executable Home Manager generation in the host Nix store"
 if [[ -n ${1:-} && $generation != "$1" ]]; then
   fail "expected generation $1, got $generation"
 fi
 
-flatpak_service=flatpak-managed-install.service
-[[ $(systemctl --user show "$flatpak_service" --property Result --value) == success ]] ||
-  fail "the managed Flatpak unit reported an installation error"
-flatpak --user list --app
-flatpak --system list --app
+python3 "$scripts_dir/flatpak_activation.py" verify systemctl "$generation" flatpak ||
+  fail "managed Flatpak verification failed"
 
 manager_environment=$(systemctl --user show-environment)
 data_dirs=$(sed -n 's/^XDG_DATA_DIRS=//p' <<<"$manager_environment")

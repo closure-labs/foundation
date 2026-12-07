@@ -6,6 +6,7 @@ import importlib.util
 import json
 import io
 import os
+import pwd
 import signal
 import subprocess
 import tempfile
@@ -517,13 +518,132 @@ class ConsumerTests(unittest.TestCase):
         home.copy_configuration(self.root, stage)
         (stage / "flake.nix").write_text("candidate")
         original = (self.root / "flake.nix").read_text()
-        previous = self.base / "old-generation"
-        with patch.object(home, "previous_generation", return_value=previous), patch.object(home, "run") as run:
+        store = self.base / "store"
+        previous = store / "old-generation"
+        previous.mkdir(parents=True)
+        (previous / "activate").touch(mode=0o755)
+        state = self.base / "state"
+        nix_state = self.base / "nix-state"
+        username = pwd.getpwuid(os.getuid()).pw_name
+        legacy_profile = nix_state / "profiles/per-user" / username / "home-manager"
+        legacy_profile.parent.mkdir(parents=True)
+        legacy_profile.symlink_to(previous)
+        with (
+            patch.dict(os.environ, XDG_STATE_HOME=str(state), NIX_STATE_DIR=str(nix_state)),
+            patch.object(home, "NIX_STORE_DIRECTORY", store),
+            patch.object(home, "run") as run,
+        ):
             run.side_effect = [subprocess.CalledProcessError(1, "activate"), None]
             with self.assertRaises(subprocess.CalledProcessError):
                 home.commit_stage(self.root, stage, digest, self.activation)
             self.assertEqual(run.call_args_list[-1].args[0], [str(previous / "activate")])
         self.assertEqual((self.root / "flake.nix").read_text(), original)
+
+    def test_previous_generation_prefers_the_completed_activation(self):
+        store = self.base / "store"
+        previous = store / "old-generation"
+        pending = store / "pending-generation"
+        for generation in (previous, pending):
+            generation.mkdir(parents=True)
+            (generation / "activate").touch(mode=0o755)
+        state = self.base / "state"
+        current = state / "home-manager/gcroots/current-home"
+        profile = state / "nix/profiles/home-manager"
+        for link, generation in ((current, previous), (profile, pending)):
+            link.parent.mkdir(parents=True)
+            link.symlink_to(generation)
+        with (
+            patch.dict(os.environ, XDG_STATE_HOME=str(state), NIX_STATE_DIR=str(self.base / "nix-state")),
+            patch.object(home, "NIX_STORE_DIRECTORY", store),
+        ):
+            self.assertEqual(home.previous_generation(), previous)
+            for invalid in (self.base / "missing", current, self.activation):
+                current.unlink()
+                current.symlink_to(invalid)
+                self.assertEqual(home.previous_generation(), pending)
+            (pending / "activate").chmod(0o644)
+            self.assertIsNone(home.previous_generation())
+
+    def test_previous_generation_recognizes_legacy_gc_root_and_xdg_profile(self):
+        store = self.base / "store"
+        previous = store / "old-generation"
+        previous.mkdir(parents=True)
+        (previous / "activate").touch(mode=0o755)
+        nix_state = self.base / "nix-state"
+        username = pwd.getpwuid(os.getuid()).pw_name
+        links = (
+            nix_state / "gcroots/per-user" / username / "current-home",
+            self.base / ".local/state/home-manager/profiles/home-manager",
+        )
+        with (
+            patch.dict(os.environ, HOME=str(self.base), XDG_STATE_HOME="", NIX_STATE_DIR=str(nix_state)),
+            patch.object(home, "NIX_STORE_DIRECTORY", store),
+        ):
+            self.assertIsNone(home.previous_generation())
+            for link in links:
+                with self.subTest(path=link):
+                    link.parent.mkdir(parents=True)
+                    link.symlink_to(previous)
+                    self.assertEqual(home.previous_generation(), previous)
+                    link.unlink()
+
+    def test_plain_apply_builds_a_snapshot_without_the_editor(self):
+        profile = self.root / "profile.json"
+        original = home.read_json(profile)
+        linked = self.base / "linked-profile.json"
+        profile.rename(linked)
+        profile.symlink_to(linked)
+        normalized = {**original, "host": {"system": "x86_64-linux"}}
+        validation = {
+            "profile": normalized,
+            "hasNormalizer": True,
+            "catalog": {"schema": 3},
+            "capabilities": home.profile_capabilities(),
+        }
+
+        def realize(command):
+            out_link = Path(command[command.index("--out-link") + 1])
+            staged_profile = out_link.parent / "home-manager/profile.json"
+            self.assertFalse(staged_profile.is_symlink())
+            self.assertEqual(home.read_json(staged_profile), normalized)
+            out_link.symlink_to(self.activation)
+            return str(self.activation)
+
+        with (
+            patch.object(home, "installed_info", return_value=INFO),
+            patch.object(home, "capture", return_value=json.dumps(validation)) as capture,
+            patch.object(home, "capture_build", side_effect=realize),
+            patch.object(home, "validate_runtime_profile") as validate_runtime,
+            patch.object(home, "prepare_profile_change") as editor,
+            patch.object(home, "prepare_generation") as prepare,
+            patch.object(home, "commit_stage") as commit,
+        ):
+            home.apply(self.root, check=True)
+        editor.assert_not_called()
+        capture.assert_called_once()
+        self.assertEqual(capture.call_args.args[0][:2], ["nix", "eval"])
+        self.assertNotIn("profileChanges", capture.call_args.args[0][-1])
+        validate_runtime.assert_called_once_with(normalized, validation["catalog"])
+        prepare.assert_not_called()
+        commit.assert_not_called()
+        self.assertEqual(profile.readlink(), linked)
+        self.assertEqual(home.read_json(linked), original)
+
+    def test_empty_selection_and_approval_alone_use_the_editor(self):
+        profile = home.read_json(self.root / "profile.json")
+        token = "a" * 64
+        result = {"preview": {"status": "preview", "candidate": profile}, "approvalToken": token}
+        for options, packages in (({"packages": ""}, []), ({"approve_preview": token}, None)):
+            with (
+                self.subTest(options=options),
+                patch.object(home, "installed_info", return_value=INFO),
+                patch.object(home, "prepare_profile_change", return_value=result) as editor,
+                patch.object(home, "build", return_value=self.activation) as build,
+            ):
+                home.apply(self.root, check=True, **options)
+                editor.assert_called_once()
+                self.assertEqual(editor.call_args.args[-1], {"roles": None, "packages": packages, "capabilities": None})
+                build.assert_called_once()
 
     def test_success_preserves_personal_git_and_espanso_module(self):
         (self.root / ".git").mkdir()

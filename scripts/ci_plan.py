@@ -2,6 +2,7 @@
 """Plan affected Nix checks and validate the required CI gate. Unknowns run full."""
 
 import argparse
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -20,6 +21,15 @@ FULL_CHECKS = json.loads((ROOT / GRAPH_PATH).read_text())["plans"]["full"]["chec
 # shared owners must also exercise restrictive policies, invalid inputs and
 # explicit roots through the Nix contract suite, even with an unchanged graph.
 CONTRACT_OWNERS = {"providers/nixpkgs", "home/construction", "flake/exports", "hosts/os/bluefin"}
+REPOSITORY = "closure-labs/foundation"
+WORKFLOW_PATH = ".github/workflows/check.yml"
+MAIN_REF = "refs/heads/main"
+QUEUE_BRANCH = re.compile(r"gh-readonly-queue/main/pr-[1-9][0-9]*-[a-f0-9]{7,40}")
+PROOF_JOBS = {
+    "Fixtures and workflows": "Run fixtures, workflow lint, and release metadata checks",
+    "Nix build and profile evaluation": "Build the default profile and evaluate selectable modules",
+    "CI gate": "Require every check to pass",
+}
 
 
 def closure(graph, schema, roots):
@@ -203,7 +213,7 @@ def validate_plan(plan):
 
 
 def requires_full(event, ref, requested=False):
-    return requested or not (event == "pull_request" or (event == "push" and ref == "refs/heads/main"))
+    return requested or not (event == "pull_request" or (event == "push" and ref == MAIN_REF))
 
 
 def changed_paths(base, head, cwd=None):
@@ -238,6 +248,115 @@ def baseline_green(repository, sha, token=None):
         return False
 
 
+def actions_json(endpoint, token):
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{REPOSITORY}/actions/{endpoint}",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "Foundation-CI-proof",
+                 "Authorization": "Bearer " + token},
+    )
+    limit = 512 * 1024
+    with urllib.request.urlopen(request, timeout=5) as response:
+        body = response.read(limit + 1)
+    if len(body) > limit:
+        raise ValueError("GitHub response is too large")
+    return json.loads(body)
+
+
+def complete_inventory(value, key):
+    items = value.get(key) if isinstance(value, dict) else None
+    if (not isinstance(items, list) or type(value.get("total_count")) is not int
+            or value["total_count"] != len(items) or any(not isinstance(item, dict) for item in items)):
+        raise ValueError("Incomplete GitHub Actions inventory")
+    return items
+
+
+def completed_success(value):
+    return value.get("status") == "completed" and value.get("conclusion") == "success"
+
+
+def merge_queue_proof(sha, api):
+    if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{40}", sha) or sha == "0" * 40:
+        raise ValueError("Invalid checkout revision")
+    workflow = api("workflows/check.yml")
+    if (not isinstance(workflow, dict) or type(workflow.get("id")) is not int or workflow["id"] < 1
+            or workflow.get("path") != WORKFLOW_PATH or workflow.get("state") != "active"):
+        raise ValueError("Canonical CI workflow is unavailable")
+
+    query = f"workflows/{workflow['id']}/runs?event=merge_group&head_sha={sha}&per_page=10"
+    runs = complete_inventory(api(query), "workflow_runs")
+    if not runs:
+        raise ValueError("No exact merge-queue CI run")
+    for key in ("id", "run_number"):
+        values = [run.get(key) for run in runs]
+        if any(type(value) is not int or value < 1 for value in values) or len(set(values)) != len(runs):
+            raise ValueError("Ambiguous merge-queue CI run inventory")
+    latest = max(runs, key=lambda run: run["run_number"])
+    run_id = latest["id"]
+    endpoint = f"runs/{run_id}"
+    run = api(endpoint)
+    attempt = latest.get("run_attempt")
+    if (not isinstance(run, dict) or type(attempt) is not int or attempt < 1
+            or run.get("id") != run_id or run.get("run_number") != latest["run_number"]
+            or type(run.get("run_attempt")) is not int or run["run_attempt"] != attempt
+            or run.get("workflow_id") != workflow["id"] or run.get("path") != WORKFLOW_PATH
+            or run.get("event") != "merge_group" or run.get("head_sha") != sha
+            or not isinstance(run.get("head_branch"), str) or not QUEUE_BRANCH.fullmatch(run["head_branch"])
+            or any(not isinstance(run.get(key), dict) or run[key].get("full_name") != REPOSITORY
+                   for key in ("repository", "head_repository")) or not completed_success(run)):
+        raise ValueError("Latest merge-queue CI attempt cannot be reused")
+
+    jobs = complete_inventory(api(f"{endpoint}/attempts/{attempt}/jobs?per_page=100"), "jobs")
+    for name, step_name in PROOF_JOBS.items():
+        matches = [job for job in jobs if job.get("name") == name]
+        if len(matches) != 1:
+            raise ValueError("Missing or ambiguous merge-queue CI job")
+        job = matches[0]
+        steps = job.get("steps")
+        matching_steps = ([step for step in steps if isinstance(step, dict) and step.get("name") == step_name]
+                          if isinstance(steps, list) else [])
+        if (not completed_success(job) or job.get("head_sha") != sha
+                or job.get("run_id") != run_id or type(job.get("run_attempt")) is not int
+                or job["run_attempt"] != attempt or len(matching_steps) != 1
+                or not completed_success(matching_steps[0])):
+            raise ValueError("A required merge-queue CI job did not validate this attempt")
+
+    # Attempt-specific jobs stay readable after a rerun starts. Verify the
+    # current producer and its place in the inventory again before reuse.
+    current = api(endpoint)
+    identity = ("id", "run_number", "workflow_id", "path", "head_sha", "head_branch",
+                "event", "repository", "head_repository", "run_attempt", "status", "conclusion")
+    if not isinstance(current, dict) or any(current.get(key) != run.get(key) for key in identity):
+        raise ValueError("Merge-queue CI attempt changed during verification")
+    refreshed = complete_inventory(api(query), "workflow_runs")
+    if refreshed != runs:
+        raise ValueError("Merge-queue CI run inventory changed during verification")
+    return {"runId": run_id, "runAttempt": attempt}
+
+
+def report_queue_proof(environment):
+    token = environment.get("GH_TOKEN")
+    proof = None
+    if (environment.get("GITHUB_EVENT_NAME") == "push" and environment.get("GITHUB_REF") == MAIN_REF
+            and environment.get("GITHUB_REPOSITORY") == REPOSITORY and environment.get("CI_PLAN_MODE") == "full"
+            and environment.get("CI_FULL") != "true" and token):
+        try:
+            proof = merge_queue_proof(environment.get("GITHUB_SHA"), lambda endpoint: actions_json(endpoint, token))
+        except (HTTPException, OSError, ValueError):
+            pass
+    if proof:
+        run_id, attempt = proof["runId"], proof["runAttempt"]
+        message = (f"Reused successful full [merge-queue CI run {run_id}, attempt {attempt}]"
+                   f"(https://github.com/{REPOSITORY}/actions/runs/{run_id}/attempts/{attempt}).")
+    else:
+        message = "Running full Nix validation because no reusable merge-queue proof was verified."
+    print(message)
+    if environment.get("GITHUB_STEP_SUMMARY"):
+        with Path(environment["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+            summary.write(message + "\n")
+    with Path(environment["GITHUB_OUTPUT"]).open("a") as output:
+        output.write(f"reused={'true' if proof else 'false'}\n")
+
+
 def with_baseline(plan, sha, repository, token=None):
     if not plan.get("paths") or not baseline_green(repository, sha, token):
         return make_plan(plan.get("paths"), full=True)
@@ -266,9 +385,12 @@ def check_gate(plan, fixtures, nix, *, full=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("plan", "gate"))
+    parser.add_argument("operation", choices=("plan", "gate", "queue-proof"))
     args = parser.parse_args()
     try:
+        if args.operation == "queue-proof":
+            report_queue_proof(os.environ)
+            return
         full = requires_full(os.environ.get("GITHUB_EVENT_NAME"), os.environ.get("GITHUB_REF"),
                              os.environ.get("CI_FULL") == "true")
         if args.operation == "gate":

@@ -63,18 +63,33 @@ jobs:
     if: needs.fixtures.result == 'success' && needs.fixtures.outputs.mode != 'docs'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: ${{ needs.fixtures.outputs.mode == 'automation' && '0' || '1' }}
           persist-credentials: false
+      - name: Reuse full validation from the main merge queue
+        id: queue-proof
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          needs.fixtures.outputs.mode == 'full' && !inputs.full && inputs.ref == ''
+        env:
+          CI_PLAN_MODE: ${{ needs.fixtures.outputs.mode }}
+          CI_FULL: ${{ inputs.full || inputs.ref != '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_plan.py queue-proof
       - uses: DeterminateSystems/determinate-nix-action@dc616ff0f765e3d16f5719801515cdfbddd37cd2 # v3.24.4
+        if: steps.queue-proof.outputs.reused != 'true'
         with:
           extra-conf: |
             extra-substituters = ${{ vars.FOUNDATION_CACHIX_CACHE && vars.FOUNDATION_CACHIX_PUBLIC_KEY && format('https://{0}.cachix.org', vars.FOUNDATION_CACHIX_CACHE) || '' }}
             extra-trusted-public-keys = ${{ vars.FOUNDATION_CACHIX_PUBLIC_KEY }}
       - name: Build the default profile and evaluate selectable modules
+        if: steps.queue-proof.outputs.reused != 'true'
         env:
           CI_PLAN: ${{ needs.fixtures.outputs.plan }}
         run: bash tests/nix-check.sh --ci

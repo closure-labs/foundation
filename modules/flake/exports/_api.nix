@@ -3,8 +3,8 @@
   version = lib.removeSuffix "\n" (builtins.readFile ../../../VERSION);
   sourceMetadata = builtins.fromJSON (builtins.readFile ../../../foundation.json);
   catalog = import ../../../lib/catalog.nix;
-  normalizeProfile = import ../../../lib/normalize-profile.nix {inherit catalog;};
-  profileComposition = import ../../../lib/profile-drafts {inherit catalog;};
+  profileComposition = import ../../profiles/composition/_resolver.nix {inherit catalog;};
+  normalizeProfile = profileComposition.normalize;
   sourceInfo = {
     inherit version;
     inherit (sourceMetadata) releasePins;
@@ -33,10 +33,11 @@ in {
   inputs = builtins.removeAttrs inputs ["self"];
   ciPlans = import ../../ci/_plans.nix;
   ciGraph = import ../../ci/_graph.nix;
+  discoveredFeatures = builtins.attrNames (import ../features/_loader.nix {}).features;
   inherit catalog homeCatalog homeCatalogForSchema sourceInfo mkApplications normalizeProfile;
   hosts = import ../../../lib/hosts.nix;
   inherit (homeCatalog) profileCapabilities;
-  profileDrafts = profileComposition;
+  profileDrafts = builtins.removeAttrs profileComposition ["resolveNormalized"];
   resolveProfile = profileComposition.resolve;
   stylixProfiles = import ../../home/construction/_stylix-profiles.nix { stylix = inputs.foundation-stylix; };
   softwareInventory = import ../../profiles/composition/_software-inventory.nix { inherit profileComposition; };
@@ -72,6 +73,7 @@ in {
       specialArgs = {
         inputs = constructorInputs;
         foundationProfile = normalized;
+        foundationComposition = profileComposition.resolveNormalized normalized;
         foundationModules = modules;
         foundationPackagePolicy = packagePolicy;
       };

@@ -1,11 +1,26 @@
-alias ls='eza --icons'
-alias ll='eza -lh --icons --git'
-alias la='eza -lah --icons --git'
-alias tree='eza --tree --icons'
-compdef eza=ls
+if (( $+commands[eza] )); then
+  alias ls='eza --icons'
+  alias ll='eza -lh --icons --git'
+  alias la='eza -lah --icons --git'
+  alias tree='eza --tree --icons'
+  if (( $+functions[compdef] )); then
+    compdef eza=ls
+  fi
+else
+  alias ll='ls -lh'
+  alias la='ls -lah'
+fi
 
-alias cat='bat'
-alias grep='rg --color=auto'
+if (( $+commands[bat] )); then
+  alias cat='bat'
+elif (( $+commands[batcat] )); then
+  alias cat='batcat'
+fi
+
+if (( $+commands[rg] )); then
+  alias grep='rg --color=auto'
+fi
+
 alias diff='diff --color=auto'
 alias df='df -h'
 alias -- -='cd -'

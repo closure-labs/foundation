@@ -13,9 +13,11 @@ flowchart LR
   F --> G["Versioned CI graph"]
   C --> D
   C --> G
+  B["Check declarations"] --> G
+  B --> N["Nix checks"]
   G --> CI["Affected cases and checks"]
 ```
 
 Discovered applications: ${count "apps/"}; roles: ${count "roles/"}; capabilities: ${count "capabilities/"}.
-Discovery registers features. Profile roots activate them. Home evaluation checks actual Den membership against the graph.
+The same descriptors provide public discovery and ordered profile selection. Home evaluation checks actual Den membership against the graph.
 ''
