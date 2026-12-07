@@ -37,6 +37,7 @@ let
       background = "1a1b38";
       gtkAccent = "8f84ff";
       gtkWarning = "f08019";
+      gtkSelection = "9b92ff";
     }
     {
       workstationName = "bluefin";
@@ -50,7 +51,7 @@ let
 
   gnomeInterface = config: config.dconf.settings."org/gnome/desktop/interface" or { };
 
-  checkTheme = { name, config, accent, background, gtkAccent, gtkWarning ? null }:
+  checkTheme = { name, config, accent, background, gtkAccent, gtkWarning ? null, gtkSelection ? null }:
     let
       interface = gnomeInterface config;
       gtk3 = config.xdg.configFile."gtk-3.0/gtk.css".source;
@@ -88,6 +89,15 @@ let
       ${lib.optionalString (gtkWarning != null) ''
         assert_color warning_color ${gtkWarning}
         assert_color warning_bg_color ${gtkWarning}
+      ''}
+      ${lib.optionalString (gtkSelection != null) ''
+        sed -n '/^selection {$/,/^}$/p' ${gtk4} | tr '[:upper:]' '[:lower:]' > selection.css
+        diff -u - selection.css <<'EOF'
+        selection {
+          background-color: #${gtkSelection};
+          color: #${background};
+        }
+        EOF
       ''}
       cp ${gtk4} "$out"
     '';
