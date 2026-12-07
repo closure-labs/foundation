@@ -90,7 +90,6 @@
     '';
     preFixup = ''
       gappsWrapperArgs+=(
-        --set-default GDK_BACKEND wayland,x11
         --prefix PATH : ${lib.makeBinPath [pkgs.gtk3 pkgs.sqlite]}
       )
     '';

@@ -60,6 +60,12 @@ After activation, open a new terminal and follow [Configuration](CONFIGURATION.m
 
 ## Qualify a workstation image
 
+Run `foundation-session` in the desktop session to see whether it is using
+Wayland or X11. An XWayland `DISPLAY` can coexist with a Wayland session. If the
+session type is absent, the command checks the caller's advertised local
+sockets. Text sessions report `tty` when declared, and inconclusive evidence
+reports `unknown`.
+
 Record the image digest or deployment commit and the Foundation revision. On a fresh, disposable installation, complete the prerequisite Nix setup and activate Foundation from the actual graphical desktop. Run `bash tests/atomic-desktop-smoke.sh` from a checkout of that revision, then run `foundation home apply` again and repeat the smoke check. Reboot into the same image and repeat it to verify the user service environment and store paths persist. Open a sandboxed application's file picker and start a screen-share session to exercise the selected portal backend.
 
 Before testing rollback, apply a second generation with a harmless change to personal configuration. From the same desktop account, activate the prior generation and pass its recorded store path to `bash tests/atomic-desktop-smoke.sh /nix/store/…-home-manager-generation`. Use two generations produced by the same Foundation revision so both contain the managed Flatpak manifest. The smoke check verifies a completed unit run and the declared user Flatpak refs for each generation. On Bazzite, check the desktop launcher lists one Steam and one Lutris, then launch them through the desktop. Use a physical machine for Gaming Mode, Vulkan, NVIDIA and hybrid graphics. The Finite image repository already exercises the fresh and image-upgrade paths in its qualification VMs.
