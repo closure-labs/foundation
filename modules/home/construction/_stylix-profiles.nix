@@ -39,10 +39,17 @@ in
   vates-dark = { config, lib, ... }: {
     imports = [ (preset ./_assets/vates-dark.yaml "purple") ];
 
-    # Match XO's orange warning states while preserving the Base16 violet slot.
-    stylix.targets.gtk.extraCss = lib.mkBefore ''
-      @define-color warning_color ${config.lib.stylix.colors.withHashtag.base09};
-      @define-color warning_bg_color ${config.lib.stylix.colors.withHashtag.base09};
+    stylix.targets.gtk.extraCss = let
+      inherit (config.lib.stylix.colors) withHashtag;
+    in lib.mkBefore ''
+      @define-color warning_color ${withHashtag.base09};
+      @define-color warning_bg_color ${withHashtag.base09};
+
+      /* Use the lighter XO violet at full opacity for selected text. */
+      selection {
+        background-color: ${withHashtag.base0E};
+        color: ${withHashtag.base00};
+      }
     '';
   };
   darcula = { lib, ... }: {
