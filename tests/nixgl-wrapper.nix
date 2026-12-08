@@ -23,17 +23,23 @@
       mkdir -p "$out/bin" "$out/lib/chatgpt" "$out/share/applications"
       cat > "$out/lib/chatgpt/codex-launcher" <<'EOF'
       #!${pkgs.runtimeShell}
+      chatgpt="@chatgpt@"
       desktop_source="@desktopSource@"
       data_home="''${XDG_DATA_HOME:-''${HOME:+$HOME/.local/share}}"
       if [ -n "$data_home" ]; then
         mkdir -p "$data_home/applications"
         ln -sfn "$desktop_source" "$data_home/applications/chatgpt.desktop"
       fi
-      printf 'ChatGPT fixture received: %s\n' "$@"
+      exec "$chatgpt" "$@"
+      EOF
+      cat > "$out/lib/chatgpt/fixture" <<'EOF'
+      #!${pkgs.runtimeShell}
+      printf '%s\n' "$@"
       EOF
       substituteInPlace "$out/lib/chatgpt/codex-launcher" \
+        --replace-fail @chatgpt@ "$out/lib/chatgpt/fixture" \
         --replace-fail @desktopSource@ "$out/share/applications/chatgpt.desktop"
-      chmod +x "$out/lib/chatgpt/codex-launcher"
+      chmod +x "$out/lib/chatgpt/codex-launcher" "$out/lib/chatgpt/fixture"
       ln -s ../lib/chatgpt/codex-launcher "$out/bin/chatgpt"
       printf '[Desktop Entry]\nType=Application\nName=ChatGPT fixture\nExec=%s/bin/chatgpt %%U\nMimeType=x-scheme-handler/codex;\n' "$out" \
         > "$out/share/applications/chatgpt.desktop"
@@ -142,8 +148,7 @@ in
     assert_gio_exec ${wrappedChatGPT}/bin/chatgpt
     grep -Fx 'Exec=${wrappedChatGPT}/bin/chatgpt %U' "${wrappedChatGPT}/share/applications/chatgpt.desktop"
 
-    ${wrappedChatGPT}/bin/chatgpt 'codex://foundation-fixture' > chatgpt-result.txt
-    grep -Fx 'ChatGPT fixture received: codex://foundation-fixture' chatgpt-result.txt
+    python3 ${./check-chatgpt-wayland.py} ${wrappedChatGPT}/bin/chatgpt
     test ! -e "$desktop"
 
     ln -s ${builtins.storeDir}/00000000000000000000000000000000-chatgpt-old/share/applications/chatgpt.desktop "$desktop"
