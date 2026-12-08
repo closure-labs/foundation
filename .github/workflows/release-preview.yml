@@ -27,4 +27,4 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/preview_release.py "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/preview_release.py -- "$VERSION" >> "$GITHUB_STEP_SUMMARY"
