@@ -6,7 +6,7 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
-- Prefer native Wayland for ChatGPT Desktop when a Wayland connection is available. The GNOME shortcut and Codex links use the same launcher and honor explicit X11 overrides.
+- Prefer native Wayland for nixGL-wrapped applications when a Wayland connection is available. Keep X11 fallback and explicit backend choices. ChatGPT's GNOME shortcut and Codex links use the same launcher.
 
 - Run Espanso as a Wayland session service and provide `espanso-setup` for interactive first use.
 
