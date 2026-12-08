@@ -41,6 +41,24 @@
     '';
   };
   wrappedChatGPT = home.config.lib.nixGL.wrap (import ../modules/apps/chatgpt-desktop/_package.nix {package = chatgpt;});
+  element = pkgs.runCommand "element-desktop-fixture" {meta.mainProgram = "element-desktop";} ''
+    mkdir -p "$out/bin" "$out/share/applications"
+    cat > "$out/bin/element-desktop" <<'EOF'
+    #!${pkgs.runtimeShell}
+    printf '%s\n' "$@" > "$ELEMENT_FIXTURE_URI_FILE"
+    EOF
+    chmod +x "$out/bin/element-desktop"
+    cat > "$out/share/applications/element-desktop.desktop" <<'EOF'
+    [Desktop Entry]
+    Type=Application
+    Name=Element
+    Exec=element-desktop %u
+    Icon=element
+    MimeType=x-scheme-handler/element;x-scheme-handler/io.element.desktop;
+    StartupWMClass=Element
+    EOF
+  '';
+  wrappedElement = home.config.lib.nixGL.wrap (import ../modules/apps/element/_package.nix {inherit pkgs; package = element;});
   ghostty = pkgs.runCommand "ghostty-fixture" {version = "fixture";} ''
     mkdir -p "$out/bin" "$out/share/applications"
     printf '#!${pkgs.runtimeShell}\nprintf "Ghostty fixture received: %%s\\n" "$1"\n' > "$out/bin/ghostty"
@@ -153,6 +171,25 @@ in
     source ./activate-chatgpt
     test -L "$mimeapps"
     test "$(cat external-mimeapps.list)" = "$(printf '[Default Applications]\ntext/plain=example.desktop;')"
+
+    elementDesktop='${wrappedElement}/share/applications/element-desktop.desktop'
+    grep -Fx 'Exec=${wrappedElement}/bin/element-desktop %u' "$elementDesktop"
+    diff -u <(grep -v '^Exec=' '${element}/share/applications/element-desktop.desktop') \
+      <(grep -v '^Exec=' "$elementDesktop")
+    grep -F nixGLCombinedWrapper '${wrappedElement}/bin/element-desktop'
+
+    # A desktop launcher can see a different Element executable on its PATH.
+    mkdir competing
+    printf '#!${pkgs.runtimeShell}\nprintf "competing Element\\n" >"$ELEMENT_FIXTURE_URI_FILE"\n' > competing/element-desktop
+    chmod +x competing/element-desktop
+    export ELEMENT_FIXTURE_URI_FILE="$PWD/element-result.txt"
+    elementUri='element://foundation-fixture?room=example%20room'
+    PATH="$PWD/competing:$PATH" gio launch "$elementDesktop" "$elementUri"
+    for attempt in {1..50}; do
+      test ! -s "$ELEMENT_FIXTURE_URI_FILE" || break
+      sleep 0.1
+    done
+    grep -Fx "$elementUri" "$ELEMENT_FIXTURE_URI_FILE"
 
     ghosttyDesktop='${wrappedGhostty}/share/applications/com.mitchellh.ghostty.desktop'
     grep -Fx 'DBusActivatable=false' "$ghosttyDesktop"
