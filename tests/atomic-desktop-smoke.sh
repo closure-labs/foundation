@@ -9,7 +9,16 @@ fi
 fail() { echo "Desktop smoke check failed: $*" >&2; exit 1; }
 
 tests_dir="$(dirname -- "${BASH_SOURCE[0]}")"
-bash "$tests_dir/desktop-host-probe.sh" || fail "desktop host prerequisites failed"
+host_options=()
+if [[ ${1:-} == --strict ]]; then
+  host_options+=(--strict)
+  shift
+fi
+if [[ $# -gt 1 || ${1:-} == -* ]]; then
+  echo 'Usage: atomic-desktop-smoke.sh [--strict] [GENERATION]' >&2
+  exit 2
+fi
+bash "$tests_dir/desktop-host-probe.sh" "${host_options[@]}" || fail "desktop host prerequisites failed"
 scripts_dir="$tests_dir/../scripts"
 export PYTHONDONTWRITEBYTECODE=1
 generation=$(python3 - "$scripts_dir" <<'PY'
