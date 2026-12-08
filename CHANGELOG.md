@@ -7,7 +7,7 @@ series, minor releases may change configuration interfaces.
 ## [Unreleased]
 
 - Add the `bluefin-gnomeos` preset with the shared GNOME desktop integration and image-provided Ghostty. It uses the host's Nix runtime.
-- Prefer native Wayland for ChatGPT Desktop when a Wayland connection is available. The GNOME shortcut and Codex links use the same launcher and honor explicit X11 overrides.
+- Prefer native Wayland for nixGL-wrapped applications when a Wayland connection is available. Keep X11 fallback and explicit backend choices. ChatGPT's GNOME shortcut and Codex links use the same launcher.
 
 ## [0.6.0] - 2026-12-08
 

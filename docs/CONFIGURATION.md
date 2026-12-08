@@ -91,11 +91,13 @@ On Bluefin and Finite, GNOME's user manager also uses the Home Manager value of
 and manager launches, or set `systemd.user.sessionVariables.NIXOS_OZONE_WL`
 to choose a separate manager value.
 
-Graphical applications use their toolkit's native Wayland support when available.
-Some packages provide only X11 support and run through XWayland in a Wayland
-session. Foundation keeps backend selection scoped to the application so that
-GTK, Qt, desktop portals, and applications with their own backend settings can
-choose the appropriate display.
+Foundation's nixGL launchers check for a Wayland socket at startup, including
+for packages wrapped in `customize.nix` through `config.lib.nixGL.wrap` or
+`wrapOffload`. On a Wayland session they prefer native GTK and Qt backends
+with X11 fallback, and pass the Wayland session hint to Electron. Existing
+backend environment variables and explicit X11 flags take precedence.
+These settings apply to the app process. Flatpaks and OS packages use the
+backends available to their own launchers.
 
 The ChatGPT menu shortcut, `codex:` links, and the `chatgpt` command prefer
 native Wayland when a Wayland socket is available. An explicit
