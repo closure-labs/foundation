@@ -89,20 +89,33 @@ printf 1 >"$enforce"
 {
   printf '#!%s\n' "$fixture_bash"
   cat <<'SH'
-[[ $1 == -c && $2 == %C && $3 == -- && -d $4 ]] || exit 1
-printf '%s\n' "$HOST_CONTEXT"
+[[ $1 == -c && $2 == %C && $3 == -- ]] || exit 1
+shift 3
+for directory in "$@"; do
+  [[ -d $directory && $directory == "$HOST_HOME"* ]] || exit 1
+  case $directory in
+    "$HOST_HOME") printf '%s\n' "$HOST_CONTEXT" ;;
+    "$HOST_HOME/.local/share/applications") printf '%s\n' "$APPLICATION_CONTEXT" ;;
+    *) printf '%s\n' 'unconfined_u:object_r:user_home_t:s0' ;;
+  esac
+done
 SH
 } >"$tools/stat"
 chmod +x "$tools/stat"
+export HOST_HOME="$host_home"
 export HOST_CONTEXT=unconfined_u:object_r:default_t:s0
+export APPLICATION_CONTEXT=unconfined_u:object_r:unlabeled_t:s0
 run_verifier
-grep -Fx "Foundation SELinux: home directory has a fallback context ($HOST_CONTEXT)" "$fixture/output"
+grep -Fx "Foundation SELinux: fallback context on $host_home ($HOST_CONTEXT)" "$fixture/output"
+grep -Fx "Foundation SELinux: fallback context on $host_home/.local/share/applications ($APPLICATION_CONTEXT)" "$fixture/output"
+test "$(grep -cF 'Foundation SELinux: fallback context on' "$fixture/output")" = 2
 
 export HOST_CONTEXT=unconfined_u:object_r:user_home_dir_t:s0
+export APPLICATION_CONTEXT=unconfined_u:object_r:user_home_t:s0
 export RESTORECON_STATUS=1
 run_verifier
 grep -Fx 'Foundation SELinux: host restorecon could not complete the label check' "$fixture/output"
-! grep -F 'home directory has a fallback context' "$fixture/output"
+! grep -F 'fallback context on' "$fixture/output"
 
 rm "$tools/restorecon"
 run_verifier

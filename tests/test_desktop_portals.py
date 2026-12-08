@@ -32,6 +32,16 @@ case "$1" in
     fi
     echo 'u 4'
     ;;
+  call)
+    [[ $2 == org.freedesktop.portal.Desktop && $3 == /org/freedesktop/portal/desktop ]]
+    [[ $4 == org.freedesktop.portal.Settings && $5 == ReadOne && $6 == ss ]]
+    [[ $7 == org.freedesktop.appearance && $8 == color-scheme ]]
+    case "$PORTAL_SCENARIO" in
+      missing-settings) exit 1 ;;
+      wrong-appearance-type) echo 'v s "dark"' ;;
+      *) echo 'v u 1' ;;
+    esac
+    ;;
   --no-legend)
     case "$2" in
       list)
@@ -45,8 +55,7 @@ case "$1" in
         [[ $3 == org.freedesktop.impl.portal.desktop.gnome && $4 == /org/freedesktop/portal/desktop ]]
         # Real busctl exits successfully when the interface is absent.
         case "$5:$PORTAL_SCENARIO" in
-          *FileChooser:settings-only|*ScreenCast:missing-backend) ;;
-          *FileChooser:*) echo '.SaveFile method s - -' ;;
+          *ScreenCast:settings-only) ;;
           *ScreenCast:*) echo '.CreateSession method a{sv} u -' ;;
           *) exit 1 ;;
         esac
@@ -60,10 +69,10 @@ esac
         )
         busctl.chmod(0o700)
 
-    def probe(self, case, desktop="GNOME"):
+    def probe(self, case, desktop="GNOME", *, require_gnome=False):
         self.calls.write_text("")
         result = subprocess.run(
-            ["bash", PROBE],
+            ["bash", PROBE, *(["--require-gnome"] if require_gnome else [])],
             env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
                  "PORTAL_CALLS": str(self.calls), "PORTAL_SCENARIO": case,
                  "XDG_CURRENT_DESKTOP": desktop},
@@ -76,9 +85,9 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("org.freedesktop.portal.FileChooser version", calls)
         self.assertIn("org.freedesktop.portal.ScreenCast version", calls)
-        for interface in ("FileChooser", "ScreenCast"):
-            self.assertIn(f"introspect {GNOME_BACKEND} /org/freedesktop/portal/desktop "
-                          f"org.freedesktop.impl.portal.{interface}", calls)
+        self.assertIn(f"introspect {GNOME_BACKEND} /org/freedesktop/portal/desktop "
+                      "org.freedesktop.impl.portal.ScreenCast", calls)
+        self.assertNotIn("org.freedesktop.impl.portal.FileChooser", calls)
 
     def test_missing_public_interface_fails_before_backend(self):
         result, calls = self.probe("missing-public")
@@ -88,11 +97,6 @@ esac
 
     def test_settings_only_backend_is_rejected(self):
         result, _ = self.probe("settings-only")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("does not expose FileChooser.SaveFile", result.stderr)
-
-    def test_missing_backend_screencast_is_rejected(self):
-        result, _ = self.probe("missing-backend")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("does not expose ScreenCast.CreateSession", result.stderr)
 
@@ -104,6 +108,23 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("list", calls)
         self.assertEqual(calls.count("get-property"), 2)
+
+    def test_strict_gnome_requires_backend_even_when_desktop_is_unset(self):
+        result, _ = self.probe("no-gnome", desktop="", require_gnome=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"{GNOME_BACKEND} is unavailable", result.stderr)
+
+    def test_strict_gnome_reads_live_appearance(self):
+        result, calls = self.probe("working", require_gnome=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("org.freedesktop.portal.Settings ReadOne ss org.freedesktop.appearance color-scheme", calls)
+
+    def test_strict_gnome_rejects_missing_or_malformed_settings(self):
+        for case in ("missing-settings", "wrong-appearance-type"):
+            with self.subTest(case=case):
+                result, _ = self.probe(case, require_gnome=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("portal color scheme", result.stderr)
 
 
 if __name__ == "__main__":

@@ -68,6 +68,11 @@ reports `unknown`.
 
 Record the image digest or deployment commit and the Foundation revision. On a fresh, disposable installation, complete the prerequisite Nix setup and activate Foundation from the actual graphical desktop. Run `bash tests/atomic-desktop-smoke.sh` from a checkout of that revision, then run `foundation home apply` again and repeat the smoke check. Reboot into the same image and repeat it to verify the user service environment and store paths persist. Open a sandboxed application's file picker and start a screen-share session to exercise the selected portal backend.
 
+On GNOME, run `bash tests/desktop-portal-smoke.sh --require-gnome` to require the
+GNOME ScreenCast backend and read the desktop color scheme through the public
+Settings portal. The FileChooser check accepts the host's chosen provider. Use
+the file picker and screen-share interactions above to verify desktop behavior.
+
 Before testing rollback, apply a second generation with a harmless change to personal configuration. From the same desktop account, activate the prior generation and pass its recorded store path to `bash tests/atomic-desktop-smoke.sh /nix/store/…-home-manager-generation`. Use two generations produced by the same Foundation revision so both contain the managed Flatpak manifest. The smoke check verifies a completed unit run and the declared user Flatpak refs for each generation. On Bazzite, check the desktop launcher lists one Steam and one Lutris, then launch them through the desktop. Use a physical machine for Gaming Mode, Vulkan, NVIDIA and hybrid graphics. The Finite image repository already exercises the fresh and image-upgrade paths in its qualification VMs.
 
 ### Bluefin LTS pilot
@@ -80,14 +85,32 @@ It is a candidate for the pilot. Verify it through the upstream image trust
 policy before installing it.
 
 ```sh
-bash tests/desktop-host-probe.sh
+bash tests/desktop-host-probe.sh --strict
 nix run path:.#home-profile -- --foundation bluefin --format json > "$HOME/foundation-profile.json"
 nix run path:.#home-init -- --profile "$HOME/foundation-profile.json" --check
 nix run path:.#home-init -- --profile "$HOME/foundation-profile.json"
-bash tests/atomic-desktop-smoke.sh
+bash tests/atomic-desktop-smoke.sh --strict
 ```
 
-The probe reports OS identity, SELinux mode, Nix connectivity and the user manager's available cgroup controllers. The `bluefin` preset exercises the current Classic integration, including its inherited Brew and Fzf requirements. Record any prerequisite failure against that exact LTS image. Use the reapply, reboot, rollback and portal checks above to complete the pilot. The qualification evidence applies to the tested image and account configuration. [Bluefin LTS upstream](https://docs.projectbluefin.io/lts/)
+Use `--strict` for the Finite Wayland and enforcing SELinux qualification too.
+It requires agreement between `getenforce` and the kernel, a Wayland socket
+for the desktop session, the requested CPU, memory and swap limits in a
+transient user scope, and access to the same `/nix/store` directory and the
+local Nix daemon from a transient service launched by the user manager.
+Without `--strict`, the probe accepts X11 and reports scope or daemon
+availability for diagnosis.
+
+The image or its administrator provisions Nix, mounts the persistent store
+before user services start, and owns SELinux policy and labels. For bootc
+qualification, record the booted image and repeat the checks after reboot,
+upgrade, and OS rollback. Test Home Manager generation rollback separately and
+launch a managed app in the graphical session after each change. Exercise the
+file picker and screen capture in that session.
+
+The `bluefin` preset exercises the current Classic integration, including its
+inherited Brew and Fzf requirements. Record any prerequisite failure against
+that exact LTS image. The qualification evidence applies to the tested image
+and account configuration. [Bluefin LTS upstream](https://docs.projectbluefin.io/lts/)
 
 ## Use a source checkout
 

@@ -57,7 +57,7 @@ in
     }
     {
       name = "nixgl-wrapper";
-      roots = unique (defaultRoots ++ [ "apps/chatgpt-desktop" "apps/ghostty" ]);
+      roots = unique (defaultRoots ++ [ "apps/chatgpt-desktop" "apps/element" "apps/ghostty" ]);
       build = { inputs, ... }: import ../../tests/nixgl-wrapper.nix { foundation = inputs.self; };
     }
     {

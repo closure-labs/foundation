@@ -7,6 +7,7 @@
 }:
 let
   gnome = (foundationHost.desktop or "gnome") == "gnome";
+  ozone = config.home.sessionVariables.NIXOS_OZONE_WL or null;
   source = pkgs.runCommand "foundation-bluefin-preparation-source" { } ''
     mkdir -p "$out"
     cp ${./_prepare.py} "$out/prepare.py"
@@ -22,7 +23,8 @@ in
   # The pinned Firefox wrapper already supplies its native Wayland default.
   # Some pinned Chromium and Electron wrappers still use this Ozone setting.
   home.sessionVariables.NIXOS_OZONE_WL = lib.mkIf gnome (lib.mkDefault "1");
-  systemd.user.sessionVariables.NIXOS_OZONE_WL = lib.mkIf gnome (lib.mkDefault "1");
+  systemd.user.sessionVariables.NIXOS_OZONE_WL = lib.mkIf (gnome && ozone != null)
+    (lib.mkDefault (toString ozone));
 
   # Keep the existing integration with Bluefin's stock Fzf binary.
   # HM's pinned Fzf module cannot be enabled without installing its package,

@@ -81,7 +81,15 @@ To declare a matching theme and size, add `home.pointerCursor` with
 `gtk.enable = true` and `home.pointerCursor.gtk.enable = true` in
 `customize.nix`. Set its `package`, `name` and `size` to the theme you want.
 Home Manager installs the theme files and applies the same size to GTK and
-GNOME settings.
+GNOME settings. Foundation passes the declared cursor theme and size to apps
+started by GNOME's user manager. Use `systemd.user.sessionVariables` in
+`customize.nix` to override those values for manager-launched apps.
+
+On Bluefin and Finite, GNOME's user manager also uses the Home Manager value of
+`NIXOS_OZONE_WL` for Chromium and Electron wrappers that read it. Set
+`home.sessionVariables.NIXOS_OZONE_WL = "";` to disable the hint for both shell
+and manager launches, or set `systemd.user.sessionVariables.NIXOS_OZONE_WL`
+to choose a separate manager value.
 
 ## Dark GNOME appearance
 

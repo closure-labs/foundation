@@ -24,6 +24,8 @@ series, minor releases may change configuration interfaces.
 
 - Route Ghostty's app menu entry and New Window action through Foundation's nixGL wrapper.
 
+- Recover GNOME dconf activation from stale D-Bus addresses and verify the live GNOME screen-cast and appearance portals during workstation qualification.
+
 - Include the GTK 4 Camera Controls app and launcher with the camera-controls capability.
 
 - Restore selected user Flatpaks that have disappeared from the installation even when routine updates are disabled.
