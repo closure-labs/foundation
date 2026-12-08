@@ -234,6 +234,24 @@ in
         '';
     }
     {
+      name = "selinux-aspect";
+      roots = unique (builtins.concatMap profileRoots [
+        (workstation "finite" "gnome")
+        (workstation "silverblue" "gnome")
+      ]);
+      build = { inputs, pkgs, ... }:
+        let
+          verifier = pkgs.callPackage ../home/selinux/_verifier.nix { };
+        in
+        assert import ../../tests/selinux-aspect.nix { foundation = inputs.self; };
+        pkgs.runCommand "foundation-selinux-aspect" {
+          nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.diffutils pkgs.gnugrep ];
+        } ''
+          bash ${../../tests/selinux-runtime.sh} ${pkgs.lib.getExe verifier}
+          touch "$out"
+        '';
+    }
+    {
       name = "zsh-devops";
       roots = unique (builtins.concatMap profileRoots (map
         (case: case // { capabilities = [ "devops" ]; })

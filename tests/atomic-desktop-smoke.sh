@@ -44,8 +44,5 @@ done
 [[ -n ${seen["/var/lib/flatpak/exports/share"]:-} ]] ||
   fail "the system Flatpak export path is absent from the user manager"
 
-for interface in FileChooser ScreenCast; do
-  busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
-    "org.freedesktop.portal.$interface"
-done
+bash "$tests_dir/desktop-portal-smoke.sh"
 printf 'Active generation: %s\n' "$generation"
