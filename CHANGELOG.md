@@ -6,65 +6,44 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
-- Run Espanso as a Wayland session service and provide `espanso-setup` for interactive first use.
-
 ## [0.6.0] - 2026-12-08
 
-- Install Devenv for the Developer role from the shared Nixpkgs unstable pin so cold profiles can use the standard Nix binary cache.
+### Upgrade notes
 
-- Find the active Home Manager generation across modern and legacy profile layouts so a failed switch can restore it. Plain `foundation home apply` validates the staged profile without evaluating the selection editor.
+- Schema 3 is required for home profiles. Older profiles fail before build or activation with replacement guidance. Follow the [migration guide](https://github.com/closure-labs/foundation/blob/v0.6.0/docs/MIGRATION.md) before updating a schema-2 consumer.
+- Foundation's constructor rejects `extraInputs` that replace Foundation-owned pins. Rename colliding personal inputs or stop forwarding them.
+- `foundation home update --version vX.Y.Z` selects a published, immutable release, verifies its exact revision and tag-push CI, and preserves the pin until you explicitly change it. Consumers tracking `main` can still stage CI-qualified commits, with the reviewed revision and content hash recorded in `flake.lock`.
+- The `0.6.x` series is maintained on `release-0.6`. Each new major or minor line starts at the exact version bump commit that passed main CI. Subsequent patches go through review on their own maintenance branch.
 
-- Keep basic Zsh commands and history search usable when optional tools are missing. Initialize Fzf once through the selected provider and quote filenames inserted by the file picker.
+### Atomic desktops, Wayland and SELinux
 
-- Support using the opt-in Stylix presets directly in a standalone Home Manager configuration.
+- Add workstation presets for Finite, Fedora Silverblue and Bazzite. The strict bootc qualification checks an enforcing SELinux policy, a live Wayland socket, delegated user resource limits, and access to the same persistent Nix store and daemon from the desktop and its user service manager. Bluefin LTS has a separate pilot procedure.
+- Run an advisory SELinux label check on home and existing XDG paths during Home Manager activation. It handles OSTree home symlinks and uses dry-run relabeling. Set `foundation.selinux.enable = false` to opt out.
+- Use `foundation-session` to identify Wayland, X11, or a text session. Bluefin and Bluefin DX prefer Wayland for supported apps and keep inherited `GDK_BACKEND` overrides out of GNOME's portal service.
+- Recover GNOME dconf activation from stale D-Bus addresses and verify GNOME's live ScreenCast and appearance portals during workstation qualification.
+- Keep user cursor themes discoverable by native Wayland apps. When cursor and Ozone preferences are configured, share them with GNOME app launches handled by the user manager.
+- Use Foundation's nixGL wrappers for ChatGPT and Element app-menu and protocol launches and for Ghostty's app menu and New Window action. Remove stale ChatGPT shortcuts.
+- The Support role and `support-tools` capability provide Espanso as a Wayland user service. Run `espanso-setup` to create initial configuration and start it with host-provisioned input device access.
+- Offer opt-in Foundation Slate, Catppuccin Mocha, Gruvbox Dark Hard, Vates Dark, and Darcula Stylix presets for GNOME and standalone Home Manager. Vates Dark uses a lighter violet for GTK text selection.
 
-- Reuse full Nix validation from the main merge queue for eligible pushes of the exact same commit. Focused launcher changes run the relevant `nixgl-wrapper` checks.
+### Home Manager and applications
 
-- Use Foundation's nixGL-wrapped ChatGPT launcher for the app menu and Codex links, and remove stale shortcuts registered by older ChatGPT packages.
+- Find the active Home Manager generation across modern and legacy profile layouts so a failed switch can restore it. Plain `foundation home apply` validates the staged profile without evaluating the selection editor. Cold realization and eligible download retries share a 60-minute deadline.
+- Keep basic Zsh commands and history search usable without optional tools. Initialize Fzf once through the selected provider and quote filenames inserted by the file picker.
+- Group the configuration picker and app catalog by purpose, including a shared Base group. Offer Xinux Software Center to browse and select packages for the current Home Manager profile and its locked Nixpkgs.
+- Install Devenv for the Developer role from the shared unstable Nixpkgs pin to make its standard binary cache available during cold builds.
+- Restore missing selected user Flatpaks even when routine updates are disabled. Keep Bluefin's default provisioning and stock bbrew, ugrep, and uutils-coreutils under OS management, with optional CLI bundles opt-in.
+- Validate 1Password's Firefox and Chromium native messaging setup before desktop activation. Installing or repairing its host helper still requires explicit administrator approval.
+- Add GTK 4 Camera Controls through the `camera-controls` capability and a reversible, explicit system installer for IPU7 WirePlumber policy. The installer skips sudo when the applied policy matches.
+- Add `foundation home bootloader` for boot-path diagnosis. The Dell XPS 13 9350 graphical GRUB console can be installed explicitly or opted into with `foundation.dellGrub.enable = true` on active GRUB. A root-owned receipt lets unchanged updates skip sudo and an explicit verifier checks protected boot files.
+- Add `foundation home storage` for home and Nix store capacity, shared Btrfs subvolume detection, and a JSON report.
 
-- Route Ghostty's app menu entry and New Window action through Foundation's nixGL wrapper.
+### Composition and CI
 
-- Recover GNOME dconf activation from stale D-Bus addresses and verify the live GNOME screen-cast and appearance portals during workstation qualification.
-
-- Include the GTK 4 Camera Controls app and launcher with the camera-controls capability.
-
-- Restore selected user Flatpaks that have disappeared from the installation even when routine updates are disabled.
-
-- Offer Foundation Slate, Catppuccin Mocha and Gruvbox Dark Hard as opt-in Stylix presets for GNOME.
-
-- Add Vates Dark and Darcula presets with readable accents for native GTK applications.
-
-- Add an opt-in storage diagnostic for home and the Nix store, including shared Btrfs subvolume detection and a JSON report.
-
-- Start a `release-X.Y` maintenance line when a major or minor bump passes main CI. Prepare patches on that line and publish immutable `vX.Y.Z` tags for exact-version consumers.
-
-- Offer Xinux Software Center as an optional GTK package browser. Store selections use Foundation's Home Manager generation and its locked Nixpkgs.
-
-- Group the Home Manager application catalog and configuration picker by use, including a shared Base group. Existing profile choices and package providers are unchanged.
-
-- Move Foundation inputs to Tack with independently updateable app groups and opt-in 1Password, Zoom, and AI packages.
-- Set overridable Wayland defaults on Bluefin and Bluefin DX.
-
-- Keep inherited `GDK_BACKEND` overrides out of Bluefin's GNOME portal service so file dialogs and screen sharing remain available. Applications retain their own environment settings.
-- Reject consumer `extraInputs` that replace Foundation-owned pins; unrelated personal inputs and Home Manager module overrides remain supported. Rename colliding personal inputs or stop forwarding them.
-
-- Own IPU7 WirePlumber policy system-wide through an explained privileged installer and standalone flake app. Skip sudo when the owned policy matches, and remove the old private-IPA repair mode.
-- Record applied Dell GRUB policy in a root-owned, readable receipt so unchanged Home Manager updates skip sudo. Add explicit privileged verification for protected boot files.
-
-- Keep Bluefin optional CLI bundles opt-in: its aspect now joins and verifies only the OS-owned default provisioning service, without installing optional packages or defining Homebrew tap trust.
-
-- Stop adding duplicate Nix bbrew, ugrep and uutils-coreutils on Bluefin and Bluefin DX; their inherited stock CLI bundle owns these tools. Preserve explicit personal packages and existing shell/preparation integration. FINite adoption requires a separate Foundation pin update after merge.
-- Enable a graphical GRUB console on EFI OSTree Dell XPS 13 9350 hosts during Home Manager activation, with an explained sudo request, backed-up configuration, an opt-out and an explicit uninstaller.
-
-- Generate new consumers with the public policy-aware customization template, including packaged initializers. Preserve existing personal customization files and symlinks.
-- Keep policy and configuration-root contract tests enabled for focused changes to their shared implementation owners, rather than relying only on default profile evaluations.
-- Align NH’s Home Manager location with the XDG config home and add optional `foundation.configRoot` for a shared explicit path. Preserve runtime CLI overrides and leave existing configuration files in place.
-- Add a typed constructor package policy shared across stable, weekly and unstable Nixpkgs. Unfree packages remain allowed by default; explicit deny and allowlist modes fail clearly without dropping selected services.
-- Advance stable Home Manager and Nixpkgs through their owning modules, with source declarations, lockfile and generated artifacts kept together and restored on update failure. Repair the public generic-x86_64 hardware alias.
-
-- Deliver explicit Foundation updates from `main` without waiting for a version release or maintaining a `latest-release` branch. Consumer locks retain immutable revision and content-hash provenance; staged updates qualify the exact commit, preserve personal inputs and retain build-before-activation recovery. Version tags remain optional milestones.
-
-- Remove legacy home-profile schema-2 readers, catalogs, composition and conversion paths. Home profiles must use schema 3; unsupported persisted profiles fail with replacement guidance before build or activation. See [Migration](docs/MIGRATION.md) before updating an older consumer.
+- Manage Foundation inputs through Tack with independently updateable app groups and opt-in 1Password, Zoom, and AI packages.
+- Generate consumer customizations from the policy-aware public template, including packaged initializers. Align NH and Foundation with the XDG Home Manager configuration path and support a shared explicit `foundation.configRoot`.
+- Share a typed package policy across stable, weekly, and unstable Nixpkgs, with allow, deny, and allowlist modes. Advance stable Home Manager and Nixpkgs through their owning modules and restore declarations and locks on update failure. Repair the public generic x86_64 hardware alias.
+- Reuse full Nix validation from the main merge queue for eligible pushes of the exact checked commit. Retain focused nixGL wrapper, package policy, and configuration-root checks when their implementations change.
 
 
 ## [0.5.1] - 2026-10-27
@@ -184,8 +163,10 @@ series, minor releases may change configuration interfaces.
 - Finite must adopt a reviewed release separately; this release does not change
   the consuming Finite repository.
 
-[Unreleased]: https://github.com/closure-labs/foundation/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/closure-labs/foundation/compare/v0.6.0...release-0.6
 [0.6.0]: https://github.com/closure-labs/foundation/compare/v0.5.1...v0.6.0
+[0.5.1]: https://github.com/closure-labs/foundation/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/closure-labs/foundation/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/closure-labs/foundation/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/closure-labs/foundation/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/closure-labs/foundation/compare/v0.3.2...v0.3.3
