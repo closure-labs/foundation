@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Run Espanso as a Wayland session service and provide `espanso-setup` for interactive first use.
+
 ## [0.6.0] - 2026-12-08
 
 - Install Devenv for the Developer role from the shared Nixpkgs unstable pin so cold profiles can use the standard Nix binary cache.
@@ -21,6 +23,8 @@ series, minor releases may change configuration interfaces.
 - Use Foundation's nixGL-wrapped ChatGPT launcher for the app menu and Codex links, and remove stale shortcuts registered by older ChatGPT packages.
 
 - Route Ghostty's app menu entry and New Window action through Foundation's nixGL wrapper.
+
+- Recover GNOME dconf activation from stale D-Bus addresses and verify the live GNOME screen-cast and appearance portals during workstation qualification.
 
 - Include the GTK 4 Camera Controls app and launcher with the camera-controls capability.
 

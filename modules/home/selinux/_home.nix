@@ -21,7 +21,7 @@ in
   config = lib.mkIf config.foundation.selinux.enable {
     home.activation.foundationSelinux = lib.hm.dag.entryBetween [ "reloadSystemd" ] [ "linkGeneration" ] ''
       if [[ ! -v DRY_RUN ]]; then
-        PATH="/usr/sbin:/usr/bin:/sbin:/bin" ${lib.getExe verifier} \
+        PATH="/usr/sbin:/usr/bin:/sbin:/bin" ${lib.getExe' pkgs.coreutils "timeout"} --kill-after=1s 12s ${lib.getExe verifier} \
           /sys/fs/selinux/enforce ${lib.escapeShellArgs ([ config.home.homeDirectory ] ++ directories)} || \
           warnEcho "Foundation SELinux: could not run the activation check."
       fi

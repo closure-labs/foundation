@@ -63,11 +63,13 @@ class ApplicationDescriptorTests(unittest.TestCase):
     def test_custom_recipes_remain_explicit(self):
         recipes = evaluate(f'''builtins.mapAttrs (_: feature: feature.metadata.application.recipe) {{
             chatgpt = import {ROOT}/modules/apps/chatgpt-desktop/_feature.nix;
+            element = import {ROOT}/modules/apps/element/_feature.nix;
             firefox = import {ROOT}/modules/apps/firefox/_feature.nix;
             ghostty = import {ROOT}/modules/apps/ghostty/_feature.nix;
         }}''')
         self.assertEqual(recipes, {
             "chatgpt": "foundation-chatgpt-desktop",
+            "element": "foundation-element",
             "firefox": "configured-firefox",
             "ghostty": "finite-ghostty",
         })

@@ -36,6 +36,8 @@
       raw =
         if (app.recipe or null) == "foundation-chatgpt-desktop"
         then import ../modules/apps/chatgpt-desktop/_package.nix {package = upstream;}
+        else if (app.recipe or null) == "foundation-element"
+        then import ../modules/apps/element/_package.nix {pkgs = home.pkgs; package = upstream;}
         else upstream;
       expected =
         if app.graphical
