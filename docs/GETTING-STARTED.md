@@ -90,9 +90,10 @@ bash tests/atomic-desktop-smoke.sh --strict
 Use `--strict` for the Finite Wayland and enforcing SELinux qualification too.
 It requires agreement between `getenforce` and the kernel, a Wayland socket
 for the desktop session, the requested CPU, memory and swap limits in a
-transient user scope, and access to `/nix/store` and the local Nix daemon from
-a transient service launched by the user manager. Without `--strict`, the
-probe accepts X11 and reports scope or daemon availability for diagnosis.
+transient user scope, and access to the same `/nix/store` directory and the
+local Nix daemon from a transient service launched by the user manager.
+Without `--strict`, the probe accepts X11 and reports scope or daemon
+availability for diagnosis.
 
 The image or its administrator provisions Nix, mounts the persistent store
 before user services start, and owns SELinux policy and labels. For bootc

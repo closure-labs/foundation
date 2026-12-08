@@ -24,7 +24,7 @@ foundation_desktop_scope() {
 
 foundation_desktop_host_probe() (
   local strict=$1 enforce=$2 store=$3 cgroup_root=$4
-  local script session selinux kernel_mode manager nix status=0
+  local script session selinux kernel_mode manager nix store_identity status=0
   script=$(realpath -e -- "${BASH_SOURCE[0]}")
   unavailable() { printf '%s\n' "$*" >&2; status=1; }
   strict_unavailable() { printf '%s\n' "$*" >&2; if [[ $strict == true ]]; then status=1; fi; }
@@ -70,10 +70,16 @@ foundation_desktop_host_probe() (
       # A scope preserves the caller's mount namespace. Start a separate
       # service from the manager to check the store seen by native user units.
       nix=$(type -P nix) || nix=
-      if [[ $nix != /* ]] || ! timeout --kill-after=2s 15s systemd-run --user --quiet --wait --pipe --collect \
+      store_identity=$(timeout 5s stat -Lc '%d:%i' -- "$store") || store_identity=
+      if [[ $nix != /* || -z $store_identity ]] || ! timeout --kill-after=2s 15s systemd-run --user --quiet --wait --pipe --collect \
         --service-type=exec -p RuntimeMaxSec=10s -p TimeoutStopSec=2s \
-        "$BASH" -c '[[ -d $1 ]] && exec "$2" store info --store daemon --json' \
-        foundation-desktop-store "$store" "$nix"; then
+        "$BASH" -c '
+          if [[ ! -d $1 || $(stat -Lc "%d:%i" -- "$1") != "$3" ]]; then
+            echo "The desktop and user service need to see the same /nix/store directory." >&2
+            exit 1
+          fi
+          exec "$2" store info --store daemon --json
+        ' foundation-desktop-store "$store" "$nix" "$store_identity"; then
         strict_unavailable 'Could not verify the host Nix store and local daemon from a systemd user service.'
       fi
       ;;

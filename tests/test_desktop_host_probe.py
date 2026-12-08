@@ -47,8 +47,8 @@ elif command == "systemd-run":
         assert args[:len(service)] == service
         child = args[len(service):]
         os.environ["MANAGER_SERVICE_STARTED"] = "yes"
-        if os.environ.get("SERVICE_STORE_UNAVAILABLE"):
-            child[-2] += "/nonexistent"
+        if override := os.environ.get("SERVICE_STORE_OVERRIDE"):
+            child[-3] = override
     os.execv(child[0], child)
 else:
     sys.exit(f"Unexpected command: {command}")
@@ -126,11 +126,15 @@ class DesktopHostProbeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
 
     def test_strict_checks_the_store_in_the_managers_mount_namespace(self):
-        result = self.probe(True, SERVICE_STORE_UNAVAILABLE="yes")
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("configured store reachable", result.stdout)
-        self.assertNotIn("local daemon reachable from the user service", result.stdout)
-        self.assertIn("Could not verify the host Nix store and local daemon", result.stderr)
+        other = self.runtime / "different-store"
+        other.mkdir()
+        for store in (other, self.runtime / "missing-store"):
+            with self.subTest(store=store):
+                result = self.probe(True, SERVICE_STORE_OVERRIDE=str(store))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("configured store reachable", result.stdout)
+                self.assertNotIn("local daemon reachable from the user service", result.stdout)
+                self.assertIn("The desktop and user service need to see the same /nix/store directory", result.stderr)
 
     def test_detects_incomplete_or_ineffective_cgroup_delegation(self):
         swap = self.scope / "memory.swap.max"
