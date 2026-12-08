@@ -63,6 +63,8 @@ home-manager switch --flake ~/.config/home-manager
 
 These use the direct build and activation path. Foundation's staged commands also run host preparation and back up consumer files.
 
+On GNOME, activation checks the inherited D-Bus address before applying dconf settings. If the address is missing or stale, it tries the account's live user bus. When neither is reachable, Home Manager can use its private bus. This lets a desktop user reapply settings from SSH while GNOME is running.
+
 For Intel IPU7 cameras, see [Camera diagnosis and repair](CAMERA.md).
 
 ## SELinux hosts
