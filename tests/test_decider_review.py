@@ -58,20 +58,22 @@ class DeciderReviewTests(unittest.TestCase):
             api.assert_called_once()
 
     def test_release_handoff_preserves_the_source_base(self):
-        base = 'release-0.8.4'
+        base = 'release-0.8'
         self.source['base']['ref'] = base
         self.handoff['base']['ref'] = base
         with patch.object(MODULE, 'api', side_effect=[self.source, [], {}, self.handoff]) as api:
             self.assertEqual(self.run_handoff(), URL)
         self.assertEqual(api.call_args_list[1],
                          call(f'repos/{REPO}/pulls?state=open&base={base}&head=closure-labs%3Adecider%2Fpr-63'))
+        self.assertEqual(api.call_args_list[2],
+                         call(f'repos/{REPO}/git/refs', 'POST', {'ref': f'refs/heads/{BRANCH}', 'sha': SHA}))
         self.assertEqual(api.call_args.args[2]['base'], base)
 
     def test_unsupported_release_branch_names_are_rejected_before_writes(self):
-        for base in ('feature', 'release/0.8.4', 'release-0.8', 'release-00.8.4', 'release-0.8.4-rc1'):
+        for base in ('feature', 'release/0.8', 'release-0', 'release-00.8', 'release-0.08', 'release-0.8.4', 'release-0.8-rc1'):
             with self.subTest(base=base), patch.object(MODULE, 'api', return_value=self.source) as api:
                 self.source['base']['ref'] = base
-                with self.assertRaisesRegex(ValueError, 'main or release-X.Y.Z'):
+                with self.assertRaisesRegex(ValueError, r'main or release-MAJOR\.MINOR'):
                     self.run_handoff()
                 api.assert_called_once()
 
@@ -88,7 +90,7 @@ class DeciderReviewTests(unittest.TestCase):
             self.assertEqual(api.call_count, 2)
 
     def test_handoff_for_a_different_base_cannot_be_reused_or_returned(self):
-        self.source['base']['ref'] = 'release-0.8.4'
+        self.source['base']['ref'] = 'release-0.8'
         for result in ([self.handoff], []):
             with self.subTest(existing=bool(result)):
                 responses = [self.source, result] + ([] if result else [{}, self.handoff])

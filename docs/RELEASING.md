@@ -1,48 +1,55 @@
 # Releasing Foundation
 
-Each release has a branch named for its full version, such as `release-0.8.4`, and a matching immutable tag, `v0.8.4`. Use the branch for preparation and review. Consumers that need a specific release use the published tag and lock its commit and Nix content hash. Consumers that follow development can still use `github:closure-labs/foundation/main`.
+Each major and minor series has a maintenance branch. For example, `release-0.5` carries `v0.5.1`, `v0.5.2`, and later patches in that series. A new major or minor version starts its own line, such as `release-0.6` or `release-1.0`. Consumers select the full published tag and lock its commit and Nix content hash. Development consumers can follow `github:closure-labs/foundation/main`.
 
-## 1. Cut a branch
+## 1. Start a release line
 
-Run **Cut release branch** from `main` in GitHub Actions. Enter the full version and the starting ref. Start from `main` for a normal release. Start from an earlier `release-X.Y.Z` branch or `vX.Y.Z` tag for a maintenance release. The workflow creates the new branch once. Subsequent edits go through pull requests against that branch. For an existing version tag, choose that tag as the starting ref to add a matching branch without changing its release.
+To start a new major or minor series, open a PR against `main` that updates `VERSION` and `foundation.json.version` and prepares the corresponding dated changelog section. After the resulting `main` push passes **CI gate**, automation compares the versions before and after that push and creates `release-X.Y` once at the exact commit that passed. Branch creation prepares the line for release review.
 
-For a routine Finite upgrade, the next release must contain the previously accepted Foundation commit. Merge any release-only changes back into `main` before cutting the next regular release, or cut from a branch that already contains them. Carrying the actual commit forward preserves ancestry for downstream verification.
+For bootstrap or deliberate lineage selection, run **Cut release line** from `main` in GitHub Actions. Enter the series, such as `0.5`, or a full version, such as `0.5.1`. Choose `main`, another `release-X.Y` branch, or a published `vX.Y.Z` tag as the starting point. Use the existing tag when creating a line at a historical release. Once the line exists, advance it through reviewed pull requests.
 
 If a maintenance base predates this process, bring the current release and CI workflows forward in the preparation PR. GitHub runs the tag-push workflow from the tagged revision.
 
-## 2. Prepare and validate the branch
+## 2. Prepare and validate a version
 
-1. Update `VERSION` and `foundation.json.version` together in a PR against the new release branch.
+For a patch, use a PR against the existing `release-X.Y` branch. Backport the changes needed for the patch. Dependabot's GitHub Actions updates and automatic Tack proposals target `main`. Carry needed dependency updates to the release line in a reviewed backport.
+
+1. Update `VERSION` and `foundation.json.version` together for the patch.
 2. Move the relevant `Unreleased` entries to a dated `## [X.Y.Z] - YYYY-MM-DD` changelog section. Keep an empty `Unreleased` section and update comparison links.
-3. Review dependency changes, licenses and the setup instructions. Run:
+3. Review dependency changes, licenses and setup instructions. Run the release checks.
 
 ```sh
 nix develop --no-update-lock-file path:.#ci --command bash tests/ci.sh
 bash tests/nix-check.sh
 ```
 
-Merge through normal review and wait for **CI gate** on the resulting release branch commit. If the branch was cut at a commit that already contains all release metadata, the tag workflow supplies full exact-commit CI. Record any physical host and activation checks performed for the release.
+Merge through normal review and wait for **CI gate** on the resulting series commit. CI checks that the version stays in the target branch's series. When a line was cut directly at the reviewed main commit with complete metadata, the tag workflow supplies full exact-commit CI. Record any physical host and activation checks performed for the release.
+
+The next version Finite adopts must contain the Foundation commit it currently accepts. If Finite adopted a release-only commit that a subsequent series needs to carry forward, merge the actual commit into `main` before cutting that line. Backporting the same file changes does not carry the commit ancestry required by the updater.
 
 ## 3. Tag the reviewed branch tip
 
-From a Git checkout of the reviewed release commit, verify its identity and metadata, then create an annotated tag:
+From a Git checkout of the reviewed release commit, verify its identity and metadata, then create an annotated tag.
 
 ```sh
 python3 scripts/release.py --check &&
 release_version=$(cat VERSION) &&
-git fetch origin "refs/heads/release-$release_version" &&
+release_branch="release-${release_version%.*}" &&
+git fetch origin "refs/heads/$release_branch" &&
 test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" &&
 git tag -a "v$release_version" -m "Foundation v$release_version" &&
 git push origin "refs/tags/v$release_version"
 ```
 
-Create a new version and branch for subsequent releases and leave published tags in place.
+Keep published tags in place as the series branch advances.
 
 ## 4. Review and publish the draft
 
-The tag workflow checks that the tag identifies the matching branch tip, runs full CI for that commit, and prepares the GitHub release draft. Review the notes, download the source archive, and run `sha256sum -c SHA256SUMS` before publishing. Keep GitHub release immutability enabled so the published version can be verified downstream.
+The tag workflow checks that the tag identifies a commit on the first-parent history of its release line, runs full CI for that exact commit, and prepares a GitHub release draft with **Latest** off. Review the notes and source archive, and run `sha256sum -c SHA256SUMS` before publishing. Keep GitHub release immutability enabled so the published version can be verified downstream.
 
-For a transient preparation failure, rerun the original **Prepare release** run triggered by pushing the tag while it still matches the reviewed branch tip. Finite and the Foundation home updater use that tag-push run as release evidence. If the tagged source needs a code change, review it through a new version and tag. A maintainer publishes the draft after review.
+For a transient failure, rerun the original **Prepare release** run triggered by the tag push. It can validate the same immutable commit after the branch advances. Finite and the Foundation home updater use that original tag-push run and its **Release validation / CI gate** as release evidence. If review finds that the tagged source needs a code change, prepare a new version and tag.
+
+A maintainer publishes the reviewed draft. Publish an older maintenance line with **Latest** off. For example, run `gh release edit v0.5.2 --draft=false --latest=false`. To designate the current release, select **Set as latest release** when publishing, or pass `--latest` to `gh release edit` alongside `--draft=false`.
 
 ## 5. Adopt the version in Finite
 
@@ -50,4 +57,6 @@ Select a published version from Finite’s Foundation updater and approve the re
 
 ## Repository protections
 
-Require reviewed pull requests and **CI gate** on `main` and `release-*`, with force pushes and deletion blocked. Keep the merge queue on `main`, and use required status checks and up-to-date PR branches for the wildcard release rules. Allow the **Cut release branch** workflow to create new version branches. Restrict creation of `v*` tags to release maintainers and block tag updates. Keep default Actions permissions read-only and grant release jobs write access for their own operations.
+Before cutting the first line, a repository administrator must import the [release branch ruleset](../.github/rulesets/release-lines.json) into GitHub. It requires reviewed pull requests, **CI gate**, and up-to-date PR branches on `release-*` and blocks force pushes and deletion. The cut workflow verifies the active rules before creating a line. Keep the merge queue on `main`.
+
+Import the [version tag ruleset](../.github/rulesets/release-tags.json) to block moves and deletions of `v*` tags. Restrict tag creation to release maintainers. Keep default Actions permissions read-only and grant release jobs write access for their own operations.

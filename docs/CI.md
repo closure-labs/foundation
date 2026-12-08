@@ -96,7 +96,7 @@ reviewer to approve a maintainer-authored PR through GitHub's **Approve** action
 When the maintainer is the only available reviewer, dispatch **Open Decider
 review handoff** from `main` with their original PR number and full head SHA.
 The configured Decider App opens a separate PR at that exact commit against
-the same `main` or `release-X.Y.Z` base. Review
+the same `main` or `release-X.Y` base. Review
 and approve the App-authored PR in GitHub, then close the original once the
 handoff is verified. The workflow leaves approval and merging to humans.
 

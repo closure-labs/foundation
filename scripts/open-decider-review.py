@@ -8,7 +8,7 @@ import subprocess
 from urllib.parse import urlencode
 
 
-RELEASE_BRANCH = re.compile(r'release-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)')
+RELEASE_BRANCH = re.compile(r'release-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)')
 
 
 def api(path, method='GET', payload=None):
@@ -31,7 +31,7 @@ def open_review(repository, number, head, actor, bot):
             or (base != 'main' and not RELEASE_BRANCH.fullmatch(base)) or source['head']['sha'] != head
             or (source['base']['repo'] or {}).get('full_name') != repository
             or (source['head']['repo'] or {}).get('full_name') != repository):
-        raise ValueError('Expected your open, ready, same-repository PR to main or release-X.Y.Z at the supplied SHA')
+        raise ValueError('Expected your open, ready, same-repository PR to main or release-MAJOR.MINOR at the supplied SHA')
 
     branch = f'decider/pr-{number}'
     owner = repository.split('/')[0]

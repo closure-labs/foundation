@@ -30,7 +30,7 @@ series, minor releases may change configuration interfaces.
 
 - Add an opt-in storage diagnostic for home and the Nix store, including shared Btrfs subvolume detection and a JSON report.
 
-- Prepare releases on dedicated `release-X.Y.Z` branches and publish matching immutable tags for exact-version consumers.
+- Start a `release-X.Y` maintenance line when a major or minor bump passes main CI. Prepare patches on that line and publish immutable `vX.Y.Z` tags for exact-version consumers.
 
 - Offer Xinux Software Center as an optional GTK package browser. Store selections use Foundation's Home Manager generation and its locked Nixpkgs.
 

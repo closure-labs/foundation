@@ -55,7 +55,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_plan.py plan
       - name: Run fixtures, workflow lint, and release metadata checks
+        env:
+          FOUNDATION_CI_BRANCH: ${{ github.base_ref || github.ref_name }}
         run: nix develop --no-update-lock-file path:.#ci --command bash tests/ci.sh
+      - name: Record the main push boundary
+        if: github.workflow == 'CI' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.ref == ''
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s\n' "$GITHUB_SHA" "$BEFORE" > "$RUNNER_TEMP/foundation-main-push.txt"
+      - name: Retain the main push boundary for release-line creation
+        if: github.workflow == 'CI' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.ref == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foundation-main-push-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/foundation-main-push.txt
+          if-no-files-found: error
+          retention-days: 30
 
   nix:
     name: Nix build and profile evaluation
