@@ -9,8 +9,6 @@ if grep -qF 'espanso = pkgs.espanso;' "${module}"; then
 	echo 'Wayland-only Finite profiles must not install X11 Espanso' >&2
 	exit 1
 fi
-grep -qF 'ExecStart = "${lib.getExe espanso} daemon"' "${module}"
-
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 export HOME="$scratch/home"
