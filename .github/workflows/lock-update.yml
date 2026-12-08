@@ -51,7 +51,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check-rolling-proposal.py
-      - uses: DeterminateSystems/determinate-nix-action@dc616ff0f765e3d16f5719801515cdfbddd37cd2 # v3.24.4
+      - uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
         if: steps.rolling.outputs.refresh != 'false'
       - name: Resolve input changes with Tack
         if: steps.rolling.outputs.refresh != 'false'

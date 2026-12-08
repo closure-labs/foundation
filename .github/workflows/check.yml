@@ -43,7 +43,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: DeterminateSystems/determinate-nix-action@dc616ff0f765e3d16f5719801515cdfbddd37cd2 # v3.24.4
+      - uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
         with:
           extra-conf: |
             extra-substituters = ${{ vars.FOUNDATION_CACHIX_CACHE && vars.FOUNDATION_CACHIX_PUBLIC_KEY && format('https://{0}.cachix.org', vars.FOUNDATION_CACHIX_CACHE) || '' }}
@@ -99,7 +99,7 @@ jobs:
           CI_FULL: ${{ inputs.full || inputs.ref != '' }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_plan.py queue-proof
-      - uses: DeterminateSystems/determinate-nix-action@dc616ff0f765e3d16f5719801515cdfbddd37cd2 # v3.24.4
+      - uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
         if: steps.queue-proof.outputs.reused != 'true'
         with:
           extra-conf: |
