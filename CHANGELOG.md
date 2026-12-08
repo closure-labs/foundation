@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
 - Install Devenv for the Developer role from the shared Nixpkgs unstable pin so cold profiles can use the standard Nix binary cache.
 
 - Find the active Home Manager generation across modern and legacy profile layouts so a failed switch can restore it. Plain `foundation home apply` validates the staged profile without evaluating the selection editor.
@@ -178,7 +180,8 @@ series, minor releases may change configuration interfaces.
 - Finite must adopt a reviewed release separately; this release does not change
   the consuming Finite repository.
 
-[Unreleased]: https://github.com/closure-labs/foundation/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/closure-labs/foundation/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/closure-labs/foundation/compare/v0.5.1...v0.6.0
 [0.4.1]: https://github.com/closure-labs/foundation/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/closure-labs/foundation/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/closure-labs/foundation/compare/v0.3.2...v0.3.3
