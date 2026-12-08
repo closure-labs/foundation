@@ -13,6 +13,7 @@ let
       expectedPackage = pkgs.callPackage ../modules/home/desktop-session/_package.nix { };
       installed = builtins.filter (package: pkgs.lib.getName package == "foundation-session")
         config.home.packages;
+      espanso = config.systemd.user.services.espanso;
     in
     assert builtins.filter (id: id == "home/desktop-session") config.foundation.featureIds == [ "home/desktop-session" ]
       || throw "${name} must select the desktop session aspect once";
@@ -24,8 +25,15 @@ let
       "XDG_SESSION_TYPE"
       "MOZ_ENABLE_WAYLAND"
     ] || throw "${name} must leave session detection to the runtime";
-    assert name != "finite" || config.systemd.user.services.espanso.Unit.ConditionEnvironment == "!XDG_SESSION_TYPE=x11"
-      || throw "The selected Wayland Espanso service must skip known X11 sessions";
+    assert name != "finite" || (
+      espanso.Unit.After == [ "graphical-session-pre.target" ]
+      && espanso.Unit.PartOf == [ "graphical-session.target" ]
+      && espanso.Install.WantedBy == [ "graphical-session.target" ]
+      && espanso.Unit.ConditionEnvironment == [ "WAYLAND_DISPLAY" "!XDG_SESSION_TYPE=x11" ]
+      && espanso.Service.Type == "exec"
+      && espanso.Service.ExecStart == [ "${pkgs.lib.getExe pkgs.espanso-wayland} daemon" ]
+      && pkgs.lib.hasSuffix "/bin/espanso-setup --check" espanso.Service.ExecCondition
+    ) || throw "Espanso must run as a foreground daemon in configured Wayland sessions";
     assert name != "bluefin" || (
       !(config.systemd.user.sessionVariables ? MOZ_ENABLE_WAYLAND)
       && config.systemd.user.sessionVariables.NIXOS_OZONE_WL == "1"
