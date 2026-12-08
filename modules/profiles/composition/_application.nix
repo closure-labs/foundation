@@ -28,6 +28,8 @@
     then licensed.override {targetPkgs = p: [p.gnome-settings-daemon];}
     else if (app.recipe or null) == "foundation-chatgpt-desktop"
     then import ../../apps/chatgpt-desktop/_package.nix {package = licensed;}
+    else if (app.recipe or null) == "foundation-element"
+    then import ../../apps/element/_package.nix { inherit pkgs; package = licensed; }
     else licensed;
   wrapped = if app.graphical then config.lib.nixGL.wrap configured else configured;
   package = if app.removeIconBuildFiles or false then
