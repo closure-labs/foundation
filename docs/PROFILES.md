@@ -21,7 +21,7 @@ Use `finite` on both Finite editions, `bluefin` and `bluefin-dx` on the matching
 | Personal | `creative` | Pinta and Gradia image editing |
 | Personal | `gaming` | GNOME Chess and its engine |
 
-Combine roles with comma-separated IDs, such as `developer,creative` or `family,media`. Roles do not connect accounts, choose sync folders, download games or configure servers. The Support role's Espanso backend needs administrator-managed keyboard access on the host.
+Combine roles with comma-separated IDs, such as `developer,creative` or `family,media`. Roles do not connect accounts, choose sync folders, download games or configure servers. The Support role uses host-managed keyboard access for Espanso. [Set up and diagnose Espanso](ESPANSO.md)
 
 The Developer role installs Devenv from Foundation's locked Nixpkgs unstable channel. Personal modules can still access the separate upstream pin through `inputs.devenv`.
 
