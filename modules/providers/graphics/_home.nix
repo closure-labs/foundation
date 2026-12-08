@@ -4,6 +4,8 @@
   lib,
   ...
 }: {
+  imports = [ ./_nixgl.nix ];
+
   fonts.fontconfig.enable = true;
 
   # Generic Linux sets XCURSOR_PATH, which replaces libwayland's default
