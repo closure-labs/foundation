@@ -1,9 +1,19 @@
+foundation_dconf_bus_responds() {
+  "$1" 1s "$2" --bus="$3" --reply-timeout=250 --print-reply \
+    --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetId >/dev/null 2>&1
+}
+
 foundation_use_dconf_bus() {
-  if [[ -v DRY_RUN || -n ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+  if [[ -v DRY_RUN ]]; then
     return 0
   fi
 
-  # Keep Home Manager's private-session fallback when the user bus is absent.
+  local inherited=${DBUS_SESSION_BUS_ADDRESS:-}
+  if [[ -n $inherited ]] && foundation_dconf_bus_responds "$1" "$2" "$inherited"; then
+    return 0
+  fi
+
+  # A stale inherited address also prevents Home Manager's private-bus fallback.
   unset DBUS_SESSION_BUS_ADDRESS
   local runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
   local socket="$runtime_dir/bus"
@@ -23,8 +33,7 @@ foundation_use_dconf_bus() {
   address="unix:path=$address"
 
   # An owned socket can be stale or inaccessible to this activation.
-  if "$1" 1s "$2" --bus="$address" --reply-timeout=250 --print-reply \
-      --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetId >/dev/null 2>&1; then
+  if [[ $address != "$inherited" ]] && foundation_dconf_bus_responds "$1" "$2" "$address"; then
     export DBUS_SESSION_BUS_ADDRESS="$address"
   fi
 }
