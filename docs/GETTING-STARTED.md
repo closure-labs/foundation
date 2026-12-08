@@ -80,14 +80,31 @@ It is a candidate for the pilot. Verify it through the upstream image trust
 policy before installing it.
 
 ```sh
-bash tests/desktop-host-probe.sh
+bash tests/desktop-host-probe.sh --strict
 nix run path:.#home-profile -- --foundation bluefin --format json > "$HOME/foundation-profile.json"
 nix run path:.#home-init -- --profile "$HOME/foundation-profile.json" --check
 nix run path:.#home-init -- --profile "$HOME/foundation-profile.json"
-bash tests/atomic-desktop-smoke.sh
+bash tests/atomic-desktop-smoke.sh --strict
 ```
 
-The probe reports OS identity, SELinux mode, Nix connectivity and the user manager's available cgroup controllers. The `bluefin` preset exercises the current Classic integration, including its inherited Brew and Fzf requirements. Record any prerequisite failure against that exact LTS image. Use the reapply, reboot, rollback and portal checks above to complete the pilot. The qualification evidence applies to the tested image and account configuration. [Bluefin LTS upstream](https://docs.projectbluefin.io/lts/)
+Use `--strict` for the Finite Wayland and enforcing SELinux qualification too.
+It requires agreement between `getenforce` and the kernel, a Wayland socket
+for the desktop session, the requested CPU, memory and swap limits in a
+transient user scope, and access to `/nix/store` and the local Nix daemon from
+a transient service launched by the user manager. Without `--strict`, the
+probe accepts X11 and reports scope or daemon availability for diagnosis.
+
+The image or its administrator provisions Nix, mounts the persistent store
+before user services start, and owns SELinux policy and labels. For bootc
+qualification, record the booted image and repeat the checks after reboot,
+upgrade, and OS rollback. Test Home Manager generation rollback separately and
+launch a managed app in the graphical session after each change. Exercise the
+file picker and screen capture in that session.
+
+The `bluefin` preset exercises the current Classic integration, including its
+inherited Brew and Fzf requirements. Record any prerequisite failure against
+that exact LTS image. The qualification evidence applies to the tested image
+and account configuration. [Bluefin LTS upstream](https://docs.projectbluefin.io/lts/)
 
 ## Use a source checkout
 

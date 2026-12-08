@@ -35,19 +35,6 @@ if ! IFS= read -rd '' home_directory < <("$coreutils/realpath" -ez -- "$home_dir
   exit 0
 fi
 
-# Policy agreement alone can miss a fallback context on the account root.
-if command -v stat >/dev/null &&
-  context=$("$coreutils/timeout" 2s stat -c '%C' -- "$home_directory" 2>/dev/null); then
-  case $context in
-    *:default_t:*|*:unlabeled_t:*) report "home directory has a fallback context ($context)" ;;
-  esac
-fi
-
-if ! command -v restorecon >/dev/null; then
-  report "host restorecon is unavailable; skipping the policy comparison"
-  exit 0
-fi
-
 directories=("$home_directory")
 for directory in "$@"; do
   [[ -d $directory ]] || continue
@@ -56,6 +43,34 @@ for directory in "$@"; do
     directories+=("$resolved")
   fi
 done
+
+# Even if restorecon agrees with installed policy, an OSTree home mapping
+# regression can leave the account or its activation directories with a
+# fallback context. Fetch the actual contexts in one bounded operation.
+if command -v stat >/dev/null; then
+  if observed=$("$coreutils/timeout" --kill-after=1s 2s stat -c '%C' -- "${directories[@]}" 2>/dev/null); then
+    mapfile -t contexts <<<"$observed"
+    if [[ ${#contexts[@]} == "${#directories[@]}" ]]; then
+      for index in "${!contexts[@]}"; do
+        case ${contexts[index]} in
+          *:default_t:*|*:unlabeled_t:*)
+            printf -v directory '%q' "${directories[index]}"
+            report "fallback context on $directory (${contexts[index]})"
+            ;;
+        esac
+      done
+    else
+      report 'host stat did not report one context per activation directory'
+    fi
+  else
+    report 'host stat could not read the actual activation directory contexts'
+  fi
+fi
+
+if ! command -v restorecon >/dev/null; then
+  report "host restorecon is unavailable; skipping the policy comparison"
+  exit 0
+fi
 
 # restorecon expands arguments with libc glob even when passed after `--`.
 # Escape them so unusual but valid XDG directory names stay literal.
@@ -70,6 +85,6 @@ done
 
 # A bounded dry run reports policy differences without touching labels or
 # recursing through user data, managed symlinks, or the Nix store.
-if ! "$coreutils/timeout" 5s restorecon -n -v -- "${directories[@]}"; then
+if ! "$coreutils/timeout" --kill-after=1s 5s restorecon -n -v -- "${directories[@]}"; then
   report "host restorecon could not complete the label check"
 fi
