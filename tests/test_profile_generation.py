@@ -68,6 +68,7 @@ class ProfileGeneration(unittest.TestCase):
 
     def test_workstation_platforms_supply_desktop_defaults_independently_of_roles(self):
         for foundation, desktop in (("finite", "gnome"), ("bluefin", "gnome"), ("bluefin-dx", "gnome"),
+                                    ("bluefin-gnomeos", "gnome"),
                                     ("silverblue", "gnome"), ("bazzite", "kde")):
             with self.subTest(foundation=foundation):
                 value = home.generate_profile(options(foundation=foundation, roles="developer",
