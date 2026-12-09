@@ -259,6 +259,7 @@ in
           (workstation "finite" "gnome")
           (workstation "bluefin" "gnome")
           (workstation "bluefin-dx" "gnome")
+          (workstation "bluefin-gnomeos" "gnome")
           (workstation "silverblue" "gnome")
           (workstation "bazzite" "kde")
         ]));

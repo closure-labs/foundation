@@ -38,6 +38,13 @@ def main():
         assert actual["desktopProviders"]["refine"] == ("nix" if gnome else None)
         assert actual["preparation"] == (value["foundation"] in ("bluefin", "bluefin-dx", "finite"))
         assert actual["determinateModule"] == (value["foundation"] == "finite")
+        assert actual["gnomeosModule"] == (value["foundation"] == "bluefin-gnomeos")
+        if name == "bluefin-gnomeos-desktop":
+            assert actual["hostNix"]
+            assert actual["desktopProviders"]["ghostty"] == "host"
+            assert actual["hostDeclarations"] == ["host:ghostty"]
+            assert not any("ghostty" in package for package in actual["packageNames"])
+            assert "ghostty/config.ghostty" in actual["files"]
         if name in ("bazzite-desktop", "bazzite-hybrid"):
             assert actual["desktopProviders"]["steam"] == actual["desktopProviders"]["lutris"] == "host"
             assert actual["hostDeclarations"] == ["host:lutris", "host:steam"]

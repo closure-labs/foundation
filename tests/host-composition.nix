@@ -20,9 +20,11 @@ in {
   environment = c.home.sessionVariables;
   services = builtins.attrNames c.systemd.user.services;
   determinateModule = builtins.elem "providers/determinate" c.foundation.featureIds;
+  gnomeosModule = builtins.elem "hosts/os/gnomeos" c.foundation.featureIds;
+  hostNix = c.nix.package == null;
   preparation = home.pkgs.lib.hasInfix "foundation-prepare" c.home.extraBuilderCommands;
   packageNames = map home.pkgs.lib.getName c.home.packages;
-  desktopProviders = home.pkgs.lib.genAttrs [ "extension-manager" "refine" "steam" "lutris" ] (
+  desktopProviders = home.pkgs.lib.genAttrs [ "extension-manager" "refine" "steam" "lutris" "ghostty" ] (
     name: composition.applications.${name}.provider or null
   );
   hostDeclarations = builtins.filter (home.pkgs.lib.hasPrefix "host:") composition.declarations;

@@ -146,6 +146,17 @@
     }
   },
   "hosts": {
+    "bluefin-gnomeos-desktop": {
+      "schema": 3,
+      "foundation": "bluefin-gnomeos",
+      "roles": ["developer"],
+      "packages": [],
+      "identity": {
+        "username": "dale",
+        "homeDirectory": "/home/dale"
+      },
+      "host": {"formFactor": "desktop"}
+    },
     "silverblue-desktop": {
       "schema": 3,
       "foundation": "silverblue",

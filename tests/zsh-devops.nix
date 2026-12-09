@@ -34,7 +34,7 @@ let
       home.config.programs.zsh.initContent;
   stockHomes = map devops [ "bluefin" "bluefin-dx" "finite" ];
   silverblue = devops "silverblue";
-  managedHomes = [ silverblue (devops "bazzite") ];
+  managedHomes = [ silverblue (devops "bazzite") (devops "bluefin-gnomeos") ];
   noDevops = mkHome "silverblue" [ ] [ ];
   disabled = mkHome "silverblue" [ "devops" ] [ { programs.fzf.enable = false; } ];
   explicit = mkHome "bluefin" [ "devops" ] [ { programs.fzf.enable = true; } ];
