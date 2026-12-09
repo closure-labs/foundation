@@ -480,6 +480,8 @@ def observed_workstation():
     release = read_os_release()
     image = release.get("VARIANT_ID")
     platform = release.get("ID")
+    if platform == "bluefin-dakota":
+        return "bluefin-gnomeos"
     if platform == "bazzite" or image in {"bazzite", "bazzite-dx"}:
         return "bazzite"
     if platform == "bluefin" or image in {"bluefin", "bluefin-dx"}:
