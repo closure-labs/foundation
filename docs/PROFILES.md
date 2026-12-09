@@ -4,7 +4,11 @@ Roles provide useful defaults. Capabilities add specific tools. Hardware setting
 
 New profiles use schema 3. Every schema-3 home includes browser, credential and editor essentials plus desktop utilities. Shared applications are installed once even when several selections need them. For older profiles, see [Migration](MIGRATION.md).
 
-Use `finite` on both Finite editions, `bluefin` and `bluefin-dx` on the matching Bluefin Classic images, `silverblue` on Fedora Silverblue, and `bazzite` for Bazzite Desktop. Existing Finite profiles using the matching Bluefin lineage remain valid. The Developer role is available on every workstation preset and can also be used on Finite Dev.
+Use `bluefin-gnomeos` on GNOME OS-based Bluefin or Finite built on it. Use
+`finite` on Fedora-based Finite, `bluefin` or `bluefin-dx` on the matching
+Bluefin Classic image, `silverblue` on Fedora Silverblue, and `bazzite` on
+Bazzite Desktop. Existing Fedora-based Finite profiles using their matching
+Bluefin lineage remain valid. The Developer role is available on every preset.
 
 ## Choose roles
 

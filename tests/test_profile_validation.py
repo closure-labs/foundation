@@ -144,6 +144,23 @@ class StagedValidationTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "running Finite image"):
                             home.validate_runtime_profile({**self.value, "foundation": wrong}, self.catalog)
 
+    def test_gnomeos_finite_requires_its_own_profile(self):
+        home.write_json(self.running, {"profile": "finite-gnomeos", "foundation": "bluefin-gnomeos",
+                                       "hardware": "generic-x86_64"})
+        home.validate_runtime_profile({**self.value, "foundation": "bluefin-gnomeos"}, self.catalog)
+        for wrong in ("finite", "bluefin", "bluefin-dx"):
+            with self.assertRaisesRegex(ValueError, "running Finite image"):
+                home.validate_runtime_profile({**self.value, "foundation": wrong}, self.catalog)
+
+    def test_gnomeos_bluefin_does_not_report_classic(self):
+        output = io.StringIO()
+        release = {"ID": "bluefin-dakota", "VARIANT_ID": "bluefin"}
+        with patch.object(home, "read_os_release", return_value=release), contextlib.redirect_stderr(output):
+            home.validate_runtime_profile({**self.value, "foundation": "bluefin-gnomeos"}, self.catalog)
+            self.assertEqual(output.getvalue(), "")
+            home.validate_runtime_profile(self.value, self.catalog)
+        self.assertIn("detected host is bluefin-gnomeos", output.getvalue())
+
     def test_stock_platform_and_desktop_detection_is_advisory(self):
         output = io.StringIO()
         with patch.object(home, "read_os_release", return_value={"ID": "fedora", "VARIANT_ID": "silverblue"}), \

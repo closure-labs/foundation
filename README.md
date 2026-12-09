@@ -4,7 +4,7 @@
 
 Foundation manages your applications, shell and desktop settings with Nix Home Manager. Combine work and personal roles, add the tools you need, and keep your choices in a small configuration you own.
 
-**Finite** is Foundation's reference x86_64 workstation. Foundation also provides presets for Bluefin Classic, Fedora Silverblue and Bazzite Desktop. It manages your home environment. The operating system owns drivers, firmware, host Nix and system services.
+**Finite** is Foundation's reference x86_64 workstation. Foundation also provides presets for GNOME OS-based Bluefin, Bluefin Classic, Fedora Silverblue and Bazzite Desktop. It manages your home environment. The operating system owns drivers, firmware, host Nix and system services.
 
 ## What you get
 
@@ -33,7 +33,13 @@ nix run github:closure-labs/foundation/main#home-init -- \
   --profile "$HOME/foundation-profile.json"
 ```
 
-Choose `finite`, `bluefin`, `bluefin-dx`, `silverblue`, or `bazzite` to match your image. Both Finite editions use `finite`. Add `--roles developer` for Foundation's development tools on any preset. Initialization creates `~/.config/home-manager`, refuses to replace an existing configuration, and runs any preparation required by the selected image before activation.
+Use `bluefin-gnomeos` for GNOME OS-based Bluefin, including a Finite image based
+on it. Use `finite` for Fedora-based Finite, `bluefin` for Bluefin Classic,
+`bluefin-dx` for Classic DX, `silverblue` for Fedora Silverblue, or `bazzite` for
+Bazzite Desktop. Add `--roles developer` for Foundation's development tools.
+On GNOME OS-based Bluefin, that role configures the image's Ghostty.
+Initialization creates `~/.config/home-manager`, refuses to replace an existing
+configuration, and runs image-specific preparation before activation when needed.
 
 Follow [Getting started](docs/GETTING-STARTED.md) for prerequisites, hardware choices and checkout-based setup.
 
