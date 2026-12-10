@@ -19,6 +19,11 @@ let
     softwarePackages = [ "hello" ];
   };
   developerProfile = profile // { roles = [ "developer" ]; };
+  gnomeosDeveloperProfile = (workstation "bluefin-gnomeos" "gnome") // {
+    roles = [ "developer" ];
+    capabilities = [ ];
+    packages = [ ];
+  };
   gamingProfile = profile // { foundation = "bazzite"; roles = [ "gaming" ]; };
 in
 {
@@ -248,6 +253,25 @@ in
           nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.diffutils pkgs.gnugrep ];
         } ''
           bash ${../../tests/selinux-runtime.sh} ${pkgs.lib.getExe verifier}
+          touch "$out"
+        '';
+    }
+    {
+      name = "gnomeos-developer-tools";
+      roots = profileRoots gnomeosDeveloperProfile;
+      build = { api, pkgs, ... }:
+        let
+          home = api.mkHomeConfiguration { profile = gnomeosDeveloperProfile; };
+          installed = name: pkgs.lib.findFirst
+            (package: pkgs.lib.getName package == name)
+            (throw "GNOME OS Developer profile is missing ${name}")
+            home.config.home.packages;
+        in
+        pkgs.runCommand "foundation-gnomeos-developer-tools" { } ''
+          ${pkgs.lib.getExe' (installed "devcontainer") "devcontainer"} --version
+          ${pkgs.lib.getExe' (installed "podman-compose") "podman-compose"} --help >/dev/null
+          ${pkgs.lib.getExe' (installed "just") "just"} --version
+          ${pkgs.lib.getExe' (installed "uv") "uv"} --version
           touch "$out"
         '';
     }

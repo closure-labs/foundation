@@ -26,6 +26,7 @@ in
     // {
       profileSchema = 3;
       packageGroups = grouping.groups;
+      inherit (contract) hostRoleCapabilities;
       capabilities = builtins.mapAttrs (name: cap: cap // {
         group = grouping.capabilityGroups.${name};
       }) contract.capabilities;
