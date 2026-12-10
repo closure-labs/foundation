@@ -63,7 +63,7 @@ class DraftContractTests(unittest.TestCase):
             "graphical": False, "input": "nixpkgs-unstable", "provider": "nix",
         })
 
-    def test_gnomeos_developer_adds_tools_without_writing_implicit_choices(self):
+    def test_gnomeos_developer_defers_host_tools_without_writing_implicit_choices(self):
         defaults = ["container-development", "project-tools"]
         tools = {"devcontainer", "podman-compose", "just", "uv"}
         developer = run_draft("resolve", draft(foundation="bluefin-gnomeos", roles=["developer"]))
@@ -71,11 +71,20 @@ class DraftContractTests(unittest.TestCase):
         self.assertTrue(set(defaults).issubset(developer["effectiveCapabilities"]))
         self.assertTrue(tools.issubset(developer["applicationIds"]))
         self.assertNotIn("podman", developer["applicationIds"])
+        for tool in ("devcontainer", "just"):
+            self.assertEqual(developer["applications"][tool]["declaration"], f"host:{tool}")
+        for tool in ("podman-compose", "uv"):
+            self.assertEqual(developer["applications"][tool]["declaration"], f"nix:nixpkgs:{tool}")
 
         explicit = run_draft("resolve", draft(foundation="bluefin-gnomeos", roles=["developer"],
                                               capabilities=defaults, packages=["uv"]))
         self.assertEqual(explicit["effectiveCapabilities"], developer["effectiveCapabilities"])
         self.assertEqual(explicit["declarations"], developer["declarations"])
+
+        for foundation, provider in (("bluefin-gnomeos", "host"), ("bluefin-dx", "nix")):
+            selected = run_draft("resolve", draft(foundation=foundation, capabilities=defaults))
+            for tool in ("devcontainer", "just"):
+                self.assertEqual(selected["applications"][tool]["provider"], provider)
 
         for value in (draft(foundation="bluefin-gnomeos"),
                       draft(foundation="bluefin-gnomeos", roles=["support"]),

@@ -29,21 +29,25 @@ Combine roles with comma-separated IDs, such as `developer,creative` or `family,
 
 The Developer role installs Devenv from Foundation's locked Nixpkgs unstable channel. Personal modules can still access the separate upstream pin through `inputs.devenv`.
 
-On `bluefin-gnomeos`, Developer also enables **Container development**
-(`devcontainer`, `podman-compose`) and **Project tools** (`just`, `uv`).
+On `bluefin-gnomeos`, the Developer role adds `podman-compose` and `uv`.
+Dakota provides Podman and `just`. To install the Dev Container CLI and grant
+host developer access, use Developer Mode in [Bluefin Control Center](https://docs.projectbluefin.io/control-center/#features)
+or open it with `chairlift --dx-mode`. The group changes take effect at your
+next login. Control Center also manages the optional Docker and virtualization
+setup.
+
 After activation, run `podman info` in your session to check the host's Podman
 engine. In a trusted project with a `.devcontainer/devcontainer.json`, start
-the development environment with the host engine:
+the development environment with Podman and select `podman-compose` for this run:
 
 ```sh
-devcontainer up --workspace-folder . --docker-path podman --docker-compose-path podman-compose
+PODMAN_COMPOSE_PROVIDER="$(command -v podman-compose)" \
+  devcontainer up --workspace-folder . --docker-path /usr/bin/podman --docker-compose-path podman-compose
 ```
 
-For a Compose project, run `podman-compose up` from its directory. Use
-[Bluefin Control Center](https://docs.projectbluefin.io/control-center/) for
-Docker, Incus, virtualization, and permissions managed by the operating
-system. The two capabilities are also available in the Development group
-for users who want to select them separately.
+The Development group also lets you select **Container development** or
+**Project tools** separately. On other presets these capabilities supply
+`devcontainer` and `podman-compose`, or `just` and `uv`, respectively.
 
 ## Add capabilities and packages
 

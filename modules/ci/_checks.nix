@@ -262,15 +262,18 @@ in
       build = { api, pkgs, ... }:
         let
           home = api.mkHomeConfiguration { profile = gnomeosDeveloperProfile; };
-          installed = name: pkgs.lib.findFirst
+          selected = name: pkgs.lib.findFirst
             (package: pkgs.lib.getName package == name)
-            (throw "GNOME OS Developer profile is missing ${name}")
+            null
             home.config.home.packages;
+          installed = name:
+            let package = selected name;
+            in if package == null then throw "GNOME OS Developer profile is missing ${name}" else package;
         in
+        assert selected "devcontainer" == null && selected "just" == null
+          || throw "GNOME OS Developer profile duplicates host-owned tools";
         pkgs.runCommand "foundation-gnomeos-developer-tools" { } ''
-          ${pkgs.lib.getExe' (installed "devcontainer") "devcontainer"} --version
           ${pkgs.lib.getExe' (installed "podman-compose") "podman-compose"} --help >/dev/null
-          ${pkgs.lib.getExe' (installed "just") "just"} --version
           ${pkgs.lib.getExe' (installed "uv") "uv"} --version
           touch "$out"
         '';
