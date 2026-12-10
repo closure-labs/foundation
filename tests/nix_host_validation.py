@@ -45,6 +45,7 @@ def main():
             assert actual["hostDeclarations"] == ["host:ghostty"]
             assert not any("ghostty" in package for package in actual["packageNames"])
             assert "ghostty/config.ghostty" in actual["files"]
+            assert {"devcontainer", "podman-compose", "just", "uv"}.issubset(actual["packageNames"])
         if name in ("bazzite-desktop", "bazzite-hybrid"):
             assert actual["desktopProviders"]["steam"] == actual["desktopProviders"]["lutris"] == "host"
             assert actual["hostDeclarations"] == ["host:lutris", "host:steam"]

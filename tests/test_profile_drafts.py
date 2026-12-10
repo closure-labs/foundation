@@ -63,6 +63,27 @@ class DraftContractTests(unittest.TestCase):
             "graphical": False, "input": "nixpkgs-unstable", "provider": "nix",
         })
 
+    def test_gnomeos_developer_adds_tools_without_writing_implicit_choices(self):
+        defaults = ["container-development", "project-tools"]
+        tools = {"devcontainer", "podman-compose", "just", "uv"}
+        developer = run_draft("resolve", draft(foundation="bluefin-gnomeos", roles=["developer"]))
+        self.assertEqual(developer["profile"]["capabilities"], [])
+        self.assertTrue(set(defaults).issubset(developer["effectiveCapabilities"]))
+        self.assertTrue(tools.issubset(developer["applicationIds"]))
+        self.assertNotIn("podman", developer["applicationIds"])
+
+        explicit = run_draft("resolve", draft(foundation="bluefin-gnomeos", roles=["developer"],
+                                              capabilities=defaults, packages=["uv"]))
+        self.assertEqual(explicit["effectiveCapabilities"], developer["effectiveCapabilities"])
+        self.assertEqual(explicit["declarations"], developer["declarations"])
+
+        for value in (draft(foundation="bluefin-gnomeos"),
+                      draft(foundation="bluefin-gnomeos", roles=["support"]),
+                      draft(foundation="bluefin-dx", roles=["developer"])):
+            result = run_draft("resolve", value)
+            self.assertTrue(set(defaults).isdisjoint(result["effectiveCapabilities"]))
+            self.assertTrue(tools.isdisjoint(result["applicationIds"]))
+
     def test_shared_capabilities_and_applications_are_deduplicated(self):
         actual = run_draft("resolve", draft(roles=["trainer", "family", "creative"], capabilities=["office", "image-editing"]))
         self.assertEqual(actual["applicationIds"].count("libreoffice"), 1)

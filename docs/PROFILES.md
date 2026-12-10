@@ -29,6 +29,22 @@ Combine roles with comma-separated IDs, such as `developer,creative` or `family,
 
 The Developer role installs Devenv from Foundation's locked Nixpkgs unstable channel. Personal modules can still access the separate upstream pin through `inputs.devenv`.
 
+On `bluefin-gnomeos`, Developer also enables **Container development**
+(`devcontainer`, `podman-compose`) and **Project tools** (`just`, `uv`).
+After activation, run `podman info` in your session to check the host's Podman
+engine. In a trusted project with a `.devcontainer/devcontainer.json`, start
+the development environment with the host engine:
+
+```sh
+devcontainer up --workspace-folder . --docker-path podman --docker-compose-path podman-compose
+```
+
+For a Compose project, run `podman-compose up` from its directory. Use
+[Bluefin Control Center](https://docs.projectbluefin.io/control-center/) for
+Docker, Incus, virtualization, and permissions managed by the operating
+system. The two capabilities are also available in the Development group
+for users who want to select them separately.
+
 ## Add capabilities and packages
 
 Examples of capabilities you can add without selecting another role:
@@ -47,7 +63,8 @@ Examples of capabilities you can add without selecting another role:
 `foundation home configure` groups both the packages and capability pickers
 by use. For example, **Office** includes the Mail capability (Thunderbird)
 and Presentations (Marp); **Media** includes VLC, OBS and Kdenlive; and
-**Development** includes command-line choices such as Jujutsu and uv.
+**Development** includes command-line choices such as Jujutsu and uv, and
+capabilities for containers and project tooling.
 **Base** lists shared applications such as Firefox, Neovim and Bitwarden. It
 also identifies desktop-specific defaults. The GNOME desktop adds Extension
 Manager and Refine.

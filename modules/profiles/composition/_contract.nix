@@ -18,10 +18,12 @@
     (builtins.attrNames features)));
   hostApplications = builtins.mapAttrs (_: foundation:
     features.${foundation.osFeature}.metadata.hostApplications or []) catalog.foundationsByName;
+  hostRoleCapabilities = builtins.mapAttrs (_: foundation:
+    features.${foundation.osFeature}.metadata.roleCapabilities or {}) catalog.foundationsByName;
   base = features."home/base".metadata;
 in {
   schema = 1; profileSchema = 3; status = "draft";
-  inherit applications roles capabilities desktopApplications hostApplications;
+  inherit applications roles capabilities desktopApplications hostApplications hostRoleCapabilities;
   inherit (base) commonCapabilities infrastructure graphics;
   optionalPackages = builtins.listToAttrs (map (name: { inherit name; value = name; }) catalog.packageNames);
 }

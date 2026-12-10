@@ -19,8 +19,8 @@ let
     creative = { label = "Creative"; order = 30; capabilities = [ "image-editing" "painting" "modeling" ]; };
     development = {
       label = "Development"; order = 40;
-      capabilities = [ "development" "devops" ];
-      standalone = [ "herdr" "jj" "lazygit" "uv" ];
+      capabilities = [ "development" "devops" "container-development" "project-tools" ];
+      standalone = [ "herdr" "jj" "lazygit" ];
     };
     support = {
       label = "IT and support"; order = 50;
