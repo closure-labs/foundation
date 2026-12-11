@@ -9,10 +9,17 @@ Use an x86_64 desktop account, a graphical session, and Nix with `nix-command` a
 | Preset | Image and setup |
 | --- | --- |
 | `finite` | Fedora-based Finite and Finite Dev. The image owns the persistent Nix store and first-login setup. |
-| `bluefin-gnomeos` | GNOME OS-based Bluefin. Use a persistent host Nix runtime provided by the image or provisioned separately. The Developer role configures the image's Ghostty. |
+| `bluefin-gnomeos` | GNOME OS-based Bluefin and images built on it. Requires a persistent host-visible Nix store and daemon. The Developer role configures the image's Ghostty. |
 | `bluefin` / `bluefin-dx` | Bluefin Classic and existing Classic DX images. Provision host-visible Nix and retain Bluefin's stock Brew setup at `/home/linuxbrew/.linuxbrew`. |
 | `silverblue` | Fedora Silverblue GNOME. Provision host-visible Nix with SELinux enforcing. The profile has no Homebrew prerequisite. |
 | `bazzite` | Bazzite KDE Desktop Mode. Provision host-visible Nix and retain the image's gaming runtime. Gaming Mode and physical GPU variants require separate validation. |
+
+The public Finite GNOME pilot installs stock Dakota. Its optional Nix kit
+provides shared command-line access in a private mount namespace. Native Home
+Manager activation needs `/nix/store` and the local Nix daemon to be reachable
+from the GNOME session and its systemd user manager. Use the
+`bluefin-gnomeos` preset once the image provides that host integration.
+[Finite GNOME pilot setup](https://github.com/closure-labs/finite/blob/main/docs/dakota-physical-pilot.md#provision-determinate-nix-after-installation)
 
 Run Foundation commands as your desktop user, not with `sudo`. If `~/.config/home-manager` already exists, use [Configuration](CONFIGURATION.md) or the [migration instructions](MIGRATION.md#adopt-foundation-in-a-legacy-configuration).
 

@@ -29,6 +29,27 @@ Combine roles with comma-separated IDs, such as `developer,creative` or `family,
 
 The Developer role installs Devenv from Foundation's locked Nixpkgs unstable channel. Personal modules can still access the separate upstream pin through `inputs.devenv`.
 
+On `bluefin-gnomeos`, the Developer role adds `podman-compose` and `uv`.
+Dakota provides Podman and `just`. Enable Developer Mode in Bluefin Control
+Center or open it with `chairlift --dx-mode`. That grants host developer access
+and installs the Dev Container CLI when Homebrew is available. The group changes
+take effect at your next login. Enabling Developer Mode also attempts virtualization
+setup. System Docker has a separate switch.
+[Bluefin Control Center](https://docs.projectbluefin.io/control-center/#features)
+
+After activation, run `podman info` in your session to check the host's Podman
+engine. In a trusted project with a `.devcontainer/devcontainer.json`, start
+the development environment with Podman and select `podman-compose` for this run:
+
+```sh
+PODMAN_COMPOSE_PROVIDER="$(command -v podman-compose)" \
+  devcontainer up --workspace-folder . --docker-path /usr/bin/podman --docker-compose-path podman-compose
+```
+
+The Development group also lets you select **Container development** or
+**Project tools** separately. On other presets these capabilities supply
+`devcontainer` and `podman-compose`, or `just` and `uv`, respectively.
+
 ## Add capabilities and packages
 
 Examples of capabilities you can add without selecting another role:
@@ -47,7 +68,8 @@ Examples of capabilities you can add without selecting another role:
 `foundation home configure` groups both the packages and capability pickers
 by use. For example, **Office** includes the Mail capability (Thunderbird)
 and Presentations (Marp); **Media** includes VLC, OBS and Kdenlive; and
-**Development** includes command-line choices such as Jujutsu and uv.
+**Development** includes command-line choices such as Jujutsu and uv, and
+capabilities for containers and project tooling.
 **Base** lists shared applications such as Firefox, Neovim and Bitwarden. It
 also identifies desktop-specific defaults. The GNOME desktop adds Extension
 Manager and Refine.

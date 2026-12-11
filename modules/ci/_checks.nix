@@ -19,6 +19,11 @@ let
     softwarePackages = [ "hello" ];
   };
   developerProfile = profile // { roles = [ "developer" ]; };
+  gnomeosDeveloperProfile = (workstation "bluefin-gnomeos" "gnome") // {
+    roles = [ "developer" ];
+    capabilities = [ ];
+    packages = [ ];
+  };
   gamingProfile = profile // { foundation = "bazzite"; roles = [ "gaming" ]; };
 in
 {
@@ -248,6 +253,28 @@ in
           nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.diffutils pkgs.gnugrep ];
         } ''
           bash ${../../tests/selinux-runtime.sh} ${pkgs.lib.getExe verifier}
+          touch "$out"
+        '';
+    }
+    {
+      name = "gnomeos-developer-tools";
+      roots = profileRoots gnomeosDeveloperProfile;
+      build = { api, pkgs, ... }:
+        let
+          home = api.mkHomeConfiguration { profile = gnomeosDeveloperProfile; };
+          selected = name: pkgs.lib.findFirst
+            (package: pkgs.lib.getName package == name)
+            null
+            home.config.home.packages;
+          installed = name:
+            let package = selected name;
+            in if package == null then throw "GNOME OS Developer profile is missing ${name}" else package;
+        in
+        assert selected "devcontainer" == null && selected "just" == null
+          || throw "GNOME OS Developer profile duplicates host-owned tools";
+        pkgs.runCommand "foundation-gnomeos-developer-tools" { } ''
+          ${pkgs.lib.getExe' (installed "podman-compose") "podman-compose"} --help >/dev/null
+          ${pkgs.lib.getExe' (installed "uv") "uv"} --version
           touch "$out"
         '';
     }
