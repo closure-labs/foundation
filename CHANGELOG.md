@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Update the optional Codex CLI to 0.176.0 and build it with zlib on Linux.
+
 - Fetch ChatGPT Desktop from OpenAI’s versioned package archive so the pinned download continues to build after a new release.
 
 - Add an optional **Firefox Nix** launcher alongside Dakota’s system Firefox and preserve Dakota’s stock Ghostty configuration during activation.

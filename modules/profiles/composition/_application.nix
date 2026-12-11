@@ -26,6 +26,13 @@
     else raw;
   configured = if (app.recipe or null) == "zoom-gnome-media-keys" && foundationComposition.profile.host.desktop == "gnome"
     then licensed.override {targetPkgs = p: [p.gnome-settings-daemon];}
+    # This upstream revision still requests libz after its Linux package set removed it.
+    # https://github.com/sadjow/codex-cli-nix/pull/198
+    else if (app.recipe or null) == "foundation-codex-cli" && pkgs.stdenv.hostPlatform.isLinux
+      && (inputs.codex-cli-nix.rev or null) == "b5d28681bdf1f080d5da2d5186425f2ee26502c3"
+    then licensed.override {
+      libz = inputs.codex-cli-nix.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.zlib;
+    }
     else if (app.recipe or null) == "foundation-chatgpt-desktop"
     then import ../../apps/chatgpt-desktop/_package.nix {package = licensed;}
     else if (app.recipe or null) == "foundation-element"

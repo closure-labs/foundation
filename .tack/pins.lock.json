@@ -50,9 +50,9 @@
     "type": "github",
     "owner": "sadjow",
     "repo": "codex-cli-nix",
-    "rev": "154f2d9382d1749fb67b2178a0c1ed5686229d13",
-    "narHash": "sha256-r5dJXALyUcjlQjprNXD/V3YFfDKBIUXehL8DgWg2Xk0=",
-    "lastModified": 1796782389,
+    "rev": "b5d28681bdf1f080d5da2d5186425f2ee26502c3",
+    "narHash": "sha256-KY1ilKrYf33pOm4GTZJryA6lRYY60lWO8QRIiz3lTQA=",
+    "lastModified": 1796933437,
     "public": true
   },
   "den": {
