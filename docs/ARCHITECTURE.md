@@ -3,7 +3,7 @@
 
 ```mermaid
 flowchart LR
-  F["Feature descriptors: 170"] --> C["Pure catalogs and profile roots"]
+  F["Feature descriptors: 175"] --> C["Pure catalogs and profile roots"]
   F --> D["Ordered Den composition"]
   F --> G["Versioned CI graph"]
   C --> D
@@ -13,5 +13,5 @@ flowchart LR
   G --> CI["Affected cases and checks"]
 ```
 
-Discovered applications: 71; roles: 10; capabilities: 32.
+Discovered applications: 74; roles: 10; capabilities: 34.
 The same descriptors provide public discovery and ordered profile selection. Home evaluation checks actual Den membership against the graph.

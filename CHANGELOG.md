@@ -7,6 +7,7 @@ series, minor releases may change configuration interfaces.
 ## [Unreleased]
 
 - Add the `bluefin-gnomeos` preset with the shared GNOME desktop integration and image-provided Ghostty. It uses the host's Nix runtime.
+- Add `podman-compose` and `uv` to the GNOME OS Developer role. Use Dakota's `just` and Chairlift's Developer Mode for the Dev Container CLI and host access.
 - Prefer native Wayland for nixGL-wrapped applications when a Wayland connection is available. Keep X11 fallback and explicit backend choices. ChatGPT's GNOME shortcut and Codex links use the same launcher.
 
 ## [0.6.0] - 2026-12-08
