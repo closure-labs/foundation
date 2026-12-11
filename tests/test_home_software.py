@@ -167,6 +167,32 @@ class HomeSoftwareTests(unittest.TestCase):
                 "lutris": ["system-flatpak"],
             }})
 
+    def test_inventory_detects_installed_dakota_and_chairlift_tools(self):
+        source = "/nix/store/catalog-source"
+        devcontainer = self.base / "devcontainer"
+        just = self.base / "just"
+        just.touch(mode=0o755)
+        declarations = {"host": ["devcontainer", "just", "unrecognized"]}
+        with (
+            patch.object(home, "software_eval", return_value=json.dumps({"source": source, "declarations": declarations})),
+            patch.object(home, "installed_flatpaks", return_value={"user": set(), "system": set()}),
+            patch.dict(home.SOFTWARE_HOST_BINARIES, {"devcontainer": devcontainer, "just": just}),
+            patch.object(home, "build") as build,
+        ):
+            self.assertEqual(home.software_inventory(self.root)["packages"], {"just": ["host"]})
+
+            devcontainer.touch(mode=0o644)
+            self.assertEqual(home.software_inventory(self.root)["packages"], {"just": ["host"]})
+            devcontainer.chmod(0o755)
+            self.assertEqual(home.software_inventory(self.root)["packages"], {
+                "devcontainer": ["host"],
+                "just": ["host"],
+            })
+            for attribute in ("devcontainer", "just"):
+                with self.subTest(attribute=attribute), self.assertRaisesRegex(ValueError, "already supplied"):
+                    home.edit_software(self.root, "install", attribute)
+            build.assert_not_called()
+
     def test_catalog_changes_reject_install_and_removal_before_build(self):
         home.write_json(self.profile, {**home.read_json(self.profile), "softwarePackages": ["ripgrep"]})
         original = self.profile.read_bytes()

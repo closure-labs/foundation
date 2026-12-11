@@ -69,6 +69,7 @@
   declarationsFor = applications: ids:
     builtins.sort builtins.lessThan (map (id: applications.${id}.declaration) ids);
   resolveNormalized = normalized: let
+    roleCapabilities = contract.hostRoleCapabilities.${normalized.foundation} or {};
     effectiveCapabilities = ordered contract.capabilities (unique (
       contract.commonCapabilities
       ++ (
@@ -77,6 +78,7 @@
         else []
       )
       ++ concatMap (name: contract.roles.${name}.capabilities) normalized.roles
+      ++ concatMap (name: roleCapabilities.${name} or []) normalized.roles
       ++ normalized.capabilities
     ));
     applicationIds = unique (

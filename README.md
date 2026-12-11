@@ -14,7 +14,9 @@ Foundation manages your applications, shell and desktop settings with Nix Home M
 
 ## Start here
 
-Use a regular desktop account with host-visible Nix, flakes enabled, and a graphical session. Finite ships its Nix runtime and first-login setup. For other images, check the [host prerequisites](docs/GETTING-STARTED.md#1-check-your-host). If you already have a Foundation configuration at `~/.config/home-manager`, open its selector:
+Use a regular desktop account with host-visible Nix, flakes enabled, and a graphical session. Fedora-based Finite ships its Nix runtime and first-login setup. Check the host prerequisites before using Foundation on another image, including the stock Dakota pilot. [Host prerequisites](docs/GETTING-STARTED.md#1-check-your-host)
+
+If you already have a Foundation configuration at `~/.config/home-manager`, open its selector:
 
 ```sh
 foundation home configure
