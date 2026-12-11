@@ -1,6 +1,6 @@
 # Releasing Foundation
 
-Each major and minor series has a maintenance branch. For example, `release-0.5` carries `v0.5.1`, `v0.5.2`, and later patches in that series. A new major or minor version starts its own line, such as `release-0.6` or `release-1.0`. Consumers select the full published tag and lock its commit and Nix content hash. Development consumers can follow `github:closure-labs/foundation/main`.
+Each major and minor series has a maintenance branch. For example, `release-0.5` carries `v0.5.1`, `v0.5.2`, and later patches in that series. A new major or minor version starts its own line, such as `release-0.6` or `release-1.0`. Consumers lock an exact commit and Nix content hash. Finite follows its configured maintenance branch by default. Other consumers can select a full published tag or follow `github:closure-labs/foundation/main`.
 
 ## 1. Start a release line
 
@@ -53,7 +53,19 @@ A maintainer publishes the reviewed draft. Publish an older maintenance line wit
 
 ## 5. Adopt the version in Finite
 
-Select a published version from Finite’s Foundation updater and approve the resulting Tack pin PR separately. The reviewed source identifies the version tag, the exact Git commit, the content hash and the successful release workflow. Publication leaves existing consumer profiles and pins in place until they apply an update. See [Migration](MIGRATION.md#move-an-older-consumer-onto-main) for personal consumers that follow `main`.
+Finite's scheduled updater evaluates the exact tip of its configured maintenance
+branch, currently `release-0.6`. It requires **CI gate** to pass in the latest
+attempt of Foundation's canonical push run for that branch and revision. A newer
+qualified tip can be proposed before it has a tag. To adopt a specific published
+version, run Finite's updater with that exact tag and wait for the tag-push
+validation. The resulting Tack pin PR records the commit, the Nix content hash,
+and the matching CI attempt. Review that PR separately.
+[Finite's Foundation delivery policy](https://github.com/closure-labs/finite/blob/main/docs/foundation-delivery.md)
+
+To switch Finite to a new series, update its `sources/foundation-release-line`
+in a reviewed Finite PR. Review forward ancestry before cutting the next line
+as described above. Personal profiles keep their existing lock until their
+owner updates it. [Migrate a personal configuration to main](MIGRATION.md#move-an-older-consumer-onto-main)
 
 ## Repository protections
 
