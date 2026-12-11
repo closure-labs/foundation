@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Add an optional **Firefox Nix** launcher alongside Dakota’s system Firefox and preserve Dakota’s stock Ghostty configuration during activation.
+
 - On GNOME OS-based Bluefin, use the system's Git, manual-page and MIME tools, stock desktop apps, and preinstalled Fzf. Software Center recognizes Dakota's providers and avoids installing duplicate Nix packages.
 
 - Add the `bluefin-gnomeos` preset with the shared GNOME desktop integration and image-provided Ghostty. It uses the host's Nix runtime.

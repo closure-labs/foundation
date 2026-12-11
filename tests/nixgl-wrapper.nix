@@ -83,6 +83,26 @@
       > "$out/share/applications/com.mitchellh.ghostty.desktop"
   '';
   wrappedGhostty = home.config.lib.nixGL.wrap (import ../modules/apps/ghostty/_package.nix {pkgs = pkgs // {inherit ghostty;};});
+  firefoxCompanion = import ../modules/apps/firefox/_companion.nix {
+    inherit pkgs;
+    firefox = pkgs.runCommand "firefox-fixture" {} ''
+      mkdir -p "$out/bin" "$out/share/applications"
+      cp ${pkgs.writeShellScript "firefox" ''
+        printf '%s\n' "$MOZ_APP_REMOTINGNAME" "$MOZ_DESKTOP_FILE_NAME" "$@"
+      ''} "$out/bin/firefox"
+      cat > "$out/share/applications/firefox.desktop" <<'EOF'
+      [Desktop Entry]
+      Type=Application
+      Name=Firefox
+      Exec=firefox --name firefox %U
+      MimeType=text/html;
+      Actions=new-private-window;
+      [Desktop Action new-private-window]
+      Name=New Private Window
+      Exec=firefox --private-window %U
+      EOF
+    '';
+  };
 
   fixtureHome = "/foundation-launchers-test";
   chatgptConfig = enable:
@@ -211,5 +231,13 @@ in
     grep -Fx 'DBusActivatable=false' "$ghosttyDesktop"
     grep -Fx 'Exec=${wrappedGhostty}/bin/ghostty %U' "$ghosttyDesktop"
     grep -F nixGLCombinedWrapper '${wrappedGhostty}/bin/ghostty'
+    firefoxDesktop='${firefoxCompanion}/share/applications/firefox-nix.desktop'
+    test ! -e '${firefoxCompanion}/share/applications/firefox.desktop'
+    grep -Fx 'Name=Firefox Nix' "$firefoxDesktop"
+    grep -Fx 'Exec=${firefoxCompanion}/bin/firefox-nix %U' "$firefoxDesktop"
+    grep -Fx 'Exec=${firefoxCompanion}/bin/firefox-nix --private-window %U' "$firefoxDesktop"
+    if grep -q '^MimeType=' "$firefoxDesktop"; then exit 1; fi
+    '${firefoxCompanion}/bin/firefox-nix' --private-window 'https://example.org/' > firefox-args
+    printf '%s\n' firefox-nix firefox-nix --name firefox-nix --private-window 'https://example.org/' | diff - firefox-args
     touch "$out"
   ''

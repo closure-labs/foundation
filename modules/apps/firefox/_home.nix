@@ -31,13 +31,19 @@ args@{
   finiteFirefox = browser.firefox.override {
     extraPolicies = pipewireCameraPolicies;
   };
+  wrappedFirefox = config.lib.nixGL.wrap finiteFirefox;
 in {
-  programs = {
-    firefox = {
+  options.foundation.firefox.enableNativeCompanion =
+    lib.mkEnableOption "the Firefox Nix launcher alongside the host browser";
+
+  config = {
+    programs.firefox = {
       enable = true;
       package = if foundationComposition.applications.firefox.provider or "nix" == "host"
         then null
-        else config.lib.nixGL.wrap finiteFirefox;
+        else wrappedFirefox;
     };
+    home.packages = lib.optional config.foundation.firefox.enableNativeCompanion
+      (import ./_companion.nix { inherit pkgs; firefox = wrappedFirefox; });
   };
 }
