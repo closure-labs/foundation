@@ -26,6 +26,11 @@
   chatgpt = pkgs.stdenvNoCC.mkDerivation {
     pname = "chatgpt";
     version = "fixture";
+    src = pkgs.runCommand "chatgpt_fixture_amd64.deb" {
+      urls = [ "https://example.invalid/latest/chatgpt_amd64.deb" ];
+      outputHashMode = "flat";
+      outputHash = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+    } ''touch "$out"'';
     dontUnpack = true;
     meta.mainProgram = "chatgpt";
     installPhase = ''
@@ -56,7 +61,11 @@
       runHook postInstall
     '';
   };
-  wrappedChatGPT = home.config.lib.nixGL.wrap (import ../modules/apps/chatgpt-desktop/_package.nix {package = chatgpt;});
+  configuredChatGPT = import ../modules/apps/chatgpt-desktop/_package.nix {package = chatgpt;};
+  wrappedChatGPT =
+    assert configuredChatGPT.src.urls == [ "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_fixture_amd64.deb" ];
+    assert configuredChatGPT.src.outPath == chatgpt.src.outPath;
+    home.config.lib.nixGL.wrap configuredChatGPT;
   element = pkgs.runCommand "element-desktop-fixture" {meta.mainProgram = "element-desktop";} ''
     mkdir -p "$out/bin" "$out/share/applications"
     cat > "$out/bin/element-desktop" <<'EOF'
