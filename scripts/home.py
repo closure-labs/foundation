@@ -43,6 +43,12 @@ SOFTWARE_FLATPAKS = {
     "lutris": "net.lutris.Lutris",
     "steam": "com.valvesoftware.Steam",
 }
+SOFTWARE_HOST_BINARIES = {
+    "devcontainer": Path("/home/linuxbrew/.linuxbrew/bin/devcontainer"),
+    "just": Path("/usr/bin/just"),
+    "lutris": Path("/usr/bin/lutris"),
+    "steam": Path("/usr/bin/steam"),
+}
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1314,8 +1320,8 @@ def software_inventory(root, catalog_source=None):
         add(attribute, "software-center")
     for attribute in sorted(set(declarations.get("nix", []))):
         add(attribute, "foundation-profile")
-    for attribute in sorted(set(declarations.get("host", [])) & {"steam", "lutris"}):
-        binary = Path("/usr/bin") / attribute
+    for attribute in sorted(set(declarations.get("host", [])) & SOFTWARE_HOST_BINARIES.keys()):
+        binary = SOFTWARE_HOST_BINARIES[attribute]
         if binary.is_file() and os.access(binary, os.X_OK):
             add(attribute, "host")
     installed = installed_flatpaks()
