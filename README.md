@@ -39,7 +39,7 @@ Use `bluefin-gnomeos` for GNOME OS-based Bluefin, including a Finite image based
 on it. Use `finite` for Fedora-based Finite, `bluefin` for Bluefin Classic,
 `bluefin-dx` for Classic DX, `silverblue` for Fedora Silverblue, or `bazzite` for
 Bazzite Desktop. Add `--roles developer` for Foundation's development tools.
-On GNOME OS-based Bluefin, that role configures the image's Ghostty.
+On GNOME OS-based Bluefin, the role uses the image’s Ghostty and preserves its settings.
 Initialization creates `~/.config/home-manager`, refuses to replace an existing
 configuration, and runs image-specific preparation before activation when needed.
 

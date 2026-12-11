@@ -48,7 +48,7 @@ def main():
                 "host:ghostty", "host:ignition", "host:just", "host:mission-center",
             ]
             assert not any("ghostty" in package for package in actual["packageNames"])
-            assert "ghostty/config.ghostty" in actual["files"]
+            assert "ghostty/config.ghostty" not in actual["files"]
             assert {"podman-compose", "uv"}.issubset(actual["packageNames"])
             assert {"devcontainer", "distroshelf", "gnome-extension-manager", "firefox",
                     "ignition", "just", "mission-center"}.isdisjoint(actual["packageNames"])

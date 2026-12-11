@@ -1,6 +1,7 @@
 {
   config,
   finiteHomeAssets,
+  foundationComposition,
   lib,
   pkgs,
   ...
@@ -53,15 +54,17 @@
   };
 
   xdg.configFile = {
-    "ghostty/config.ghostty".text =
-      builtins.replaceStrings
-        [ "command = /usr/bin/zsh" ]
-        [ "command = ${config.programs.zsh.package}/bin/zsh" ]
-        (builtins.readFile (finiteHomeAssets.devops + "/ghostty/config.ghostty"));
     "zsh/aliases.zsh".source = finiteHomeAssets.devops + "/zsh/aliases.zsh";
     "zsh/bindings.zsh".source = finiteHomeAssets.devops + "/zsh/bindings.zsh";
     "zsh/fzf.zsh".source = finiteHomeAssets.devops + "/zsh/fzf.zsh";
     "zsh/prompt.zsh".source = finiteHomeAssets.devops + "/zsh/prompt.zsh";
     "zsh/starship.toml".source = finiteHomeAssets.devops + "/zsh/starship.toml";
+  } // lib.optionalAttrs (foundationComposition.applications.ghostty.provider != "host") {
+    # Dakota seeds this path from /etc/skel before the first login.
+    "ghostty/config.ghostty".text =
+      builtins.replaceStrings
+        [ "command = /usr/bin/zsh" ]
+        [ "command = ${config.programs.zsh.package}/bin/zsh" ]
+        (builtins.readFile (finiteHomeAssets.devops + "/ghostty/config.ghostty"));
   };
 }
