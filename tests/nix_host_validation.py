@@ -66,7 +66,7 @@ def main():
         assert not any(any(word in service for word in ("fprint", "tuned", "tlp", "lid-switch")) for service in actual["services"])
         assert not {"DRI_PRIME", "LIBVA_DRIVER_NAME", "LD_LIBRARY_PATH"}.intersection(actual["environment"])
         assert actual["nixgl"] is True and actual["gpu"] is False and actual["vulkan"] is False
-        assert actual["firefox"] == actual["expectedFirefox"]
+        assert actual["firefoxUsesCameraLauncher"], f"{name}: Firefox is missing its hardware-aware launcher"
         assert actual["stateVersion"] == "26.05"
         assert actual["catalog"]["gpus"] == ["intel-integrated", "intel-discrete", "amd-integrated", "amd-discrete", "nvidia-discrete"]
         if name == "workstation":

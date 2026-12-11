@@ -11,7 +11,7 @@
       "Fonts and XDG paths"
       "Generic Linux integration"
       "Role flags and existing role-specific configuration"
-      "Dell panel and IPU7/Firefox camera configuration"
+      "Dell panel and Intel IPU browser camera configuration"
     ];
     "graphics" = {
       "globalLibraryExports" = false;
