@@ -34,7 +34,8 @@ def main():
                                        if laptop and gnome else None)
         assert ("finite-dell-xps-9350-panel" in actual["services"]) == (is_dell and gnome)
         assert (GNOME_PORTAL in actual["files"]) == gnome
-        assert actual["desktopProviders"]["extension-manager"] == ("nix" if gnome else None)
+        extension_manager = "host" if value["foundation"] == "bluefin-gnomeos" else "nix"
+        assert actual["desktopProviders"]["extension-manager"] == (extension_manager if gnome else None)
         assert actual["desktopProviders"]["refine"] == ("nix" if gnome else None)
         assert actual["preparation"] == (value["foundation"] in ("bluefin", "bluefin-dx", "finite"))
         assert actual["determinateModule"] == (value["foundation"] == "finite")
@@ -42,15 +43,25 @@ def main():
         if name == "bluefin-gnomeos-desktop":
             assert actual["hostNix"]
             assert actual["desktopProviders"]["ghostty"] == "host"
-            assert actual["hostDeclarations"] == ["host:devcontainer", "host:ghostty", "host:just"]
+            assert actual["hostDeclarations"] == [
+                "host:devcontainer", "host:distroshelf", "host:extension-manager", "host:firefox",
+                "host:ghostty", "host:ignition", "host:just", "host:mission-center",
+            ]
             assert not any("ghostty" in package for package in actual["packageNames"])
             assert "ghostty/config.ghostty" in actual["files"]
             assert {"podman-compose", "uv"}.issubset(actual["packageNames"])
-            assert {"devcontainer", "just"}.isdisjoint(actual["packageNames"])
+            assert {"devcontainer", "distroshelf", "gnome-extension-manager", "firefox",
+                    "ignition", "just", "mission-center"}.isdisjoint(actual["packageNames"])
         if name in ("bazzite-desktop", "bazzite-hybrid"):
             assert actual["desktopProviders"]["steam"] == actual["desktopProviders"]["lutris"] == "host"
             assert actual["hostDeclarations"] == ["host:lutris", "host:steam"]
             assert not any(package.startswith(("steam", "lutris")) for package in actual["packageNames"])
+        host_tools = value["foundation"] == "bluefin-gnomeos"
+        assert actual["baseTools"] == {
+            "gitConfig": True, "gitFromHost": host_tools,
+            "manPages": True, "manFromHost": host_tools,
+            "mimeIndex": True, "mimeFromHost": host_tools,
+        }
         assert "foundation-bootloader" in actual["bootloaderActivation"]
         assert actual["dellGrubActivation"] is None
         assert (actual["dellGrubOptIn"] is not None) == is_dell
@@ -66,7 +77,10 @@ def main():
         assert not any(any(word in service for word in ("fprint", "tuned", "tlp", "lid-switch")) for service in actual["services"])
         assert not {"DRI_PRIME", "LIBVA_DRIVER_NAME", "LD_LIBRARY_PATH"}.intersection(actual["environment"])
         assert actual["nixgl"] is True and actual["gpu"] is False and actual["vulkan"] is False
-        assert actual["firefox"] == actual["expectedFirefox"]
+        if actual["gnomeosModule"]:
+            assert actual["firefox"] is None
+        else:
+            assert actual["firefox"] == actual["expectedFirefox"]
         assert actual["stateVersion"] == "26.05"
         assert actual["catalog"]["gpus"] == ["intel-integrated", "intel-discrete", "amd-integrated", "amd-discrete", "nvidia-discrete"]
         if name == "workstation":

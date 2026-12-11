@@ -16,6 +16,14 @@
   composition = foundation.lib.resolveProfile profile;
 in {
   drv = home.activationPackage.drvPath;
+  baseTools = {
+    gitConfig = c.programs.git.enable;
+    gitFromHost = c.programs.git.package == null;
+    manPages = builtins.elem "man" c.home.extraOutputsToInstall;
+    manFromHost = c.programs.man.package == null;
+    mimeIndex = c.xdg.mime.enable;
+    mimeFromHost = c.xdg.mime.sharedMimeInfoPackage.meta.outputsToInstall or null == [];
+  };
   inherit host;
   environment = c.home.sessionVariables;
   services = builtins.attrNames c.systemd.user.services;
@@ -42,7 +50,7 @@ in {
   nixgl = c.targets.genericLinux.nixGL.packages != null;
   gpu = c.targets.genericLinux.gpu.enable;
   vulkan = c.targets.genericLinux.nixGL.vulkan.enable;
-  firefox = c.programs.firefox.package.outPath;
+  firefox = c.programs.firefox.package.outPath or null;
   # Compare Firefox recipes to prove camera policy changes are model-scoped.
   expectedFirefox =
     (c.lib.nixGL.wrap (foundation.lib.inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.firefox.override {

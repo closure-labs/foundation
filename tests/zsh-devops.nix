@@ -32,9 +32,9 @@ let
   managedFzf = home:
     lib.hasInfix (builtins.unsafeDiscardStringContext "${lib.getExe home.config.programs.fzf.package} --zsh")
       home.config.programs.zsh.initContent;
-  stockHomes = map devops [ "bluefin" "bluefin-dx" "finite" ];
+  stockHomes = map devops [ "bluefin" "bluefin-dx" "bluefin-gnomeos" "finite" ];
   silverblue = devops "silverblue";
-  managedHomes = [ silverblue (devops "bazzite") (devops "bluefin-gnomeos") ];
+  managedHomes = [ silverblue (devops "bazzite") ];
   noDevops = mkHome "silverblue" [ ] [ ];
   disabled = mkHome "silverblue" [ "devops" ] [ { programs.fzf.enable = false; } ];
   explicit = mkHome "bluefin" [ "devops" ] [ { programs.fzf.enable = true; } ];

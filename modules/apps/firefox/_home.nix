@@ -3,6 +3,7 @@ args@{
   inputs,
   lib,
   pkgs,
+  foundationComposition,
   foundationHost ? null,
   ...
 }: let
@@ -34,7 +35,9 @@ in {
   programs = {
     firefox = {
       enable = true;
-      package = config.lib.nixGL.wrap finiteFirefox;
+      package = if foundationComposition.applications.firefox.provider or "nix" == "host"
+        then null
+        else config.lib.nixGL.wrap finiteFirefox;
     };
   };
 }
