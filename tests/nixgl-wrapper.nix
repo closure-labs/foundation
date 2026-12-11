@@ -6,13 +6,23 @@
   inherit (pkgs) lib;
   app = pkgs.runCommand "foundation-wrapper-fixture" {meta.mainProgram = "fixture";} ''
     mkdir -p "$out/bin" "$out/share/applications" "$out/share/dbus-1/services" "$out/share/systemd/user"
-    printf '#!${pkgs.runtimeShell}\nprintf "wrapped fixture: %%s\\n" "$1"\n' > "$out/bin/fixture"
+    cat > "$out/bin/fixture" <<'EOF'
+    #!${pkgs.runtimeShell}
+    if [[ ''${1-} == --backend-probe ]]; then
+      shift
+      printf '%s\n' "''${XDG_SESSION_TYPE-<unset>}" "''${DISPLAY-<unset>}" "''${GDK_BACKEND-<unset>}" \
+        "''${QT_QPA_PLATFORM-<unset>}" "''${ELECTRON_OZONE_PLATFORM_HINT-<unset>}" "''${DRI_PRIME-<unset>}" "$@"
+    else
+      printf 'wrapped fixture: %s\n' "$1"
+    fi
+    EOF
     chmod +x "$out/bin/fixture"
     printf '[Desktop Entry]\nType=Application\nName=Fixture\nExec=%s/bin/fixture desktop\n' "$out" > "$out/share/applications/fixture.desktop"
     printf '[D-BUS Service]\nName=org.foundation.Fixture\nExec=%s/bin/fixture dbus\n' "$out" > "$out/share/dbus-1/services/fixture.service"
     printf '[Service]\nExecStart=%s/bin/fixture service\n' "$out" > "$out/share/systemd/user/fixture.service"
   '';
   wrapped = home.config.lib.nixGL.wrap app;
+  wrappedOffload = home.config.lib.nixGL.wrapOffload app;
   chatgpt = pkgs.stdenvNoCC.mkDerivation {
     pname = "chatgpt";
     version = "fixture";
@@ -23,17 +33,23 @@
       mkdir -p "$out/bin" "$out/lib/chatgpt" "$out/share/applications"
       cat > "$out/lib/chatgpt/codex-launcher" <<'EOF'
       #!${pkgs.runtimeShell}
+      chatgpt="@chatgpt@"
       desktop_source="@desktopSource@"
       data_home="''${XDG_DATA_HOME:-''${HOME:+$HOME/.local/share}}"
       if [ -n "$data_home" ]; then
         mkdir -p "$data_home/applications"
         ln -sfn "$desktop_source" "$data_home/applications/chatgpt.desktop"
       fi
-      printf 'ChatGPT fixture received: %s\n' "$@"
+      exec "$chatgpt" "$@"
+      EOF
+      cat > "$out/lib/chatgpt/fixture" <<'EOF'
+      #!${pkgs.runtimeShell}
+      printf '%s\n' "$@"
       EOF
       substituteInPlace "$out/lib/chatgpt/codex-launcher" \
+        --replace-fail @chatgpt@ "$out/lib/chatgpt/fixture" \
         --replace-fail @desktopSource@ "$out/share/applications/chatgpt.desktop"
-      chmod +x "$out/lib/chatgpt/codex-launcher"
+      chmod +x "$out/lib/chatgpt/codex-launcher" "$out/lib/chatgpt/fixture"
       ln -s ../lib/chatgpt/codex-launcher "$out/bin/chatgpt"
       printf '[Desktop Entry]\nType=Application\nName=ChatGPT fixture\nExec=%s/bin/chatgpt %%U\nMimeType=x-scheme-handler/codex;\n' "$out" \
         > "$out/share/applications/chatgpt.desktop"
@@ -142,8 +158,8 @@ in
     assert_gio_exec ${wrappedChatGPT}/bin/chatgpt
     grep -Fx 'Exec=${wrappedChatGPT}/bin/chatgpt %U' "${wrappedChatGPT}/share/applications/chatgpt.desktop"
 
-    ${wrappedChatGPT}/bin/chatgpt 'codex://foundation-fixture' > chatgpt-result.txt
-    grep -Fx 'ChatGPT fixture received: codex://foundation-fixture' chatgpt-result.txt
+    python3 ${./check-nixgl-wayland.py} \
+      ${wrapped}/bin/fixture ${wrappedOffload}/bin/fixture ${wrappedChatGPT}/bin/chatgpt
     test ! -e "$desktop"
 
     ln -s ${builtins.storeDir}/00000000000000000000000000000000-chatgpt-old/share/applications/chatgpt.desktop "$desktop"
