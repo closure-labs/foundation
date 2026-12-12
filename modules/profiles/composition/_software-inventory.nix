@@ -16,6 +16,7 @@ let
     || ((homeConfig.programs.firefox.enable or true) && (homeConfig.programs.firefox.package or true) != null);
   flatpak = homeConfig.services.flatpak or {};
 in {
+  inherit (resolved) stockPackages;
   nix = map (app: app.attribute)
     (builtins.filter (app: app.provider == "nix" && (app.attribute != "firefox" || hasFirefox)) applications);
   flatpak =

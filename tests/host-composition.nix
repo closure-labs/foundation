@@ -16,6 +16,14 @@
   composition = foundation.lib.resolveProfile profile;
 in {
   drv = home.activationPackage.drvPath;
+  baseTools = {
+    gitConfig = c.programs.git.enable;
+    gitFromHost = c.programs.git.package == null;
+    manPages = builtins.elem "man" c.home.extraOutputsToInstall;
+    manFromHost = c.programs.man.package == null;
+    mimeIndex = c.xdg.mime.enable;
+    mimeFromHost = c.xdg.mime.sharedMimeInfoPackage.meta.outputsToInstall or null == [];
+  };
   inherit host;
   environment = c.home.sessionVariables;
   services = builtins.attrNames c.systemd.user.services;
@@ -35,6 +43,7 @@ in {
   dellGrubOptInAfter = if isDell then adminOptIn.foundationDellGrub.after else [ ];
   ipu7OptIn = if host.camera then adminOptIn.foundationIpu7.data else null;
   files = builtins.attrNames c.xdg.configFile;
+  appMemoryPolicy = c.xdg.configFile."systemd/user/app.slice.d/60-memory-budget.conf".text or null;
   batteryPercentage = c.dconf.settings."org/gnome/desktop/interface".show-battery-percentage or null;
   dconfBus = if c.home.activation ? foundationGnomeDconfBus then {
     inherit (c.home.activation.foundationGnomeDconfBus) before after;
@@ -42,7 +51,8 @@ in {
   nixgl = c.targets.genericLinux.nixGL.packages != null;
   gpu = c.targets.genericLinux.gpu.enable;
   vulkan = c.targets.genericLinux.nixGL.vulkan.enable;
-  firefoxUsesCameraLauncher = c.programs.firefox.package.outPath ==
+  firefox = c.programs.firefox.package.outPath or null;
+  expectedFirefox =
     (c.lib.nixGL.wrap (c.lib.foundationIpuCamera.firefox
       foundation.lib.inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.firefox)).outPath;
   stateVersion = c.home.stateVersion;

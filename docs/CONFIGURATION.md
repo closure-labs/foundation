@@ -104,6 +104,19 @@ native Wayland when a Wayland socket is available. An explicit
 `--ozone-platform=x11` selects X11 for a particular launch. An empty
 `NIXOS_OZONE_WL` disables Foundation's Wayland preference for ChatGPT as well.
 
+## Firefox Nix alongside Dakota’s Firefox
+
+Dakota supplies Firefox through a system Flatpak. To add a native browser for
+extensions such as 1Password, set this option in `customize.nix` and run
+`foundation home apply`.
+
+```nix
+foundation.firefox.enableNativeCompanion = true;
+```
+
+Open **Firefox Nix** from GNOME or run `firefox-nix`. It uses the native Firefox
+profile directories. The system Flatpak keeps its own launcher and profile.
+
 ## Dark GNOME appearance
 
 Choose one Stylix preset in `customize.nix`.

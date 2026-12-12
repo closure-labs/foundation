@@ -43,8 +43,11 @@ SOFTWARE_FLATPAKS = {
     "lutris": "net.lutris.Lutris",
     "steam": "com.valvesoftware.Steam",
 }
+SOFTWARE_IMAGE_BIN = Path("/usr/bin")
+SOFTWARE_BREW_OPT = Path("/home/linuxbrew/.linuxbrew/opt")
 SOFTWARE_HOST_BINARIES = {
     "devcontainer": Path("/home/linuxbrew/.linuxbrew/bin/devcontainer"),
+    "ghostty": Path("/usr/bin/ghostty"),
     "just": Path("/usr/bin/just"),
     "lutris": Path("/usr/bin/lutris"),
     "steam": Path("/usr/bin/steam"),
@@ -1296,7 +1299,14 @@ def installed_flatpaks():
     return apps
 
 
-def software_inventory(root, catalog_source=None):
+def image_command_present(command):
+    if not valid_software_attribute(command):
+        return False
+    binary = SOFTWARE_IMAGE_BIN / command
+    return binary.is_file() and binary.resolve().is_relative_to(SOFTWARE_IMAGE_BIN.parent) and os.access(binary, os.X_OK)
+
+
+def software_inventory(root, catalog_source=None, *, installing=None):
     _, selected = software_packages(root)
     expression = '''{
       inherit source;
@@ -1310,6 +1320,9 @@ def software_inventory(root, catalog_source=None):
     data = json.loads(software_eval(root, expression, arguments=["--json"]))
     validate_software_source(data["source"], catalog_source)
     declarations = data["declarations"]
+    stock = declarations.get("stockPackages", {})
+    if installing in stock:
+        raise ValueError(f"'{installing}' is supplied by the selected OS image; manage it through its host provider")
     packages = {}
 
     def add(attribute, provider):
@@ -1317,15 +1330,29 @@ def software_inventory(root, catalog_source=None):
             packages.setdefault(attribute, []).append(provider)
 
     for attribute in selected:
-        add(attribute, "software-center")
+        if attribute not in stock:
+            add(attribute, "software-center")
     for attribute in sorted(set(declarations.get("nix", []))):
         add(attribute, "foundation-profile")
-    for attribute in sorted(set(declarations.get("host", [])) & SOFTWARE_HOST_BINARIES.keys()):
+    for attribute in sorted((set(declarations.get("host", [])) - stock.keys()) & SOFTWARE_HOST_BINARIES.keys()):
         binary = SOFTWARE_HOST_BINARIES[attribute]
         if binary.is_file() and os.access(binary, os.X_OK):
             add(attribute, "host")
+    flatpaks = SOFTWARE_FLATPAKS.copy()
+    for attribute, provider in stock.items():
+        if "binary" in provider and image_command_present(provider["binary"]):
+            add(attribute, "host")
+        if "brew" in provider and valid_software_attribute(provider["brew"]):
+            if (SOFTWARE_BREW_OPT / provider["brew"] / "INSTALL_RECEIPT.json").is_file():
+                add(attribute, "host")
+        if "brewCommand" in provider and valid_software_attribute(provider["brewCommand"]):
+            command = SOFTWARE_BREW_OPT.parent / "bin" / provider["brewCommand"]
+            if command.is_file() and os.access(command, os.X_OK):
+                add(attribute, "host")
+        if "flatpak" in provider:
+            flatpaks[attribute] = provider["flatpak"]
     installed = installed_flatpaks()
-    for attribute, app_id in SOFTWARE_FLATPAKS.items():
+    for attribute, app_id in flatpaks.items():
         if app_id in installed["user"]:
             add(attribute, "foundation-flatpak" if app_id in declarations.get("flatpak", []) else "user-flatpak")
         if app_id in installed["system"]:
@@ -1338,16 +1365,25 @@ def software_package_present(root, attribute):
     value = '''let
       submitted = builtins.fromJSON (builtins.readFile (root.outPath + "/profile.json"));
       home = root.homeConfigurations.${submitted.identity.username} or null;
-      system = (target.lib.normalizeProfile submitted).host.system;
+      profile = target.lib.normalizeProfile submitted;
+      system = profile.host.system;
       inherit (target.lib.inputs.nixpkgs) lib;
       packages = import target.lib.inputs.nixpkgs { inherit system; config.allowUnfree = true; };
       package = lib.attrByPath (lib.splitString "." ATTRIBUTE) null packages;
-    in home != null && lib.isDerivation package && (let
-      candidate = builtins.tryEval package.outPath;
-      same = installed: let output = builtins.tryEval (toString (installed.outPath or installed));
-        in output.success && output.value == candidate.value;
-    in candidate.success && builtins.any same home.config.home.packages)'''
-    return json.loads(software_eval(root, value.replace("ATTRIBUTE", nix_value(attribute)), arguments=["--json"]))
+    in {
+      # An uncatalogued package is an image CLI candidate only when Nixpkgs
+      # explicitly agrees on its attribute, package name and main executable.
+      imageCommand = if profile.foundation == "bluefin-gnomeos" && lib.isDerivation package
+        && (package.pname or null) == ATTRIBUTE && (package.meta.mainProgram or null) == ATTRIBUTE
+        then ATTRIBUTE else null;
+      inProfile = home != null && lib.isDerivation package && (let
+        candidate = builtins.tryEval package.outPath;
+        same = installed: let output = builtins.tryEval (toString (installed.outPath or installed));
+          in output.success && output.value == candidate.value;
+      in candidate.success && builtins.any same home.config.home.packages);
+    }'''
+    match = json.loads(software_eval(root, value.replace("ATTRIBUTE", nix_value(attribute)), arguments=["--json"]))
+    return match["inProfile"] or image_command_present(match["imageCommand"])
 
 
 def edit_software(root, action, name, *, check=False, catalog_source=None):
@@ -1362,7 +1398,7 @@ def edit_software(root, action, name, *, check=False, catalog_source=None):
             profile, installed = software_packages(stage)
             selected = set(installed)
             if action == "install" and name not in selected:
-                inventory = software_inventory(stage, catalog_source)
+                inventory = software_inventory(stage, catalog_source, installing=name)
                 if name in inventory["packages"] or software_package_present(stage, name):
                     raise ValueError(f"'{name}' is already supplied by the current Home Manager configuration or host")
             elif catalog_source is not None:

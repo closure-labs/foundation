@@ -15,5 +15,7 @@ let
     else throw "Foundation software package '${name}' is not a package in the locked stable Nixpkgs";
 in
 {
-  home.packages = map resolve (foundationComposition.profile.softwarePackages or []);
+  # Older profiles may still request an application now supplied by the image.
+  home.packages = map resolve (builtins.filter (name: !(foundationComposition.stockPackages ? ${name}))
+    (foundationComposition.profile.softwarePackages or []));
 }
