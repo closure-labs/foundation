@@ -2,6 +2,8 @@ args@{
   config,
   inputs,
   pkgs,
+  lib,
+  foundationComposition,
   ...
 }: let
   packageSets = args.foundationPackageSets or (import ../../providers/nixpkgs/_package-sets.nix {
@@ -10,11 +12,19 @@ args@{
   });
   browser = packageSets.nixpkgs-unstable;
   finiteFirefox = config.lib.foundationIpuCamera.firefox browser.firefox;
+  wrappedFirefox = config.lib.nixGL.wrap finiteFirefox;
 in {
-  programs = {
-    firefox = {
+  options.foundation.firefox.enableNativeCompanion =
+    lib.mkEnableOption "the Firefox Nix launcher alongside the host browser";
+
+  config = {
+    programs.firefox = {
       enable = true;
-      package = config.lib.nixGL.wrap finiteFirefox;
+      package = if foundationComposition.applications.firefox.provider or "nix" == "host"
+        then null
+        else wrappedFirefox;
     };
+    home.packages = lib.optional config.foundation.firefox.enableNativeCompanion
+      (import ./_companion.nix { inherit pkgs; firefox = wrappedFirefox; });
   };
 }

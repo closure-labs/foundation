@@ -110,6 +110,12 @@
     then fail "Flatpak provider lacks recorded publisher verification"
     else {
       profile = normalized;
+      stockPackages = if normalized.foundation == "bluefin-gnomeos"
+        then import ../../hosts/os/bluefin-gnomeos/_stock-packages.nix {
+          inherit (contract) applications;
+          inherit hostApplications;
+        }
+        else {};
       inherit applicationIds applications effectiveCapabilities;
       classifications = builtins.filter (classification:
         builtins.any (name: contract.roles.${name}.classification == classification) normalized.roles)

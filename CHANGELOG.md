@@ -6,8 +6,13 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Fix ChatGPT Desktop plugin installation and in-app browser startup on Nix by staging bundled plugins in a writable per-user cache and linking the packaged browser runtime.
+- Give laptop desktop apps and terminal sessions a shared 82% RAM ceiling, start reclaim at 75%, and enable systemd pressure monitoring while inheriting the host's swap capacity.
+- Fetch ChatGPT Desktop from OpenAI’s versioned package archive so the pinned download continues to build after a new release.
+- Add an optional **Firefox Nix** launcher alongside Dakota’s system Firefox and preserve Dakota’s stock Ghostty configuration during activation.
+- On GNOME OS-based Bluefin, use the system's Git, manual-page and MIME tools, stock desktop apps, and preinstalled Fzf. Software Center recognizes Dakota's providers and avoids installing duplicate Nix packages.
 - Use Déjà for Zsh autosuggestions in the DevOps capability.
-- Enable PipeWire camera capture in Foundation’s Nix Firefox, Chromium and Ungoogled Chromium on machines with an Intel IPU6 or IPU7.
+- Enable PipeWire camera capture in Foundation’s Nix Firefox, Chromium and Ungoogled Chromium on machines with an Intel IPU6 or IPU7. The launcher detects the controller and applies the setting to each browser profile.
 - Preview a validated release revision and its artifacts before creating its version tag.
 - Add the `bluefin-gnomeos` preset with the shared GNOME desktop integration and image-provided Ghostty. It uses the host's Nix runtime.
 - Add `podman-compose` and `uv` to the GNOME OS Developer role. Use Dakota's `just` and Chairlift's Developer Mode for the Dev Container CLI and host access.
