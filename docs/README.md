@@ -6,7 +6,7 @@ Start with a profile, add your own settings, then build and activate your home.
 | --- | --- |
 | Set up a new home or use a checkout | [Getting started](GETTING-STARTED.md) |
 | Edit my profile and personal Nix settings | [Configuration](CONFIGURATION.md) |
-| Choose roles, extra applications and hardware | [Profiles and hardware](PROFILES.md) |
+| Choose roles, extra applications, hardware and laptop memory settings | [Profiles and hardware](PROFILES.md) |
 | Build, activate, update or recover | [Activation, updates and recovery](ACTIVATION.md) |
 | Inspect Btrfs layout and Nix store usage | [Btrfs and the Nix store](STORAGE.md) |
 | Restore missing file dialogs or screen sharing | [Desktop portals](DESKTOP-PORTALS.md) |

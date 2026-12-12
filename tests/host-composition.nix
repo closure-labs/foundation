@@ -43,6 +43,7 @@ in {
   dellGrubOptInAfter = if isDell then adminOptIn.foundationDellGrub.after else [ ];
   ipu7OptIn = if host.camera then adminOptIn.foundationIpu7.data else null;
   files = builtins.attrNames c.xdg.configFile;
+  appMemoryPolicy = c.xdg.configFile."systemd/user/app.slice.d/60-memory-budget.conf".text or null;
   batteryPercentage = c.dconf.settings."org/gnome/desktop/interface".show-battery-percentage or null;
   dconfBus = if c.home.activation ? foundationGnomeDconfBus then {
     inherit (c.home.activation.foundationGnomeDconfBus) before after;

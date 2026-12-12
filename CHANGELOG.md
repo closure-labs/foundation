@@ -7,6 +7,7 @@ series, minor releases may change configuration interfaces.
 ## [Unreleased]
 
 - Fix ChatGPT Desktop plugin installation and in-app browser startup on Nix by staging bundled plugins in a writable per-user cache and linking the packaged browser runtime.
+- Give laptop desktop apps and terminal sessions a shared 82% RAM ceiling, start reclaim at 75%, and enable systemd pressure monitoring while inheriting the host's swap capacity.
 
 - Enable PipeWire camera capture in Foundation's Nix Firefox, Chromium and Ungoogled Chromium on machines with an Intel IPU6 or IPU7. The launcher detects the controller and applies the setting to each browser profile.
 

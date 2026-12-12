@@ -133,3 +133,15 @@ Foundation checks exposed IPU7 controllers at runtime. Follow the [camera guide]
 The Dell model exposes the [GRUB graphical-console installer](DELL-GRUB.md)
 on supported EFI OSTree hosts. GRUB and shared IPU7 policy changes require an
 explicit administrator action or a deliberate activation opt-in.
+
+## Laptop memory policy
+
+On laptop profiles, desktop applications and terminal sessions in the systemd user
+`app.slice` share a RAM budget. Reclaim starts at 75% of physical RAM, with an 82%
+hard ceiling for sudden allocation spikes. Applications can use swap provided by
+the host. On systems running `systemd-oomd`, the slice also opts into swap
+monitoring and memory pressure monitoring. At 40% memory stall pressure sustained
+for 15 seconds, the daemon can terminate an eligible application or terminal group.
+
+Use `systemctl --user show app.slice -p MemoryHigh -p MemoryMax -p MemorySwapMax`
+to inspect the effective settings and `oomctl dump` to see monitored groups.
