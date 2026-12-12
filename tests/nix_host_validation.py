@@ -1,4 +1,5 @@
 """Evaluate current host compositions in bounded batches; never activate."""
+import configparser
 import json
 
 from test_home import ROOT
@@ -29,6 +30,18 @@ def main():
         markers = {"FINITE_GPU_" + gpu.upper().replace("-", "_") for gpu in declared["gpus"]}
         assert {key for key in actual["environment"] if key.startswith("FINITE_GPU_")} == markers
         assert actual["environment"]["FINITE_HOST_DESKTOP"] == declared["desktop"]
+        if laptop:
+            policy = configparser.ConfigParser(interpolation=None)
+            policy.read_string(actual["appMemoryPolicy"])
+            assert policy["Slice"]["MemoryHigh"] == "75%"
+            assert policy["Slice"]["MemoryMax"] == "82%"
+            assert "MemorySwapMax" not in policy["Slice"]
+            assert policy["Slice"]["ManagedOOMMemoryPressure"] == "kill"
+            assert policy["Slice"]["ManagedOOMMemoryPressureLimit"] == "40%"
+            assert policy["Slice"]["ManagedOOMMemoryPressureDurationSec"] == "15s"
+            assert policy["Slice"]["ManagedOOMSwap"] == "kill"
+        else:
+            assert actual["appMemoryPolicy"] is None
         assert actual["batteryPercentage"] is (True if laptop and gnome else None)
         assert actual["dconfBus"] == ({"before": ["dconfSettings"], "after": ["linkGeneration"]}
                                        if laptop and gnome else None)
