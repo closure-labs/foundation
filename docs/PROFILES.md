@@ -10,6 +10,13 @@ Bluefin Classic image, `silverblue` on Fedora Silverblue, and `bazzite` on
 Bazzite Desktop. Existing Fedora-based Finite profiles using their matching
 Bluefin lineage remain valid. The Developer role is available on every preset.
 
+On `bluefin-gnomeos`, Dakota supplies Ghostty, `just`, Git, manual pages,
+the MIME database tools and its default system Flatpaks. For example, selecting
+Firefox or Extension Manager uses the system Flatpak. The DevOps shell uses
+Fzf from Dakota's preinstalled Homebrew tools. Home Manager still writes
+personal configuration and can install applications the image does not supply.
+Use `foundation home software inventory` to see the detected providers.
+
 ## Choose roles
 
 | Category | Role ID | Adds |

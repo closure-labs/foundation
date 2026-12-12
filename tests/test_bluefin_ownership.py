@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class BluefinOwnershipTests(unittest.TestCase):
     def test_aspect_adds_no_cli_packages_and_keeps_integration(self):
         expression = '''let
-          mkModule = fzf: import ROOT/modules/hosts/os/bluefin/_home.nix {
+          args = fzf: {
             config.programs = { inherit fzf; };
             inputs = {};
             foundationPackageSets.nixpkgs-unstable.bbrew = "bbrew";
@@ -23,12 +23,15 @@ class BluefinOwnershipTests(unittest.TestCase):
             lib.mkOrder = order: content: { inherit order content; };
             lib.mkIf = condition: content: if condition then content else null;
           };
-          module = mkModule { enable = false; enableZshIntegration = true; };
-        in {
+          defaultArgs = args { enable = false; enableZshIntegration = true; };
+          module = import ROOT/modules/hosts/os/bluefin/_home.nix defaultArgs;
+          fzfModule = ROOT/modules/home/shell/_host-fzf.nix;
+          shell = a: (import fzfModule a).programs.zsh.initContent;
+        in assert builtins.elem fzfModule module.imports; {
           packages = module.home.packages or [];
-          shell = module.programs.zsh.initContent;
-          managedShell = (mkModule { enable = true; enableZshIntegration = true; }).programs.zsh.initContent;
-          disabledShell = (mkModule { enable = false; enableZshIntegration = false; }).programs.zsh.initContent;
+          shell = shell defaultArgs;
+          managedShell = shell (args { enable = true; enableZshIntegration = true; });
+          disabledShell = shell (args { enable = false; enableZshIntegration = false; });
           preparation = module.home.extraBuilderCommands;
         }'''.replace("ROOT", str(ROOT))
         actual = json.loads(subprocess.check_output([

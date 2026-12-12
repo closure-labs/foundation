@@ -166,6 +166,15 @@ in
           softwareCenter = inputs.self.packages.${system}.xinux-software-center;
           selected = api.mkHomeConfiguration { profile = softwareCenterProfile; };
           installed = map (pkg: pkg.outPath) selected.config.home.packages;
+          # Older consumer profiles can already contain stock Software Center selections.
+          additions = os: (import ../home/construction/_software.nix {
+            inherit (pkgs) lib;
+            foundationComposition = api.resolveProfile (softwareCenterProfile // {
+              foundation = os;
+              softwarePackages = [ "git" "ghostty" "just" "tmux" "firefox" "devcontainer" "gnome-maps" "python3" "hello" ];
+            });
+            foundationPackageSets.nixpkgs = pkgs;
+          }).home.packages;
           launcher = selected.config.lib.nixGL.wrap softwareCenter;
           desktopInventory = api.softwareInventory { profile = developerProfile; };
           gamingInventory = api.softwareInventory { profile = gamingProfile; };
@@ -182,6 +191,8 @@ in
         in
         assert builtins.elem launcher.outPath installed;
         assert builtins.elem pkgs.hello.outPath installed;
+        assert (map (pkg: pkg.outPath) (additions "bluefin-gnomeos")) == [ pkgs.hello.outPath ];
+        assert builtins.length (additions "finite") == 9;
         assert builtins.elem "firefox" desktopInventory.nix;
         assert builtins.elem "opentofu" desktopInventory.nix;
         assert builtins.elem "lutris" gamingInventory.host;

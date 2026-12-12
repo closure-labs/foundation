@@ -2,6 +2,7 @@
   config,
   finiteHomeAssets,
   foundationPackageSets,
+  foundationComposition,
   lib,
   pkgs,
   ...
@@ -10,7 +11,9 @@
 in {
   # Bluefin and the profiles that inherit it use the OS-owned Fzf.
   programs.fzf.enable =
-    lib.mkIf (!(builtins.elem "hosts/os/bluefin" config.foundation.featureIds)) (lib.mkDefault true);
+    lib.mkIf (!(lib.any (id: builtins.elem id config.foundation.featureIds) [
+      "hosts/os/bluefin" "hosts/os/bluefin-gnomeos"
+    ])) (lib.mkDefault true);
 
   # Terminal multiplexers inherit SHELL even when Ghostty starts Zsh directly.
   home.sessionVariables.SHELL = lib.mkDefault "${config.programs.zsh.package}/bin/zsh";
@@ -58,15 +61,17 @@ in {
   };
 
   xdg.configFile = {
-    "ghostty/config.ghostty".text =
-      builtins.replaceStrings
-        [ "command = /usr/bin/zsh" ]
-        [ "command = ${config.programs.zsh.package}/bin/zsh" ]
-        (builtins.readFile (finiteHomeAssets.devops + "/ghostty/config.ghostty"));
     "zsh/aliases.zsh".source = finiteHomeAssets.devops + "/zsh/aliases.zsh";
     "zsh/bindings.zsh".source = finiteHomeAssets.devops + "/zsh/bindings.zsh";
     "zsh/fzf.zsh".source = finiteHomeAssets.devops + "/zsh/fzf.zsh";
     "zsh/prompt.zsh".source = finiteHomeAssets.devops + "/zsh/prompt.zsh";
     "zsh/starship.toml".source = finiteHomeAssets.devops + "/zsh/starship.toml";
+  } // lib.optionalAttrs (foundationComposition.applications.ghostty.provider != "host") {
+    # Dakota seeds this path from /etc/skel before the first login.
+    "ghostty/config.ghostty".text =
+      builtins.replaceStrings
+        [ "command = /usr/bin/zsh" ]
+        [ "command = ${config.programs.zsh.package}/bin/zsh" ]
+        (builtins.readFile (finiteHomeAssets.devops + "/ghostty/config.ghostty"));
   };
 }

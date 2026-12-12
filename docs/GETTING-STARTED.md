@@ -9,7 +9,7 @@ Use an x86_64 desktop account, a graphical session, and Nix with `nix-command` a
 | Preset | Image and setup |
 | --- | --- |
 | `finite` | Fedora-based Finite and Finite Dev. The image owns the persistent Nix store and first-login setup. |
-| `bluefin-gnomeos` | GNOME OS-based Bluefin and images built on it. Requires a persistent host-visible Nix store and daemon. The Developer role configures the image's Ghostty. |
+| `bluefin-gnomeos` | GNOME OS-based Bluefin and images built on it. Requires a persistent host-visible Nix store and daemon. The Developer role uses the image’s Ghostty and preserves its settings. |
 | `bluefin` / `bluefin-dx` | Bluefin Classic and existing Classic DX images. Provision host-visible Nix and retain Bluefin's stock Brew setup at `/home/linuxbrew/.linuxbrew`. |
 | `silverblue` | Fedora Silverblue GNOME. Provision host-visible Nix with SELinux enforcing. The profile has no Homebrew prerequisite. |
 | `bazzite` | Bazzite KDE Desktop Mode. Provision host-visible Nix and retain the image's gaming runtime. Gaming Mode and physical GPU variants require separate validation. |

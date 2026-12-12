@@ -193,6 +193,52 @@ class HomeSoftwareTests(unittest.TestCase):
                     home.edit_software(self.root, "install", attribute)
             build.assert_not_called()
 
+    def test_image_providers_override_stale_selections_and_reserve_missing_defaults(self):
+        original = home.read_json(self.profile)
+        home.write_json(self.profile, {**original, "softwarePackages": ["git", "ripgrep", "tmux", "distroshelf"]})
+        binaries = self.base / "usr" / "bin"
+        binaries.mkdir(parents=True)
+        (binaries / "git").touch(mode=0o755)
+        prefix = self.base / "homebrew" / "opt"
+        formula = prefix / "tmux"
+        formula.mkdir(parents=True)
+        (formula / "INSTALL_RECEIPT.json").touch()
+        stock = {"git": {"binary": "git"}, "tmux": {"brew": "tmux"},
+                 "ghostty": {"binary": "ghostty"}, "distroshelf": {"flatpak": "com.ranfdev.DistroShelf"},
+                 "devcontainer": {"brewCommand": "devcontainer"}}
+        response = {"source": "/nix/store/source", "declarations": {"stockPackages": stock}}
+        with (
+            patch.object(home, "software_eval", return_value=json.dumps(response)),
+            patch.object(home, "SOFTWARE_IMAGE_BIN", binaries),
+            patch.object(home, "SOFTWARE_BREW_OPT", prefix),
+            patch.object(home, "installed_flatpaks", return_value={"user": set(), "system": {"com.ranfdev.DistroShelf"}}),
+        ):
+            self.assertEqual(home.software_inventory(self.root)["packages"], {
+                "ripgrep": ["software-center"], "git": ["host"], "tmux": ["host"], "distroshelf": ["system-flatpak"],
+            })
+            for name in ("devcontainer", "ghostty"):
+                with self.assertRaisesRegex(ValueError, "OS image"):
+                    home.edit_software(self.root, "install", name)
+            chairlift_cli = prefix.parent / "bin" / "devcontainer"
+            chairlift_cli.parent.mkdir()
+            chairlift_cli.touch(mode=0o755)
+            self.assertEqual(home.software_inventory(self.root)["packages"]["devcontainer"], ["host"])
+            self.package_present.assert_not_called()
+            self.assertEqual(home.software_packages(self.root)[1], ["distroshelf", "git", "ripgrep", "tmux"])
+
+    def test_image_command_is_an_executable_from_immutable_usr(self):
+        binaries = self.base / "usr" / "bin"
+        binaries.mkdir(parents=True)
+        (binaries / "foo").touch(mode=0o755)
+        writable = self.base / "user-tool"
+        writable.touch(mode=0o755)
+        (binaries / "bar").symlink_to(writable)
+        (binaries / "missing-executable-bit").touch()
+        with patch.object(home, "SOFTWARE_IMAGE_BIN", binaries):
+            self.assertTrue(home.image_command_present("foo"))
+            for command in ("bar", "missing", "missing-executable-bit", None, "../user-tool", "/usr/bin/foo"):
+                self.assertFalse(home.image_command_present(command))
+
     def test_catalog_changes_reject_install_and_removal_before_build(self):
         home.write_json(self.profile, {**home.read_json(self.profile), "softwarePackages": ["ripgrep"]})
         original = self.profile.read_bytes()
