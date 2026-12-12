@@ -14,17 +14,10 @@
     devenv = foundation.lib.inputs.devenv.packages.x86_64-linux;
   };
   installed = map (p: p.outPath) c.home.packages;
-  expectedFirefox = sources.nixpkgs-unstable.firefox.override {
-    extraPolicies = lib.optionalAttrs (plan.profile.host.model == "dell-xps-9350" && plan.profile.host.camera) {
-      Preferences."media.webrtc.camera.allow-pipewire" = {
-        Value = true;
-        Status = "locked";
-      };
-    };
-  };
+  expectedFirefox = c.lib.foundationIpuCamera.firefox sources.nixpkgs-unstable.firefox;
   nixApps = lib.filterAttrs (name: app: app.provider == "nix" && name != "firefox") plan.applications;
   packages =
-    lib.mapAttrs (_: app: let
+    lib.mapAttrs (name: app: let
       upstream =
         if (app.recipe or null) == "finite-ghostty"
         then import ../modules/apps/ghostty/_package.nix {pkgs = home.pkgs;}
@@ -38,6 +31,8 @@
         then import ../modules/apps/chatgpt-desktop/_package.nix {package = upstream;}
         else if (app.recipe or null) == "foundation-element"
         then import ../modules/apps/element/_package.nix {pkgs = home.pkgs; package = upstream;}
+        else if name == "chromium"
+        then c.lib.foundationIpuCamera.chromium upstream
         else upstream;
       expected =
         if app.graphical

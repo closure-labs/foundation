@@ -84,6 +84,22 @@
   '';
   wrappedGhostty = home.config.lib.nixGL.wrap (import ../modules/apps/ghostty/_package.nix {pkgs = pkgs // {inherit ghostty;};});
 
+  # Nixpkgs Chromium generates its launcher with runCommand (no fixup phase).
+  chromiumArgv = pkgs.writeShellScript "chromium-print-argv" ''printf '%s\n' "$@"'';
+  chromium = pkgs.runCommand "chromium-fixture" {meta.mainProgram = "chromium";} ''
+    mkdir -p "$out/bin"
+    cat > "$out/bin/chromium" <<'EOF'
+    #!${pkgs.runtimeShell}
+    exec "${chromiumArgv}" --enable-features=WaylandWindowDecorations "$@"
+    EOF
+    chmod +x "$out/bin/chromium"
+  '';
+  ipuBrowsers = import ../modules/hosts/camera/ipu7/_browser-packages.nix {
+    inherit pkgs lib;
+    detector = pkgs.writeShellScript "fixture-has-ipu" ''test -e "$PWD/ipu-device"'';
+  };
+  wrappedChromium = home.config.lib.nixGL.wrap (ipuBrowsers.chromium chromium);
+
   fixtureHome = "/foundation-launchers-test";
   chatgptConfig = enable:
     (foundation.lib.mkHomeConfiguration {
@@ -124,6 +140,15 @@ in
       expected=${lib.escapeShellArg "${fixtureHome}/xdg-data/icons:${fixtureHome}/.icons:${managed.home.profileDirectory}/share/icons:/usr/share/icons:/usr/share/pixmaps"}
       test "$XCURSOR_PATH" = "$expected:$PWD/inherited/icons"
     )
+
+    profileArg="--profile-directory=Profile 2"
+    check_camera_args() {
+      diff -u <(printf '%s\n' "--enable-features=$1" "$profileArg") \
+        <('${wrappedChromium}/bin/chromium' "$profileArg")
+    }
+    check_camera_args WaylandWindowDecorations
+    touch ipu-device
+    check_camera_args WaylandWindowDecorations,WebRtcPipeWireCamera
 
     fixtureDirectory="$PWD/fixture-home"
     export XDG_CURRENT_DESKTOP=GNOME
