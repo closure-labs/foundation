@@ -27,19 +27,11 @@ Merge through normal review and wait for **CI gate** on the resulting series com
 
 The next version Finite adopts must contain the Foundation commit it currently accepts. If Finite adopted a release-only commit that a subsequent series needs to carry forward, merge the actual commit into `main` before cutting that line. Backporting the same file changes does not carry the commit ancestry required by the updater.
 
-## 3. Tag the reviewed branch tip
+## 3. Preview and tag the reviewed branch tip
 
-From a Git checkout of the reviewed release commit, verify its identity and metadata, then create an annotated tag.
+Run **Preview release** from `main` in GitHub Actions with the full version, such as `0.6.0`. It verifies the exact maintenance branch tip, its metadata, and an empty `Unreleased` section. It also confirms that the most recent exact push CI passed and the version tag is available. Review the extracted notes and use the annotated-tag commands in the run summary. Those commands fetch the maintenance branch again and check that the previewed commit is still its tip.
 
-```sh
-python3 scripts/release.py --check &&
-release_version=$(cat VERSION) &&
-release_branch="release-${release_version%.*}" &&
-git fetch origin "refs/heads/$release_branch" &&
-test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" &&
-git tag -a "v$release_version" -m "Foundation v$release_version" &&
-git push origin "refs/tags/v$release_version"
-```
+For a new line with no release-branch push, the preview can use successful push CI for the same commit on `main`'s first-parent history. The preview reads repository state and produces a summary. The annotated tag push starts **Prepare release**.
 
 Keep published tags in place as the series branch advances.
 

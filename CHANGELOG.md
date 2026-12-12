@@ -6,6 +6,9 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Use Déjà for Zsh autosuggestions in the DevOps capability.
+- Enable PipeWire camera capture in Foundation’s Nix Firefox, Chromium and Ungoogled Chromium on machines with an Intel IPU6 or IPU7.
+- Preview a validated release revision and its artifacts before creating its version tag.
 - Add the `bluefin-gnomeos` preset with the shared GNOME desktop integration and image-provided Ghostty. It uses the host's Nix runtime.
 - Add `podman-compose` and `uv` to the GNOME OS Developer role. Use Dakota's `just` and Chairlift's Developer Mode for the Dev Container CLI and host access.
 - Prefer native Wayland for nixGL-wrapped applications when a Wayland connection is available. Keep X11 fallback and explicit backend choices. ChatGPT's GNOME shortcut and Codex links use the same launcher.

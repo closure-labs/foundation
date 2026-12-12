@@ -42,17 +42,9 @@ in {
   nixgl = c.targets.genericLinux.nixGL.packages != null;
   gpu = c.targets.genericLinux.gpu.enable;
   vulkan = c.targets.genericLinux.nixGL.vulkan.enable;
-  firefox = c.programs.firefox.package.outPath;
-  # Compare Firefox recipes to prove camera policy changes are model-scoped.
-  expectedFirefox =
-    (c.lib.nixGL.wrap (foundation.lib.inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.firefox.override {
-      extraPolicies = foundation.lib.inputs.nixpkgs.lib.optionalAttrs (c.home.sessionVariables.FINITE_HOST_MODEL == "dell-xps-9350" && c.home.sessionVariables.FINITE_HOST_CAMERA == "1") {
-        Preferences."media.webrtc.camera.allow-pipewire" = {
-          Value = true;
-          Status = "locked";
-        };
-      };
-    })).outPath;
+  firefoxUsesCameraLauncher = c.programs.firefox.package.outPath ==
+    (c.lib.nixGL.wrap (c.lib.foundationIpuCamera.firefox
+      foundation.lib.inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.firefox)).outPath;
   stateVersion = c.home.stateVersion;
   catalog = (foundation.lib.homeCatalogForSchema 3).hosts;
 }

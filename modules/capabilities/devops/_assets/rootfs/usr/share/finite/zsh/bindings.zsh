@@ -15,7 +15,7 @@ zvm_after_init() {
   (( $+widgets[fzf-history-widget] )) && bindkey '^R' fzf-history-widget
   (( $+widgets[fzf-file-widget] )) && bindkey '^T' fzf-file-widget
   (( $+widgets[fzf-cd-widget] )) && bindkey '\ec' fzf-cd-widget
-  bindkey '^\' autosuggest-toggle
+  bindkey '^\' deja-toggle
   bindkey '^[[A' history-substring-search-up
   bindkey '^[[B' history-substring-search-down
 }

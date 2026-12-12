@@ -115,7 +115,7 @@ The generator supplies your account identity and prints JSON or YAML; it does no
 
 Omitted hardware fields use generic, empty or false defaults. GNOME laptops enable an overridable battery-percentage preference. Camera-equipped profiles add camera controls. Fingerprint presence is recorded without configuring authentication.
 
-The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds GNOME panel policy and configures the Firefox camera backend when a camera is declared. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults. Use `--camera` and `--fingerprint` to declare devices explicitly.
+The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds GNOME panel policy. The browser camera aspect detects Intel IPU6 and IPU7 controllers at launch across all host models. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults. Use `--camera` and `--fingerprint` to declare devices explicitly.
 
 Schema 3 uses nixGL Mesa for graphical Nix applications and supports verified Flathub applications. The Bazzite preset uses the host image's Steam and Lutris when selected. The operating system owns drivers, firmware, authentication and system power policy. GPU declarations describe hardware. Qualify real camera, graphics and suspend behavior on the target machine.
 

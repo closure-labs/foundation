@@ -1,11 +1,27 @@
-# System-wide IPU7 camera policy
+# Intel IPU cameras
+
+## Browser capture
+
+The `hosts/camera/ipu7` Den aspect checks the machine’s PCI devices when a
+Foundation-managed Firefox, Chromium or Ungoogled Chromium process starts. An
+Intel IPU6 or IPU7 selects the PipeWire camera backend for every profile opened
+by that browser, including a fresh or custom profile. Other machines start the
+upstream browser with its usual camera settings.
+
+After switching Home Manager generations, fully quit and reopen the browser.
+In Firefox, check `media.webrtc.camera.allow-pipewire` in `about:config`. In
+Chromium, check for `WebRtcPipeWireCamera` in the command line displayed by
+`chrome://version`. Open a WebRTC preview and approve the site camera prompt
+to verify capture. A working camera source must already be present in PipeWire.
+
+## System-wide IPU7 camera policy
 
 The OS owns the kernel drivers, libcamera and its matching IPA binaries.
 Foundation owns the shared WirePlumber policy for IPU7 cameras. It hides raw IPU7
 capture nodes and the unusable HM1092 infrared stream from desktop applications.
 It does not package or select a private IPA binary.
 
-`host.camera = true` selects user-level camera configuration. Run the installer
+`host.camera = true` selects the Camera Controls application. Run the installer
 explicitly if the host requires the shared policy. To opt into recurring
 installation during Home Manager activation, add
 `foundation.ipu7.system.enable = true;` to the personal configuration. The
