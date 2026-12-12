@@ -14,7 +14,7 @@ systems = "nix-systems-default"
 url = "github:denful/den"
 
 [inputs.core.gen]
-url = "github:sini/gen/857e01c2b5830673dc13fdc07a3f77fb5cf62343"
+url = "github:sini/gen/e2c019d1263c5fb031f6ad8a9123f1afdef720cc"
 
 [inputs.core.determinate]
 url = "https://flakehub.com/f/DeterminateSystems/determinate/3"

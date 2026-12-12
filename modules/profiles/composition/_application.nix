@@ -1,4 +1,4 @@
-{ id, application }: args@{ config, inputs, lib, pkgs, foundationComposition, ... }: let
+{ id, application, configurePackage ? _: package: package }: args@{ config, inputs, lib, pkgs, foundationComposition, ... }: let
   app = foundationComposition.applications.${id} or application;
   packageSets = args.foundationPackageSets or (import ../../providers/nixpkgs/_package-sets.nix {
     inherit inputs;
@@ -30,7 +30,7 @@
     then import ../../apps/chatgpt-desktop/_package.nix {package = licensed;}
     else if (app.recipe or null) == "foundation-element"
     then import ../../apps/element/_package.nix { inherit pkgs; package = licensed; }
-    else licensed;
+    else configurePackage config licensed;
   wrapped = if app.graphical then config.lib.nixGL.wrap configured else configured;
   package = if app.removeIconBuildFiles or false then
     import ../../providers/graphics/_without-icon-build-files.nix { inherit pkgs; package = wrapped; } else wrapped;

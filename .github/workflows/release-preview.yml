@@ -1,0 +1,30 @@
+name: Preview release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable Foundation version to preview (for example 0.6.0)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  preview:
+    if: github.repository == 'closure-labs/foundation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preview the validated maintenance branch tip
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/preview_release.py -- "$VERSION" >> "$GITHUB_STEP_SUMMARY"

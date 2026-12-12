@@ -6,11 +6,11 @@ Start with a profile, add your own settings, then build and activate your home.
 | --- | --- |
 | Set up a new home or use a checkout | [Getting started](GETTING-STARTED.md) |
 | Edit my profile and personal Nix settings | [Configuration](CONFIGURATION.md) |
-| Choose roles, extra applications and hardware | [Profiles and hardware](PROFILES.md) |
+| Choose roles, extra applications, hardware and laptop memory settings | [Profiles and hardware](PROFILES.md) |
 | Build, activate, update or recover | [Activation, updates and recovery](ACTIVATION.md) |
 | Inspect Btrfs layout and Nix store usage | [Btrfs and the Nix store](STORAGE.md) |
 | Restore missing file dialogs or screen sharing | [Desktop portals](DESKTOP-PORTALS.md) |
-| Diagnose an Intel IPU7 webcam missing from Firefox | [Camera diagnosis and repair](CAMERA.md) |
+| Use an Intel IPU6 or IPU7 webcam in Firefox or Chromium | [Browser capture and IPU7 diagnosis](CAMERA.md) |
 | Adopt an older configuration or replace an unsupported profile | [Migration](MIGRATION.md) |
 | Keep personal Espanso files in Git | [Espanso](ESPANSO.md) |
 | Add or change a Foundation feature | [Module architecture](MODULES.md) |

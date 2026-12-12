@@ -26,14 +26,33 @@
   chatgpt = pkgs.stdenvNoCC.mkDerivation {
     pname = "chatgpt";
     version = "fixture";
+    src = pkgs.runCommand "chatgpt_fixture_amd64.deb" {
+      urls = [ "https://example.invalid/latest/chatgpt_amd64.deb" ];
+      outputHashMode = "flat";
+      outputHash = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+    } ''touch "$out"'';
     dontUnpack = true;
     meta.mainProgram = "chatgpt";
     installPhase = ''
       runHook preInstall
       mkdir -p "$out/bin" "$out/lib/chatgpt" "$out/share/applications"
+      bundle="$out/lib/chatgpt/resources/plugins/openai-bundled"
+      mkdir -p "$bundle/plugins/visualize/.codex-plugin"
+      printf '{}' > "$bundle/plugins/visualize/.codex-plugin/plugin.json"
+      touch "$bundle/runner"
+      chmod +x "$bundle/runner"
+      resources="$out/lib/chatgpt/resources"
+      mkdir -p "$resources/cua_node/bin" "$resources/cua_node/lib/node_modules" "$resources/plugin-signatures/openai-bundled"
+      for program in codex cua_node/bin/node cua_node/bin/node_repl; do
+        printf '#!%s\nexit 0\n' "${pkgs.runtimeShell}" > "$resources/$program"
+        chmod +x "$resources/$program"
+      done
+      touch "$resources/plugin-signatures/openai-bundled/browser.json"
+      touch "$resources/.bundle-metadata"
       cat > "$out/lib/chatgpt/codex-launcher" <<'EOF'
       #!${pkgs.runtimeShell}
       chatgpt="@chatgpt@"
+      mkdir_bin="${pkgs.coreutils}/bin/mkdir"
       desktop_source="@desktopSource@"
       data_home="''${XDG_DATA_HOME:-''${HOME:+$HOME/.local/share}}"
       if [ -n "$data_home" ]; then
@@ -44,6 +63,10 @@
       EOF
       cat > "$out/lib/chatgpt/fixture" <<'EOF'
       #!${pkgs.runtimeShell}
+      if [[ ''${1-} == --plugin-resources ]]; then
+        printf '%s\n' "$CODEX_ELECTRON_BUNDLED_PLUGINS_RESOURCES_PATH"
+        exit 0
+      fi
       printf '%s\n' "$@"
       EOF
       substituteInPlace "$out/lib/chatgpt/codex-launcher" \
@@ -56,7 +79,11 @@
       runHook postInstall
     '';
   };
-  wrappedChatGPT = home.config.lib.nixGL.wrap (import ../modules/apps/chatgpt-desktop/_package.nix {package = chatgpt;});
+  configuredChatGPT = import ../modules/apps/chatgpt-desktop/_package.nix {package = chatgpt;};
+  wrappedChatGPT =
+    assert configuredChatGPT.src.urls == [ "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_fixture_amd64.deb" ];
+    assert configuredChatGPT.src.outPath == chatgpt.src.outPath;
+    home.config.lib.nixGL.wrap configuredChatGPT;
   element = pkgs.runCommand "element-desktop-fixture" {meta.mainProgram = "element-desktop";} ''
     mkdir -p "$out/bin" "$out/share/applications"
     cat > "$out/bin/element-desktop" <<'EOF'
@@ -83,6 +110,42 @@
       > "$out/share/applications/com.mitchellh.ghostty.desktop"
   '';
   wrappedGhostty = home.config.lib.nixGL.wrap (import ../modules/apps/ghostty/_package.nix {pkgs = pkgs // {inherit ghostty;};});
+  firefoxCompanion = import ../modules/apps/firefox/_companion.nix {
+    inherit pkgs;
+    firefox = pkgs.runCommand "firefox-fixture" {} ''
+      mkdir -p "$out/bin" "$out/share/applications"
+      cp ${pkgs.writeShellScript "firefox" ''
+        printf '%s\n' "$MOZ_APP_REMOTINGNAME" "$MOZ_DESKTOP_FILE_NAME" "$@"
+      ''} "$out/bin/firefox"
+      cat > "$out/share/applications/firefox.desktop" <<'EOF'
+      [Desktop Entry]
+      Type=Application
+      Name=Firefox
+      Exec=firefox --name firefox %U
+      MimeType=text/html;
+      Actions=new-private-window;
+      [Desktop Action new-private-window]
+      Name=New Private Window
+      Exec=firefox --private-window %U
+      EOF
+    '';
+  };
+
+  # Nixpkgs Chromium generates its launcher with runCommand (no fixup phase).
+  chromiumArgv = pkgs.writeShellScript "chromium-print-argv" ''printf '%s\n' "$@"'';
+  chromium = pkgs.runCommand "chromium-fixture" {meta.mainProgram = "chromium";} ''
+    mkdir -p "$out/bin"
+    cat > "$out/bin/chromium" <<'EOF'
+    #!${pkgs.runtimeShell}
+    exec "${chromiumArgv}" --enable-features=WaylandWindowDecorations "$@"
+    EOF
+    chmod +x "$out/bin/chromium"
+  '';
+  ipuBrowsers = import ../modules/hosts/camera/ipu7/_browser-packages.nix {
+    inherit pkgs lib;
+    detector = pkgs.writeShellScript "fixture-has-ipu" ''test -e "$PWD/ipu-device"'';
+  };
+  wrappedChromium = home.config.lib.nixGL.wrap (ipuBrowsers.chromium chromium);
 
   fixtureHome = "/foundation-launchers-test";
   chatgptConfig = enable:
@@ -125,6 +188,15 @@ in
       test "$XCURSOR_PATH" = "$expected:$PWD/inherited/icons"
     )
 
+    profileArg="--profile-directory=Profile 2"
+    check_camera_args() {
+      diff -u <(printf '%s\n' "--enable-features=$1" "$profileArg") \
+        <('${wrappedChromium}/bin/chromium' "$profileArg")
+    }
+    check_camera_args WaylandWindowDecorations
+    touch ipu-device
+    check_camera_args WaylandWindowDecorations,WebRtcPipeWireCamera
+
     fixtureDirectory="$PWD/fixture-home"
     export XDG_CURRENT_DESKTOP=GNOME
     export XDG_CONFIG_HOME="$fixtureDirectory/xdg-config"
@@ -157,6 +229,40 @@ in
     test ! -L "$desktop"
     assert_gio_exec ${wrappedChatGPT}/bin/chatgpt
     grep -Fx 'Exec=${wrappedChatGPT}/bin/chatgpt %U' "${wrappedChatGPT}/share/applications/chatgpt.desktop"
+
+    export XDG_CACHE_HOME="$fixtureDirectory/cache"
+    unset CODEX_ELECTRON_BUNDLED_PLUGINS_RESOURCES_PATH
+    launcher=${wrappedChatGPT}/bin/chatgpt
+    "$launcher" --plugin-resources > first &
+    firstPid=$!
+    "$launcher" --plugin-resources > second
+    wait "$firstPid"
+    cmp first second
+    resources=$(cat first)
+    bundle="$resources/plugins/openai-bundled"
+    original="${configuredChatGPT}/lib/chatgpt/resources"
+    for entry in codex cua_node plugin-signatures .bundle-metadata; do
+      test -L "$resources/$entry"
+      test "$original/$entry" -ef "$resources/$entry"
+    done
+    "$resources/cua_node/bin/node_repl"
+    "$resources/cua_node/bin/node"
+    test -d "$resources/cua_node/lib/node_modules"
+    test -f "$resources/plugin-signatures/openai-bundled/browser.json"
+    manifest="$bundle/plugins/visualize/.codex-plugin/plugin.json"
+    test -x "$bundle/runner"
+    test ! -x "$manifest"
+    test "$(stat -c %a "$resources")" = 700
+    grep -Fx '{}' "$manifest"
+    printf 'rewritten' > "$manifest"
+    touch "$bundle/plugins/visualize/.codex-plugin/new"
+    # A cache generated by the earlier launcher contains only the writable plugins.
+    rm "$resources/codex" "$resources/cua_node" "$resources/plugin-signatures" "$resources/.bundle-metadata"
+    test "$("$launcher" --plugin-resources)" = "$resources"
+    test "$original/cua_node/bin/node_repl" -ef "$resources/cua_node/bin/node_repl"
+    test "$original/codex" -ef "$resources/codex"
+    grep -Fx rewritten "$manifest"
+    test "$(CODEX_ELECTRON_BUNDLED_PLUGINS_RESOURCES_PATH=/explicit "$launcher" --plugin-resources)" = /explicit
 
     python3 ${./check-nixgl-wayland.py} \
       ${wrapped}/bin/fixture ${wrappedOffload}/bin/fixture ${wrappedChatGPT}/bin/chatgpt
@@ -211,5 +317,13 @@ in
     grep -Fx 'DBusActivatable=false' "$ghosttyDesktop"
     grep -Fx 'Exec=${wrappedGhostty}/bin/ghostty %U' "$ghosttyDesktop"
     grep -F nixGLCombinedWrapper '${wrappedGhostty}/bin/ghostty'
+    firefoxDesktop='${firefoxCompanion}/share/applications/firefox-nix.desktop'
+    test ! -e '${firefoxCompanion}/share/applications/firefox.desktop'
+    grep -Fx 'Name=Firefox Nix' "$firefoxDesktop"
+    grep -Fx 'Exec=${firefoxCompanion}/bin/firefox-nix %U' "$firefoxDesktop"
+    grep -Fx 'Exec=${firefoxCompanion}/bin/firefox-nix --private-window %U' "$firefoxDesktop"
+    if grep -q '^MimeType=' "$firefoxDesktop"; then exit 1; fi
+    '${firefoxCompanion}/bin/firefox-nix' --private-window 'https://example.org/' > firefox-args
+    printf '%s\n' firefox-nix firefox-nix --name firefox-nix --private-window 'https://example.org/' | diff - firefox-args
     touch "$out"
   ''

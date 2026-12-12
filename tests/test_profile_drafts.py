@@ -93,6 +93,18 @@ class DraftContractTests(unittest.TestCase):
             self.assertTrue(set(defaults).isdisjoint(result["effectiveCapabilities"]))
             self.assertTrue(tools.isdisjoint(result["applicationIds"]))
 
+    def test_dakota_owns_its_preinstalled_desktop_apps(self):
+        stock_apps = {
+            "audio-player", "distroshelf", "extension-manager", "firefox",
+            "ghostty", "gradia", "ignition", "mission-center", "pinta",
+        }
+        for foundation, provider in (("bluefin-gnomeos", "host"), ("silverblue", "nix")):
+            result = run_draft("resolve", draft(foundation=foundation, roles=["developer"],
+                                                capabilities=["audio-player", "image-editing"], packages=["firefox"]))
+            for app in stock_apps:
+                self.assertEqual(result["applications"][app]["provider"], provider, app)
+            self.assertEqual(result["applications"]["flatseal"]["provider"], "flatpak")
+
     def test_shared_capabilities_and_applications_are_deduplicated(self):
         actual = run_draft("resolve", draft(roles=["trainer", "family", "creative"], capabilities=["office", "image-editing"]))
         self.assertEqual(actual["applicationIds"].count("libreoffice"), 1)

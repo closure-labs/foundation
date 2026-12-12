@@ -1,9 +1,8 @@
-{ ... }: {
-  xdg.desktopEntries.finite-grist = {
+{ foundationComposition, ... }: {
+  xdg.desktopEntries.finite-grist = import ../../providers/desktop-entry/_firefox-link.nix {
+    inherit foundationComposition;
     name = "Grist";
     comment = "Open Vates Grist in Firefox";
-    exec = "firefox --new-window https://grist.vates.tech";
-    icon = "firefox";
-    categories = ["Office"];
+    url = "https://grist.vates.tech";
   };
 }

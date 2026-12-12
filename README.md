@@ -39,7 +39,7 @@ Use `bluefin-gnomeos` for GNOME OS-based Bluefin, including a Finite image based
 on it. Use `finite` for Fedora-based Finite, `bluefin` for Bluefin Classic,
 `bluefin-dx` for Classic DX, `silverblue` for Fedora Silverblue, or `bazzite` for
 Bazzite Desktop. Add `--roles developer` for Foundation's development tools.
-On GNOME OS-based Bluefin, that role configures the image's Ghostty.
+On GNOME OS-based Bluefin, the role uses the image’s Ghostty and preserves its settings.
 Initialization creates `~/.config/home-manager`, refuses to replace an existing
 configuration, and runs image-specific preparation before activation when needed.
 
@@ -83,7 +83,7 @@ The first command checks for a newer eligible `main` commit. The second builds a
 
 ## Camera troubleshooting
 
-If Firefox cannot find an Intel IPU7 webcam, run `foundation home camera` to inspect the host. Follow the [camera guide](docs/CAMERA.md) for diagnosis and explicit system-policy installation.
+Foundation enables PipeWire camera capture for Nix Firefox, Chromium and Ungoogled Chromium when it detects an Intel IPU6 or IPU7. For an IPU7 camera that is missing from the desktop, run `foundation home camera`. [Camera setup and diagnosis](docs/CAMERA.md)
 
 ## Documentation
 

@@ -10,6 +10,13 @@ Bluefin Classic image, `silverblue` on Fedora Silverblue, and `bazzite` on
 Bazzite Desktop. Existing Fedora-based Finite profiles using their matching
 Bluefin lineage remain valid. The Developer role is available on every preset.
 
+On `bluefin-gnomeos`, Dakota supplies Ghostty, `just`, Git, manual pages,
+the MIME database tools and its default system Flatpaks. For example, selecting
+Firefox or Extension Manager uses the system Flatpak. The DevOps shell uses
+Fzf from Dakota's preinstalled Homebrew tools. Home Manager still writes
+personal configuration and can install applications the image does not supply.
+Use `foundation home software inventory` to see the detected providers.
+
 ## Choose roles
 
 | Category | Role ID | Adds |
@@ -115,7 +122,7 @@ The generator supplies your account identity and prints JSON or YAML; it does no
 
 Omitted hardware fields use generic, empty or false defaults. GNOME laptops enable an overridable battery-percentage preference. Camera-equipped profiles add camera controls. Fingerprint presence is recorded without configuring authentication.
 
-The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds GNOME panel policy and configures the Firefox camera backend when a camera is declared. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults. Use `--camera` and `--fingerprint` to declare devices explicitly.
+The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds GNOME panel policy. The browser camera aspect detects Intel IPU6 and IPU7 controllers at launch across all host models. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults. Use `--camera` and `--fingerprint` to declare devices explicitly.
 
 Schema 3 uses nixGL Mesa for graphical Nix applications and supports verified Flathub applications. The Bazzite preset uses the host image's Steam and Lutris when selected. The operating system owns drivers, firmware, authentication and system power policy. GPU declarations describe hardware. Qualify real camera, graphics and suspend behavior on the target machine.
 
@@ -126,3 +133,15 @@ Foundation checks exposed IPU7 controllers at runtime. Follow the [camera guide]
 The Dell model exposes the [GRUB graphical-console installer](DELL-GRUB.md)
 on supported EFI OSTree hosts. GRUB and shared IPU7 policy changes require an
 explicit administrator action or a deliberate activation opt-in.
+
+## Laptop memory policy
+
+On laptop profiles, desktop applications and terminal sessions in the systemd user
+`app.slice` share a RAM budget. Reclaim starts at 75% of physical RAM, with an 82%
+hard ceiling for sudden allocation spikes. Applications can use swap provided by
+the host. On systems running `systemd-oomd`, the slice also opts into swap
+monitoring and memory pressure monitoring. At 40% memory stall pressure sustained
+for 15 seconds, the daemon can terminate an eligible application or terminal group.
+
+Use `systemctl --user show app.slice -p MemoryHigh -p MemoryMax -p MemorySwapMax`
+to inspect the effective settings and `oomctl dump` to see monitored groups.

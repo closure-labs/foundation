@@ -32,12 +32,16 @@ let
   managedFzf = home:
     lib.hasInfix (builtins.unsafeDiscardStringContext "${lib.getExe home.config.programs.fzf.package} --zsh")
       home.config.programs.zsh.initContent;
-  stockHomes = map devops [ "bluefin" "bluefin-dx" "finite" ];
+  stockHomes = map devops [ "bluefin" "bluefin-dx" "bluefin-gnomeos" "finite" ];
   silverblue = devops "silverblue";
-  managedHomes = [ silverblue (devops "bazzite") (devops "bluefin-gnomeos") ];
+  managedHomes = [ silverblue (devops "bazzite") ];
   noDevops = mkHome "silverblue" [ ] [ ];
   disabled = mkHome "silverblue" [ "devops" ] [ { programs.fzf.enable = false; } ];
   explicit = mkHome "bluefin" [ "devops" ] [ { programs.fzf.enable = true; } ];
+  ghosttyConfig = "ghostty/config.ghostty";
+  personalGhostty = mkHome "bluefin-gnomeos" [ "devops" ] [ {
+    xdg.configFile."ghostty/config.ghostty".text = "font-size = 14";
+  } ];
   zshFiles = silverblue.config.home.file;
   assets = ../modules/capabilities/devops/_assets/rootfs/usr/share/finite/zsh;
 in
@@ -45,6 +49,10 @@ assert builtins.all (home: stockFzf home && !managedFzf home && fzfPackageCount 
 assert builtins.all (home: !stockFzf home && managedFzf home && fzfPackageCount home == 1) managedHomes;
 assert builtins.all (home: !stockFzf home && !managedFzf home && fzfPackageCount home == 0) [ noDevops disabled ];
 assert !stockFzf explicit && managedFzf explicit && fzfPackageCount explicit == 1;
+assert !(builtins.hasAttr ghosttyConfig (devops "bluefin-gnomeos").config.xdg.configFile);
+assert personalGhostty.config.xdg.configFile.${ghosttyConfig}.text == "font-size = 14";
+assert lib.hasInfix (builtins.unsafeDiscardStringContext (lib.getExe silverblue.config.programs.zsh.package))
+  silverblue.config.xdg.configFile.${ghosttyConfig}.text;
 assert lib.hasInfix "/home/alice/.config/zsh/.zshenv" zshFiles.".zshenv".text;
 assert lib.hasInfix ''export ZDOTDIR="/home/alice/.config/zsh"'' zshFiles.".config/zsh/.zshenv".text;
 pkgs.runCommand "foundation-zsh-devops" {
