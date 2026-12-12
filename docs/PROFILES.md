@@ -127,7 +127,7 @@ The Dell model exposes the [GRUB graphical-console installer](DELL-GRUB.md)
 on supported EFI OSTree hosts. GRUB and shared IPU7 policy changes require an
 explicit administrator action or a deliberate activation opt-in.
 
-### Laptop memory policy
+## Laptop memory policy
 
 On laptop profiles, desktop applications and terminal sessions in the systemd user
 `app.slice` share a RAM budget. Reclaim starts at 75% of physical RAM, with an 82%
