@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Fix ChatGPT Desktop plugin installation and in-app browser startup on Nix by staging bundled plugins in a writable per-user cache and linking the packaged browser runtime.
+
 - Enable PipeWire camera capture in Foundation's Nix Firefox, Chromium and Ungoogled Chromium on machines with an Intel IPU6 or IPU7. The launcher detects the controller and applies the setting to each browser profile.
 
 - Fetch ChatGPT Desktop from OpenAI’s versioned package archive so the pinned download continues to build after a new release.
