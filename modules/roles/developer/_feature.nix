@@ -8,5 +8,7 @@
   dependencies = [
     "capabilities/devops"
     "capabilities/development"
+    "apps/lazygit"
+    "apps/lazyssh"
   ];
 }

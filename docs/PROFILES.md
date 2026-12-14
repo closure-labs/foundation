@@ -21,9 +21,9 @@ Use `foundation home software inventory` to see the detected providers.
 
 | Role ID | Includes |
 | --- | --- |
-| `developer` | Development operations, development tools and VSCodium |
+| `developer` | Development operations, development tools, VSCodium, LazyGit and LazySSH |
 | `productivity` | LibreOffice and Thunderbird |
-| `support` | Development operations, Espanso and remote-connection tools |
+| `support` | Development operations, Espanso, RustConn and LazySSH |
 
 Combine roles with comma-separated IDs such as `developer,support`. For a single task, select a capability such as `image-editing`, `remote-desktop`, `playback` or `casual-games`. Roles do not connect accounts, choose sync folders, download games or configure servers. The Support role uses host-managed keyboard access for Espanso. [Set up and diagnose Espanso](ESPANSO.md)
 

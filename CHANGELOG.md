@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Include LazySSH in Developer and Support profiles and LazyGit in Developer profiles.
+
 - Include Nix Software Center in every base profile. Existing selections continue to work.
 - Fill in missing GNOME launchers, names and icons for graphical Nix applications using the package and Software Center catalog. Preserve existing desktop IDs and user overrides.
 - Switch to profile schema 4. Developer, Office and mail (`productivity`) and Support replace the previous ten roles. See [Migration](docs/MIGRATION.md#moving-from-schema-3) before updating.
