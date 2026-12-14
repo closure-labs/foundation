@@ -68,6 +68,20 @@ class DraftContractTests(unittest.TestCase):
                 self.assertEqual(run_draft("resolve", previous), run_draft("resolve", {**previous, "packages": ["uv"]}))
         self.assertNotEqual(run_draft("normalize", draft(packages=[center, center]), check=False).returncode, 0)
 
+    def test_terminal_tools_follow_roles_and_explicit_choices_do_not_duplicate_them(self):
+        both = ["lazygit", "lazyssh"]
+        for roles, packages, expected in [
+            ([], [], []),
+            (["productivity"], [], []),
+            (["support"], [], ["lazyssh"]),
+            (["developer"], [], both),
+            (["developer", "support"], both, both),
+            ([], both, both),
+        ]:
+            with self.subTest(roles=roles, packages=packages):
+                plan = run_draft("resolve", draft(roles=roles, packages=packages))
+                self.assertEqual([name for name in plan["applicationIds"] if name in both], expected)
+
     def test_developer_role_uses_shared_unstable_devenv(self):
         actual = run_draft("resolve", draft(roles=["developer"]))
         self.assertEqual(actual["applications"]["devenv"], {

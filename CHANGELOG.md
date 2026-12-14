@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Include LazySSH in Developer and Support profiles and LazyGit in Developer profiles.
+
 - Use nh 4.5.2 for staged Home Manager builds, Foundation input updates and switches. Interactive builds use nh’s built-in progress monitor.
 
 - Include Nix Software Center in every base profile. Existing selections continue to work.
