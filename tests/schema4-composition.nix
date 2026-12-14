@@ -19,7 +19,9 @@
   packages =
     lib.mapAttrs (name: app: let
       upstream =
-        if (app.recipe or null) == "finite-ghostty"
+        if (app.recipe or null) == "foundation-xinux-software-center"
+        then foundation.packages.x86_64-linux.xinux-software-center
+        else if (app.recipe or null) == "finite-ghostty"
         then import ../modules/apps/ghostty/_package.nix {pkgs = home.pkgs;}
         else if (app.recipe or null) == "zoom-gnome-media-keys" && plan.profile.host.desktop == "gnome"
         then sources.nixpkgs-weekly.zoom-us.override {targetPkgs = p: [p.gnome-settings-daemon];}

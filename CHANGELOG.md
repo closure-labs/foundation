@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Include Nix Software Center in every base profile. Existing selections continue to work.
+
 - Switch to profile schema 4. Developer, Office and mail (`productivity`) and Support replace the previous ten roles. See [Migration](docs/MIGRATION.md#moving-from-schema-3) before updating.
 - Share default Nixpkgs imports across home configurations and include role applications and user services in the optional signed binary cache.
 

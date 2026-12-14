@@ -69,6 +69,8 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("obs", groups["media"]["graphical"])
         self.assertIn("jj", groups["development"]["binaries"])
         self.assertIn("bitwarden-cli", groups["base"]["binaries"])
+        self.assertIn("xinux-software-center", groups["base"]["graphical"])
+        self.assertNotIn("xinux-software-center", data["packages"])
         self.assertIn("hack-font", groups["desktop"]["fonts"])
         self.assertIn("espanso", groups["support"]["services"])
         self.assertEqual(data["capabilities"]["mail"]["group"], "office")
@@ -204,12 +206,12 @@ else:
         rows = packages[packages.index("FALSE"):]
         ids = rows[4::5]
         self.assertEqual(ids, [
-            "firefox", "lazygit", "herdr", "jj", "uv", "lazyssh", "ungoogled-chromium", "xinux-software-center",
+            "firefox", "lazygit", "herdr", "jj", "uv", "lazyssh", "ungoogled-chromium",
             "hack-font", "element", "zoom", "1password", "1password-cli", "opencode",
             "chatgpt-desktop", "claude-desktop", "codex-cli", "claude-code",
         ])
         self.assertEqual(rows[1::5], ["Base"] + ["Development"] * 4 + ["IT and support"]
-                         + ["Desktop and browsers"] * 3 + ["Communication"] * 2
+                         + ["Desktop and browsers"] * 2 + ["Communication"] * 2
                          + ["Security"] * 2 + ["AI"] * 5)
         self.assertEqual(rows[0::5], ["TRUE" if package == "uv" else "FALSE" for package in ids])
         self.assertEqual(events[-1], ["foundation-home-apply", "--roles", "developer,support", "--packages", "firefox,jj,uv", "--capabilities", "recording", "--approve-preview", "a" * 64])

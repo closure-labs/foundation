@@ -15,10 +15,7 @@
   raw = if (app.recipe or null) == "finite-ghostty"
     then import ../../apps/ghostty/_package.nix { inherit pkgs; }
     else if (app.recipe or null) == "foundation-xinux-software-center"
-    then import ../../apps/xinux-software-center/_package.nix {
-      pkgs = source;
-      foundationCommand = ((import ../../../lib { inherit inputs; }).mkApplications { inherit pkgs; }).foundation;
-    }
+    then inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.xinux-software-center
     else lib.getAttrFromPath (lib.splitString "." app.attribute) source;
   licensed = if app.input == "ai" && lib.any (license: !(license.free or true))
     (lib.toList (raw.meta.license or []))

@@ -36,11 +36,13 @@
       identity = profile.identity or null;
       roles = profile.roles or [];
       packages = profile.packages or [];
+      # Accept the former optional ID in saved profiles, then omit it from the selection.
+      packageChoices = catalog.packagesByName // { xinux-software-center = null; };
       requested = profile.capabilities or [];
     in
       if !selection contract.roles roles
       then fail "invalid or duplicate roles"
-      else if !selection catalog.packagesByName packages
+      else if !selection packageChoices packages
       then fail "invalid or duplicate packages"
       else if !builtins.elem (profile.foundation or null) catalog.foundationNames
       then fail "unsupported foundation"
@@ -62,7 +64,7 @@
         // {
           inherit host hardware;
           roles = ordered contract.roles roles;
-          packages = ordered catalog.packagesByName packages;
+          packages = ordered catalog.packagesByName (builtins.filter (name: builtins.hasAttr name catalog.packagesByName) packages);
           capabilities = ordered contract.capabilities requested;
         }
         // (if profile ? softwarePackages then {

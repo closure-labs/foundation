@@ -15,7 +15,6 @@ let
     capabilities = [ "desktop-comforts" ];
   };
   softwareCenterProfile = profile // {
-    packages = [ "xinux-software-center" ];
     softwarePackages = [ "hello" ];
   };
   developerProfile = profile // { roles = [ "developer" ]; };
@@ -189,7 +188,7 @@ in
             };
           };
         in
-        assert builtins.elem launcher.outPath installed;
+        assert builtins.length (builtins.filter (path: path == launcher.outPath) installed) == 1;
         assert builtins.elem pkgs.hello.outPath installed;
         assert (map (pkg: pkg.outPath) (additions "bluefin-gnomeos")) == [ pkgs.hello.outPath ];
         assert builtins.length (additions "finite") == 9;

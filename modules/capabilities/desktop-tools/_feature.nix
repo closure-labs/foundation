@@ -7,6 +7,7 @@
     };
   };
   dependencies = [
+    "apps/xinux-software-center"
     "apps/flatseal"
     "apps/ignition"
     "apps/warehouse"

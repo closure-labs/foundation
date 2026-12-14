@@ -36,7 +36,7 @@ See [Profiles and hardware](PROFILES.md) for the available choices and [Migratio
 
 ## Browse Nixpkgs with Xinux Software Center
 
-Select **Nix Software Center** under **Desktop and browsers** in `foundation home configure`, then build and apply the selection. Open **Nix Software Center** from your desktop menu. The GTK launcher prefers Wayland when available.
+After activation, open **Nix Software Center** from your desktop menu. Every preset includes it automatically. If your profile already lists `xinux-software-center` in `packages`, Foundation drops the redundant selection during normalization and installs one copy. The GTK launcher prefers Wayland when available.
 
 Install and remove applications from the software center to update `softwarePackages` in your personal `profile.json`. Foundation resolves those Nixpkgs attributes through its locked stable package set and uses the usual build-before-activation transaction. Keep hand-written package choices, graphics and package overrides, and other settings in `customize.nix`.
 

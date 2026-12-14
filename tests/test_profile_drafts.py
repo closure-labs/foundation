@@ -56,6 +56,18 @@ class DraftContractTests(unittest.TestCase):
         for application in ("libreoffice", "vlc", "pinta", "devenv", "steam", "gnome-chess"):
             self.assertNotIn(application, actual["applicationIds"])
 
+    def test_software_center_is_included_once_on_every_preset(self):
+        center = "xinux-software-center"
+        for foundation in evaluate("domain.foundationNames"):
+            with self.subTest(foundation=foundation):
+                base = run_draft("resolve", draft(foundation=foundation))
+                self.assertEqual(base["wrappedApplicationIds"].count(center), 1)
+                self.assertEqual(base["applications"][center]["recipe"], "foundation-xinux-software-center")
+                self.assertEqual(base["applications"][center]["declaration"], "nix:nixpkgs-unstable:xinux-software-center")
+                previous = draft(foundation=foundation, packages=["uv", center], roles=["developer"])
+                self.assertEqual(run_draft("resolve", previous), run_draft("resolve", {**previous, "packages": ["uv"]}))
+        self.assertNotEqual(run_draft("normalize", draft(packages=[center, center]), check=False).returncode, 0)
+
     def test_developer_role_uses_shared_unstable_devenv(self):
         actual = run_draft("resolve", draft(roles=["developer"]))
         self.assertEqual(actual["applications"]["devenv"], {
