@@ -1,24 +1,9 @@
-{
-  "id" = "apps/herdr";
-  "metadata" = {
-    "application" = {
-      "attribute" = "herdr";
-      "declaration" = "nix:nixpkgs-unstable:herdr";
-      "graphical" = false;
-      "input" = "nixpkgs-unstable";
-      "provider" = "nix";
-    };
-    "package" = {
-      "description" = "Terminal process manager";
-      "label" = "Herdr";
-      "name" = "herdr";
-      "order" = 20;
-    };
+import ../../profiles/composition/_nix-application-feature.nix {
+  name = "herdr";
+  input = "nixpkgs-unstable";
+  package = {
+    label = "Herdr";
+    description = "Terminal process manager";
+    order = 20;
   };
-  "dependencies" = [ "providers/nixpkgs-unstable" ];
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "herdr";
-      application = (import ./_feature.nix).metadata.application;
-    });
 }

@@ -7,30 +7,38 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def evaluate(expression):
-    return json.loads(subprocess.check_output([
-        "nix-instantiate", "--store", "dummy://", "--eval", "--strict", "--json", "--expr", expression,
-    ], text=True))
-
-
 class ApplicationDescriptorTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        expression = f'''let
+          loader = import {ROOT}/modules/flake/features/_loader.nix {{}};
+        in builtins.mapAttrs (_: feature: if !(feature.metadata ? application) then null else {{
+          descriptor = builtins.removeAttrs feature ["configuration"];
+          module = builtins.isFunction (feature.configuration loader.current);
+        }}) loader.features'''
+        cls.features = json.loads(subprocess.check_output([
+            "nix-instantiate", "--store", "dummy://", "--eval", "--strict", "--json", "--expr", expression,
+        ], text=True))
+
     def test_shared_channels_preserve_application_identity(self):
-        for name, attribute, source in (
-            ("bitwarden", "bitwarden-desktop", "nixpkgs-weekly"),
-            ("nextcloud", "nextcloud-client", "nixpkgs-weekly"),
-            ("libreoffice", "libreoffice", "nixpkgs-weekly"),
-            ("thunderbird", "thunderbird", "nixpkgs"),
+        for name, attribute, source, graphical in (
+            ("bitwarden", "bitwarden-desktop", "nixpkgs-weekly", True),
+            ("nextcloud", "nextcloud-client", "nixpkgs-weekly", True),
+            ("libreoffice", "libreoffice", "nixpkgs-weekly", True),
+            ("thunderbird", "thunderbird", "nixpkgs", True),
+            ("blender", "blender", "nixpkgs", True),
+            ("obs", "obs-studio", "nixpkgs", True),
+            ("ansible", "ansible", "nixpkgs", False),
         ):
             with self.subTest(name=name):
-                descriptor = evaluate(f'builtins.removeAttrs (import {ROOT}/modules/apps/{name}/_feature.nix) ["configuration"]')
-                self.assertEqual(descriptor, {
+                feature = self.features[f"apps/{name}"]
+                self.assertEqual(feature["descriptor"], {
                     "id": f"apps/{name}",
                     "metadata": {"application": {"attribute": attribute, "declaration": f"nix:{source}:{attribute}",
-                                "graphical": True, "input": source, "provider": "nix"}},
-                    "dependencies": [f"providers/{source}", "providers/graphics"],
+                                "graphical": graphical, "input": source, "provider": "nix"}},
+                    "dependencies": [f"providers/{source}"] + (["providers/graphics"] if graphical else []),
                 })
-                function = evaluate(f'builtins.isFunction ((import {ROOT}/modules/apps/{name}/_feature.nix).configuration 4)')
-                self.assertTrue(function)
+                self.assertTrue(feature["module"])
 
     def test_categorized_apps_still_share_the_unstable_provider(self):
         apps = {
@@ -42,7 +50,7 @@ class ApplicationDescriptorTests(unittest.TestCase):
         }
         for name, (attribute, category) in apps.items():
             with self.subTest(name=name):
-                feature = evaluate(f'builtins.removeAttrs (import {ROOT}/modules/apps/{name}/_feature.nix) ["configuration"]')
+                feature = self.features[f"apps/{name}"]["descriptor"]
                 package = feature["metadata"]["package"]
                 self.assertEqual((package["name"], package["category"]), (name, category))
                 app = feature["metadata"]["application"]
@@ -52,26 +60,22 @@ class ApplicationDescriptorTests(unittest.TestCase):
                 self.assertEqual(app["declaration"], f"nix:nixpkgs-unstable:{attribute}")
                 self.assertIn("providers/nixpkgs-unstable", feature["dependencies"])
 
-    def test_non_graphical_helper_does_not_add_graphics_dependency(self):
-        result = evaluate(f'''builtins.removeAttrs (import {ROOT}/modules/profiles/composition/_nix-application-feature.nix {{
-            name = "fixture"; input = "nixpkgs"; attribute = "hello";
-        }}) ["configuration"]''')
-        self.assertEqual(result["dependencies"], ["providers/nixpkgs"])
-        self.assertFalse(result["metadata"]["application"]["graphical"])
+    def test_package_id_can_differ_from_the_nix_attribute(self):
+        jj = self.features["apps/jj"]["descriptor"]
+        self.assertEqual(jj["metadata"]["package"]["name"], "jj")
+        self.assertEqual(jj["metadata"]["application"]["declaration"], "nix:nixpkgs:jujutsu")
+        self.assertEqual(jj["dependencies"], ["providers/nixpkgs"])
 
     def test_custom_recipes_remain_explicit(self):
-        recipes = evaluate(f'''builtins.mapAttrs (_: feature: feature.metadata.application.recipe) {{
-            chatgpt = import {ROOT}/modules/apps/chatgpt-desktop/_feature.nix;
-            element = import {ROOT}/modules/apps/element/_feature.nix;
-            firefox = import {ROOT}/modules/apps/firefox/_feature.nix;
-            ghostty = import {ROOT}/modules/apps/ghostty/_feature.nix;
-        }}''')
-        self.assertEqual(recipes, {
-            "chatgpt": "foundation-chatgpt-desktop",
+        for name, recipe in {
+            "chatgpt-desktop": "foundation-chatgpt-desktop",
             "element": "foundation-element",
             "firefox": "configured-firefox",
             "ghostty": "finite-ghostty",
-        })
+        }.items():
+            with self.subTest(name=name):
+                feature = self.features[f"apps/{name}"]["descriptor"]
+                self.assertEqual(feature["metadata"]["application"]["recipe"], recipe)
 
 
 if __name__ == "__main__":

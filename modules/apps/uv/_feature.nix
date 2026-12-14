@@ -1,24 +1,9 @@
-{
-  "id" = "apps/uv";
-  "metadata" = {
-    "application" = {
-      "attribute" = "uv";
-      "declaration" = "nix:nixpkgs:uv";
-      "graphical" = false;
-      "input" = "nixpkgs";
-      "provider" = "nix";
-    };
-    "package" = {
-      "description" = "Python package and project manager";
-      "label" = "uv";
-      "name" = "uv";
-      "order" = 50;
-    };
+import ../../profiles/composition/_nix-application-feature.nix {
+  name = "uv";
+  input = "nixpkgs";
+  package = {
+    label = "uv";
+    description = "Python package and project manager";
+    order = 50;
   };
-  "dependencies" = [ "providers/nixpkgs" ];
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "uv";
-      application = (import ./_feature.nix).metadata.application;
-    });
 }

@@ -1,21 +1,5 @@
-{
-  "id" = "apps/heroic";
-  "metadata" = {
-    "application" = {
-      "attribute" = "heroic";
-      "declaration" = "nix:nixpkgs:heroic";
-      "graphical" = true;
-      "input" = "nixpkgs";
-      "provider" = "nix";
-    };
-  };
-  "dependencies" = [
-    "providers/nixpkgs"
-    "providers/graphics"
-  ];
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "heroic";
-      application = (import ./_feature.nix).metadata.application;
-    });
+import ../../profiles/composition/_nix-application-feature.nix {
+  name = "heroic";
+  input = "nixpkgs";
+  graphical = true;
 }

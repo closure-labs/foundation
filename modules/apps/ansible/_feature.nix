@@ -1,18 +1,4 @@
-{
-  "id" = "apps/ansible";
-  "metadata" = {
-    "application" = {
-      "attribute" = "ansible";
-      "declaration" = "nix:nixpkgs:ansible";
-      "graphical" = false;
-      "input" = "nixpkgs";
-      "provider" = "nix";
-    };
-  };
-  "dependencies" = [ "providers/nixpkgs" ];
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "ansible";
-      application = (import ./_feature.nix).metadata.application;
-    });
+import ../../profiles/composition/_nix-application-feature.nix {
+  name = "ansible";
+  input = "nixpkgs";
 }

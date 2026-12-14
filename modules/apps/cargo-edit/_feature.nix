@@ -1,18 +1,4 @@
-{
-  "id" = "apps/cargo-edit";
-  "metadata" = {
-    "application" = {
-      "attribute" = "cargo-edit";
-      "declaration" = "nix:nixpkgs:cargo-edit";
-      "graphical" = false;
-      "input" = "nixpkgs";
-      "provider" = "nix";
-    };
-  };
-  "dependencies" = [ "providers/nixpkgs" ];
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "cargo-edit";
-      application = (import ./_feature.nix).metadata.application;
-    });
+import ../../profiles/composition/_nix-application-feature.nix {
+  name = "cargo-edit";
+  input = "nixpkgs";
 }

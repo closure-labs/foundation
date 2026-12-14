@@ -1,6 +1,14 @@
 # Pure descriptor constructor for ordinary Nix applications. Custom recipes stay
 # explicit in their features (notably Firefox and Ghostty).
-{ name, input, attribute, graphical ? false, pin ? input, recipe ? null, package ? null }: let
+{
+  name,
+  input,
+  attribute ? name,
+  graphical ? false,
+  pin ? input,
+  recipe ? null,
+  package ? null,
+}: let
   application = {
     inherit input attribute graphical;
     provider = "nix";

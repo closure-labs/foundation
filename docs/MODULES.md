@@ -26,12 +26,8 @@ See the [generated diagram](ARCHITECTURE.md) for the data flow.
 ## Add a feature
 
 1. Create a directory such as `modules/apps/example/`.
-2. Add `_feature.nix` with its path-derived ID (`apps/example`), pure `metadata`, and ordered `dependencies`. Keep configuration in a lazy `configuration` function. Follow an existing [application descriptor](../modules/apps/firefox/_feature.nix).
-   For ordinary Nix packages without custom settings or recipes, the pure
-   [`_nix-application-feature.nix`](../modules/profiles/composition/_nix-application-feature.nix)
-   helper derives provider metadata and ordered package/graphics dependencies.
-   Keep feature-owned special recipes explicit; Firefox and Ghostty are not
-   migrated to this helper.
+2. For an ordinary Nix package, use the [application helper](../modules/profiles/composition/_nix-application-feature.nix) in `_feature.nix`. Set `name` and `input`. Only specify `attribute` when the package name differs, as in [Jujutsu](../modules/apps/jj/_feature.nix). Set `graphical = true` for graphical apps such as [Blender](../modules/apps/blender/_feature.nix). The helper derives the ID, provider declaration, ordered dependencies and Home Manager module.
+   For custom features such as [Firefox](../modules/apps/firefox/_feature.nix), keep the recipe explicit. Use a path-derived ID, pure metadata, ordered dependencies and a lazy `configuration` function.
 3. Put private Home Manager modules and functions under `_` names, and supporting files under `_assets/`. Import-tree discovers public `.nix` files as flake-parts modules for exports such as packages and apps.
 4. Declare dependencies in the feature that selects the new feature. The `_feature.nix` file makes it available through `lib.discoveredFeatures`. Profile roots determine activation.
 5. Regenerate the graph and validate the change.

@@ -1,18 +1,4 @@
-{
-  "id" = "apps/cargo-watch";
-  "metadata" = {
-    "application" = {
-      "attribute" = "cargo-watch";
-      "declaration" = "nix:nixpkgs:cargo-watch";
-      "graphical" = false;
-      "input" = "nixpkgs";
-      "provider" = "nix";
-    };
-  };
-  "dependencies" = [ "providers/nixpkgs" ];
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "cargo-watch";
-      application = (import ./_feature.nix).metadata.application;
-    });
+import ../../profiles/composition/_nix-application-feature.nix {
+  name = "cargo-watch";
+  input = "nixpkgs";
 }
