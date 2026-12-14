@@ -144,6 +144,9 @@ def main():
             print("Foundation public normalization export passed", flush=True)
 
             expression = '''let f = builtins.getFlake ''' + home.nix_value("path:" + str(ROOT)) + ''';
+              pkgs = f.lib.inputs.nixpkgs.legacyPackages.x86_64-linux;
+              packages = f.packages.x86_64-linux;
+              apps = f.apps.x86_64-linux;
               domain = f.lib.catalog;
               withImages = domain // {
                 foundationsByName = builtins.mapAttrs (name: value: value // {
@@ -154,8 +157,13 @@ def main():
               default = f.lib.homeCatalog;
               current = f.lib.homeCatalogForSchema 4;
               custom = f.lib.mkHomeCatalog { domainCatalog = withImages; };
-              applications = builtins.fromJSON (builtins.readFile (f.lib.mkApplications {pkgs = f.lib.inputs.nixpkgs.legacyPackages.x86_64-linux;}).profileCatalog);
-              packaged = builtins.fromJSON (builtins.readFile f.packages.x86_64-linux.home-profile-catalog);
+              # Compare the exact catalog derivations without building during evaluation.
+              expected = (pkgs.writeText "home-profile-catalog.json" (builtins.toJSON f.lib.homeCatalog)).drvPath;
+              applications = (f.lib.mkApplications { inherit pkgs; }).profileCatalog.drvPath;
+              packaged = packages.home-profile-catalog.drvPath;
+              commands = builtins.mapAttrs (name: package:
+                apps.${name}.program == pkgs.lib.getExe package
+              ) (builtins.intersectAttrs apps packages);
             }'''
             catalogs = json.loads(home.capture(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression]))
             assert catalogs["default"] == catalogs["current"]
@@ -164,7 +172,10 @@ def main():
                 assert catalogs["current"]["capabilities"][capability]["group"] == "development"
             assert catalogs["current"]["capabilities"]["storage-diagnostics"]["group"] == "support"
             assert catalogs["current"]["profileCapabilities"]["writeSchema"] == 4
-            assert catalogs["default"] == catalogs["applications"] == catalogs["packaged"]
+            assert catalogs["expected"] == catalogs["applications"] == catalogs["packaged"]
+            commands = catalogs["commands"]
+            assert {"default", "foundation", "home-init", "home-profile", "tack"} <= commands.keys()
+            assert all(commands.values()), commands
             assert catalogs["custom"]["foundations"]["bluefin"]["profiles"] == {"generic-x86_64": "finite"}
             assert "classifications" not in catalogs["custom"]
             print("API/application/package catalogs agree; schema-4 image mappings pass", flush=True)

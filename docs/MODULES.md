@@ -21,7 +21,7 @@ See the [generated diagram](ARCHITECTURE.md) for the data flow.
 - [Tack declarations](../.tack/pins.toml) and the generated lock supply the inputs to [flake-parts](../flake.nix). Tack pins Gen explicitly. The `check-tack-pins` flake check compares its revision with Den’s CI lock. Keep that dependency chain together when updating Den. Run `python3 tests/check-tack-pins.py flake.lock .tack/pins.toml .tack/pins.lock.json` after a pin update.
 - [Feature discovery](../modules/flake/features/_loader.nix) validates IDs and cycles. [Selection](../modules/profiles/composition/_selection-normalized.nix) combines host, role and explicit roots. The resolver reads the resulting closure for previews and inventory. [Den aspects](../modules/home/construction/_aspects.nix) include those same dependencies. The home assertion compares actual membership with the closure.
 - The [constructor](../modules/flake/exports/_api.nix) shares default package sets by system. Use `foundationPackageSets` in Home Manager apps and services so custom license policies still apply. Hardware tools receive `pkgs` from flake-parts through `perSystem`.
-- Further simplification could move the remaining system-specific [exports](../modules/flake/exports/_outputs.nix) into `perSystem` and convert ordinary application descriptors to the existing helper. Compare public output names, provider declarations and dependency order before each change. Keep custom recipes explicit.
+- [Public exports](../modules/flake/exports/default.nix) use `perSystem` for packages, apps and the CI shell. Add a command to `commands` once to expose it through both `nix build` and `nix run`. Keep the library, templates, aspect module and named home configurations at flake scope.
 
 ## Add a feature
 
