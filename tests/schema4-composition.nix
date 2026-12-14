@@ -33,8 +33,8 @@
         then import ../modules/apps/chatgpt-desktop/_package.nix {package = upstream;}
         else if (app.recipe or null) == "foundation-element"
         then import ../modules/apps/element/_package.nix {pkgs = home.pkgs; package = upstream;}
-        else if name == "chromium"
-        then c.lib.foundationIpuCamera.chromium upstream
+        else if name == "google-chrome"
+        then c.lib.foundationIpuCamera.chrome upstream
         else upstream;
       expected =
         if app.graphical

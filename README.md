@@ -83,7 +83,7 @@ The first command checks for a newer eligible `main` commit. The second builds a
 
 ## Camera troubleshooting
 
-Foundation enables PipeWire camera capture for Nix Firefox, Chromium and Ungoogled Chromium when it detects an Intel IPU6 or IPU7. For an IPU7 camera that is missing from the desktop, run `foundation home camera`. [Camera setup and diagnosis](docs/CAMERA.md)
+Foundation enables PipeWire camera capture for Nix Firefox, Google Chrome and Ungoogled Chromium when it detects an Intel IPU6 or IPU7. For an IPU7 camera that is missing from the desktop, run `foundation home camera`. [Camera setup and diagnosis](docs/CAMERA.md)
 
 ## Documentation
 

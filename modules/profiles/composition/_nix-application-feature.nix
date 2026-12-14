@@ -9,6 +9,7 @@
   recipe ? null,
   package ? null,
   label ? package.label or null,
+  configurePackage ? _: package: package,
 }: let
   application = {
     inherit input attribute graphical;
@@ -22,6 +23,6 @@ in {
   dependencies = ["providers/${input}"] ++ (if graphical then ["providers/graphics"] else []);
   configuration = _: import ./_application.nix {
     id = name;
-    inherit application label;
+    inherit application label configurePackage;
   };
 }

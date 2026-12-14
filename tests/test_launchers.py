@@ -178,3 +178,13 @@ class Launchers(unittest.TestCase):
         self.repair()
         self.assertEqual(self.read_entry()["Exec"], str(self.binary))
         self.assertTrue((self.apps / bad.name).samefile(bad))
+
+    def test_browser_alias_is_hidden_only_when_it_duplicates_the_main_entry(self):
+        fields = f"Name=Google Chrome\nIcon={self.icon}\n"
+        legacy = self.entry("google-chrome.desktop", fields)
+        current = self.entry("com.google.Chrome.desktop", fields)
+        self.repair(attribute="google-chrome")
+        self.assertTrue((self.apps / current.name).samefile(current))
+        self.assertIn("NoDisplay=true", (self.apps / legacy.name).read_text())
+        self.assertNotIn("NoDisplay", legacy.read_text())
+        self.assertEqual(len(list(self.apps.iterdir())), 2)

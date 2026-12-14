@@ -39,6 +39,7 @@ SOFTWARE_FLATPAKS = {
     "damask": "app.drey.Damask",
     "firefox": "org.mozilla.firefox",
     "flatseal": "com.github.tchx84.Flatseal",
+    "google-chrome": "com.google.Chrome",
     "heroic": "com.heroicgameslauncher.hgl",
     "lutris": "net.lutris.Lutris",
     "steam": "com.valvesoftware.Steam",

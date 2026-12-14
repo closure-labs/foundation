@@ -124,15 +124,18 @@ class DraftContractTests(unittest.TestCase):
         self.assertEqual(actual["declarations"].count("nix:nixpkgs:gradia"), 1)
         self.assertEqual(actual["effectiveCapabilities"].count("image-editing"), 1)
 
-    def test_camera_controls_follow_declared_hardware_and_chromium_is_optional(self):
+    def test_camera_controls_follow_declared_hardware_and_chrome_is_optional(self):
         generic = run_draft("resolve", draft())
         dell = run_draft("resolve", draft(hardware="dell-xps-9350-intel"))
         explicit = run_draft("resolve", draft(capabilities=["camera-controls", "chromium"]))
         self.assertNotIn("camera-controls", generic["applicationIds"])
-        self.assertNotIn("chromium", dell["applicationIds"])
+        self.assertNotIn("google-chrome", dell["applicationIds"])
         self.assertIn("camera-controls", dell["applicationIds"])
         self.assertIn("camera-controls", explicit["applicationIds"])
-        self.assertIn("chromium", explicit["applicationIds"])
+        self.assertNotIn("chromium", explicit["applicationIds"])
+        self.assertEqual(explicit["applications"]["google-chrome"]["declaration"], "nix:nixpkgs:google-chrome")
+        for names in (["google-chrome"], ["chromium", "google-chrome"]):
+            self.assertEqual(run_draft("resolve", draft(capabilities=["camera-controls", *names])), explicit)
 
     def test_large_applications_and_launchers_are_optional(self):
         large = {"krita", "kdenlive", "blender", "obs", "steam", "heroic", "lutris", "jellyfin"}

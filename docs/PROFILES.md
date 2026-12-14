@@ -61,7 +61,9 @@ Examples of capabilities you can add without selecting another role:
 | `recording` | OBS Studio |
 | `jellyfin`, `audio-player` | Jellyfin client, GNOME Audio Player |
 | `steam`, `heroic`, `lutris` | Individual game launchers |
-| `chromium`, `camera-controls` | Chromium, camera controls |
+| `google-chrome`, `camera-controls` | Google Chrome, camera controls |
+
+Existing `chromium` capability selections now install Google Chrome. Chrome uses its own browser profile and requires permission to install unfree software under your package policy. Ungoogled Chromium remains a separate package.
 
 ### Browse package groups
 

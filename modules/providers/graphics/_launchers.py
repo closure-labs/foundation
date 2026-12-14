@@ -114,7 +114,10 @@ def launchers(profile, data, apps):
             if not (directory / filename).exists():
                 entries[filename] = desktop_file()
 
-        for filename, desktop in entries.items():
+        # Chrome ships both a reverse-DNS ID and a legacy alias. Preserve
+        # both IDs for file associations, but show identical launchers once.
+        seen = set()
+        for filename, desktop in sorted(entries.items()):
             dest = directory / filename
             if dest.exists() and not dest.samefile(sources / filename):
                 continue  # A higher-priority Home Manager entry won.
@@ -131,6 +134,12 @@ def launchers(profile, data, apps):
             named = entry.get("Name") and entry["Name"] != dest.name and not (
                 "." in dest.stem and entry["Name"] == dest.stem)
             icon = has_icon(entry.get("Icon"))
+            identity = (entry.get("Name"), entry.get("Exec"))
+            if all(identity) and identity in seen:
+                entry["NoDisplay"] = "true"
+                write_entry(profile, dest, desktop)
+                continue
+            seen.add(identity)
             if named and icon and runnable and try_exec and dest.exists():
                 continue
             if not runnable or not try_exec:

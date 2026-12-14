@@ -71,9 +71,9 @@ let
   fx =
     builtins.fromJSON
       selected.home.file.".mozilla/native-messaging-hosts/com.1password.1password.json".text;
-  chromium =
+  chrome =
     builtins.fromJSON
-      selected.xdg.configFile."chromium/NativeMessagingHosts/com.1password.1password.json".text;
+      selected.xdg.configFile."google-chrome/NativeMessagingHosts/com.1password.1password.json".text;
   ungoogledChromium = builtins.fromJSON
     selected.xdg.configFile."ungoogled-chromium/NativeMessagingHosts/com.1password.1password.json".text;
   contract = {
@@ -86,14 +86,14 @@ let
     ambiguousRejected = !allValid ambiguous;
     explicitResolvesAmbiguity = allValid explicit;
     sameVersionedHost =
-      fx.path == chromium.path && lib.hasPrefix "/var/lib/finite/password-managers/1password/" fx.path;
-    ungoogledChromiumUsesSeparateProfile = ungoogledChromium == chromium;
+      fx.path == chrome.path && lib.hasPrefix "/var/lib/finite/password-managers/1password/" fx.path;
+    ungoogledChromiumUsesSeparateProfile = ungoogledChromium == chrome;
     expectedFirefoxOrigins =
       builtins.length fx.allowed_extensions == 3
       && builtins.elem "{d634138d-c276-4fc8-924b-40a0ea21d284}" fx.allowed_extensions;
     expectedChromiumOrigins =
-      builtins.length chromium.allowed_origins == 6
-      && builtins.elem "chrome-extension://aeblfdkhhhdcdjpifhhbdiojplfjncoa/" chromium.allowed_origins;
+      builtins.length chrome.allowed_origins == 6
+      && builtins.elem "chrome-extension://aeblfdkhhhdcdjpifhhbdiojplfjncoa/" chrome.allowed_origins;
     noElevation = !lib.hasInfix "sudo" selected.home.extraBuilderCommands;
   };
   requirement = selected.foundation.passwordManagers.onePassword.requirement;

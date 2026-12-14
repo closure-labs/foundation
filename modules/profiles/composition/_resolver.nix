@@ -38,7 +38,9 @@
       packages = profile.packages or [];
       # Accept the former optional ID in saved profiles, then omit it from the selection.
       packageChoices = catalog.packagesByName // { xinux-software-center = null; };
+      # Keep saved selections for the former additional browser working.
       requested = profile.capabilities or [];
+      browser = name: if name == "chromium" then "google-chrome" else name;
     in
       if !selection contract.roles roles
       then fail "invalid or duplicate roles"
@@ -57,7 +59,7 @@
       then fail "invalid account identity"
       else if profile ? host && profile ? hardware && profile.hardware != hardware
       then fail "host contradicts the derived hardware adapter; omit hardware or use ${hardware}"
-      else if !selection contract.capabilities requested
+      else if !selection (contract.capabilities // { chromium = null; }) requested
       then fail "invalid or duplicate capabilities"
       else
         profile
@@ -65,7 +67,7 @@
           inherit host hardware;
           roles = ordered contract.roles roles;
           packages = ordered catalog.packagesByName (builtins.filter (name: builtins.hasAttr name catalog.packagesByName) packages);
-          capabilities = ordered contract.capabilities requested;
+          capabilities = ordered contract.capabilities (unique (map browser requested));
         }
         // (if profile ? softwarePackages then {
           softwarePackages = (import ../../../lib/software-packages.nix) profile.softwarePackages;

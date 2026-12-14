@@ -81,7 +81,7 @@
       "capabilities": [
         "devops",
         "support-tools",
-        "chromium"
+        "google-chrome"
       ]
     },
     "dell-mixed": {
@@ -124,7 +124,7 @@
         "team-chat",
         "file-sync",
         "notes",
-        "chromium",
+        "google-chrome",
         "camera-controls",
         "web-apps",
         "desktop-comforts",
@@ -396,7 +396,7 @@
         "file-sync",
         "notes",
         "playback",
-        "chromium",
+        "google-chrome",
         "web-apps",
         "desktop-comforts",
         "pdf-tools",

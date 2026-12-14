@@ -29,7 +29,7 @@ let
     };
     desktop = {
       label = "Desktop and browsers"; order = 60;
-      capabilities = [ "camera-controls" "chromium" "desktop-comforts" "web-apps" ];
+      capabilities = [ "camera-controls" "google-chrome" "desktop-comforts" "web-apps" ];
       standalone = [ "hack-font" "ungoogled-chromium" ];
     };
     communication = {

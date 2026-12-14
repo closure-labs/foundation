@@ -26,7 +26,7 @@ def main():
         assert "finite-grist" not in actual["desktopEntries"]
         assert "finite-vates-notes" not in actual["desktopEntries"]
         assert ("camera-controls" in actual["packages"]) == (name in ("dell-mixed", "all"))
-        assert ("chromium" in actual["packages"]) == (name in ("capabilities", "all"))
+        assert ("google-chrome" in actual["packages"]) == (name in ("capabilities", "all"))
         for role in value["roles"]:
             assert actual["environment"]["FINITE_ROLE_" + role.upper()] == "1"
         if name == "capabilities":
