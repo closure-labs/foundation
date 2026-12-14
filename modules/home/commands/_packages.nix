@@ -1,5 +1,6 @@
 {
   pkgs,
+  nh,
   source,
   sourceInfo ? {},
 }: let
@@ -8,7 +9,7 @@
   command = name: operation:
     pkgs.writeShellApplication {
       inherit name;
-      runtimeInputs = with pkgs; [python3 coreutils git jq yq-go util-linux libnotify zenity];
+      runtimeInputs = [nh] ++ (with pkgs; [python3 coreutils git jq yq-go util-linux libnotify zenity]);
       text = ''
         export FINITE_FOUNDATION_SOURCE=${helperSource}
         export FINITE_FOUNDATION_METADATA=${metadata}

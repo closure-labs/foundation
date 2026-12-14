@@ -11,6 +11,8 @@ foundation home check
 foundation home apply
 ```
 
+Foundation uses `nh home build` with the staged flake and the profile username. In a terminal, nh 4.5 or newer shows its built-in progress monitor. Apply uses `nh home switch` on the prepared store path so it activates that exact generation.
+
 The check builds without installing. Apply runs any preparation required by the selected host profile, backs up the configuration and activates the built generation. Foundation keeps the candidate rooted in the Nix store through preparation, activation and any rollback. Preview role or capability changes with `--preview`. [Configuration](CONFIGURATION.md)
 
 ## Update Foundation
@@ -24,16 +26,15 @@ For a configuration that follows `main`, the first command checks the latest bra
 
 Consumer flakes normally declare `github:closure-labs/foundation/main`. Their `flake.lock` retains `original.ref = "main"` but pins the selected `locked.rev` and `locked.narHash`, together with Foundation's own dependency graph. A build or activation does not silently follow later changes to `main`. The staged updater qualifies a resolved branch revision, then updates only the staged Foundation input. If the branch moves during resolution, it rejects the mismatch rather than building an unreviewed revision. It builds only the verified immutable lock. After building, and again after generation preparation, it requalifies the same commit and CI run/attempt before activation. A rerun or changed CI proof aborts without committing the staged configuration. Once the lock is verified, a later main advance does not substitute a new candidate; the frozen candidate must still retain its original successful CI proof. It does not replace Foundation-owned dependency pins with consumer `follows` overrides.
 
-For a manually maintained flake, the explicit Nix equivalent is:
+You can update a manually maintained flake directly with nh.
 
 ```sh
 cd ~/.config/home-manager
-nix flake update foundation
-foundation home check
+nh home build . --update-input foundation
 foundation home apply
 ```
 
-Review the lock diff before applying. This direct Nix command does not perform the staged updater's CI qualification, backups or personal-input preservation checks. Commit your reviewed `flake.nix` and `flake.lock` together. An exact commit remains valid for manual pinning. If you run the staged updater on a supported exact-commit pin, the next qualified `main` revision is also recorded as an exact commit.
+Review the lock diff before applying. This direct nh command does not perform the staged updater's CI qualification, backups or personal-input preservation checks. Commit your reviewed `flake.nix` and `flake.lock` together. An exact commit remains valid for manual pinning. If you run the staged updater on a supported exact-commit pin, the next qualified `main` revision is also recorded as an exact commit.
 
 ### Select a published release
 
@@ -58,7 +59,7 @@ For an existing personal flake:
 ```sh
 cd ~/.config/home-manager
 nh home build
-home-manager switch --flake ~/.config/home-manager
+nh home switch
 ```
 
 These use the direct build and activation path. Foundation's staged commands also run host preparation and back up consumer files.
