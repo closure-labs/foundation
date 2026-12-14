@@ -1,7 +1,7 @@
 {
   "id" = "home/shell";
   "metadata" = { };
-  "dependencies" = [ ];
+  "dependencies" = [ "providers/nixpkgs-weekly" ];
   "schemaDependencies" = { };
   configuration = schema: import ./_home.nix;
 }

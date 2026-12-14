@@ -57,12 +57,13 @@ def main():
       };
       in {
         nh = (builtins.parseFlakeRef home.config.programs.nh.homeFlake).path;
+        nhSupported = f.lib.inputs.nixpkgs.lib.versionAtLeast home.config.programs.nh.package.version "4.5.0";
         cli = home.config.home.sessionVariables.FINITE_HOME_FLAKE_PATH;
         stateVersion = home.config.home.stateVersion;
         existingStateVersion = existingHome.config.home.stateVersion;
       }'''
     real = subprocess.check_output(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression], text=True)
-    assert json.loads(real) == {"nh": "/shared root/a#b", "cli": "/shared root/a#b", "stateVersion": "26.05", "existingStateVersion": "25.11"}, real
+    assert json.loads(real) == {"nh": "/shared root/a#b", "nhSupported": True, "cli": "/shared root/a#b", "stateVersion": "26.05", "existingStateVersion": "25.11"}, real
     print("Config roots and Home Manager state: XDG and explicit path overrides, compatibility default and existing state version", flush=True)
 
 
