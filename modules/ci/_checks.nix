@@ -167,6 +167,7 @@ in
           installed = map (pkg: pkg.outPath) selected.config.home.packages;
           # Older consumer profiles can already contain stock Software Center selections.
           additions = os: (import ../home/construction/_software.nix {
+            inherit inputs;
             inherit (pkgs) lib;
             foundationComposition = api.resolveProfile (softwareCenterProfile // {
               foundation = os;
@@ -190,8 +191,11 @@ in
         in
         assert builtins.length (builtins.filter (path: path == launcher.outPath) installed) == 1;
         assert builtins.elem pkgs.hello.outPath installed;
+        assert !selected.config.foundation.launchers.hello.required;
+        assert selected.config.foundation.launchers.xinux-software-center.package.outPath == launcher.outPath;
         assert (map (pkg: pkg.outPath) (additions "bluefin-gnomeos")) == [ pkgs.hello.outPath ];
-        assert builtins.length (additions "finite") == 9;
+        assert builtins.length (additions "finite") == 8;
+        assert !(builtins.elem pkgs.firefox.outPath (map (pkg: pkg.outPath) (additions "finite")));
         assert builtins.elem "firefox" desktopInventory.nix;
         assert builtins.elem "opentofu" desktopInventory.nix;
         assert builtins.elem "lutris" gamingInventory.host;
@@ -200,7 +204,10 @@ in
         assert customizedInventory.flatpak == [ "net.lutris.Lutris" ];
         pkgs.runCommand "foundation-xinux-software-center-check" { } ''
           test -x ${launcher}/bin/nix-software-center
-          test -f ${launcher}/share/applications/uz.xinux.NixSoftwareCenter.desktop
+          entry=${selected.config.home.path}/share/applications/uz.xinux.NixSoftwareCenter.desktop
+          ${pkgs.desktop-file-utils}/bin/desktop-file-validate "$entry"
+          grep -Fx 'Name=Nix Software Center' "$entry"
+          grep -E '^Icon=.+$' "$entry"
           touch "$out"
         '';
     }

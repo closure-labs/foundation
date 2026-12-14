@@ -8,6 +8,7 @@
   pin ? input,
   recipe ? null,
   package ? null,
+  label ? package.label or null,
 }: let
   application = {
     inherit input attribute graphical;
@@ -19,5 +20,8 @@ in {
   id = "apps/${name}";
   metadata = { inherit application; } // (if package == null then {} else {package = package // {inherit name;};});
   dependencies = ["providers/${input}"] ++ (if graphical then ["providers/graphics"] else []);
-  configuration = _: import ./_application.nix { id = name; inherit application; };
+  configuration = _: import ./_application.nix {
+    id = name;
+    inherit application label;
+  };
 }

@@ -1,8 +1,5 @@
-{ profileComposition }:
-{ profile, homeConfig ? null }:
+{ resolved, contract, homeConfig ? null }:
 let
-  resolved = profileComposition.resolve profile;
-  inherit (profileComposition) contract;
   hostApplications = contract.hostApplications.${resolved.profile.foundation} or [];
   applications = builtins.attrValues resolved.applications;
   hasFirefox = homeConfig == null

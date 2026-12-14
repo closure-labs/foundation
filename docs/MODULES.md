@@ -40,6 +40,12 @@ bash tests/nix-check.sh
 
 The pure [loader](../modules/flake/features/_loader.nix) rejects invalid IDs, missing dependencies and cycles. [Profile selection](../modules/profiles/composition/_selection.nix) provides roots for each schema. Home evaluation checks actual Den membership against that declared closure. Preserve explicit package ordering, shell initialization order and activation DAG edges when moving configuration.
 
+## GNOME launchers
+
+The [shared helper](../modules/profiles/composition/_application.nix) registers the final graphical Nix package with Home Manager. Use `graphical = true` and keep a working upstream desktop file. If the app lacks a readable name, the optional `label` defaults to the package picker label. Set `meta.mainProgram` on packages with multiple executables when a launcher needs to be generated.
+
+During the profile build, [the launcher check](../modules/providers/graphics/_launchers.nix) preserves existing desktop IDs, user overrides and separate suite applications. It repairs missing fields or generates a missing launcher using the installed package and Xinux's pinned AppStream catalog. The last resort is GNOME's generic application icon. Software Center selections need a desktop entry or a matching desktop component. Host and Flatpak applications supply their own entries.
+
 ## Change an input
 
 Declare source pins in `.tack/pins.toml`. Run

@@ -16,6 +16,7 @@ def main():
     for name, value, actual in evaluate("schema4-composition.nix", profiles, args.selected, args.batch_size):
         assert actual["homeManagerCliInstalled"] is True, (name, "Home Manager CLI missing from installed packages")
         assert actual["gpu"] is False and actual["nixgl"] is True and actual["vulkan"] is False
+        assert actual["launcherCoverage"], (name, "incomplete graphical app registration")
         assert actual["firefoxWrapped"] is True
         assert actual["firefoxRecipePreserved"] is True
         assert all(all(checks.values()) for checks in actual["packages"].values()), (name, actual["packages"])

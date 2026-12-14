@@ -1,4 +1,4 @@
-{ id, application, configurePackage ? _: package: package }: args@{ config, inputs, lib, pkgs, foundationComposition, ... }: let
+{ id, application, label ? null, configurePackage ? _: package: package }: args@{ config, inputs, lib, pkgs, foundationComposition, ... }: let
   app = foundationComposition.applications.${id} or application;
   packageSets = args.foundationPackageSets or (import ../../providers/nixpkgs/_package-sets.nix {
     inherit inputs;
@@ -34,5 +34,11 @@
   index = builtins.length (builtins.filter (name: name < id) foundationComposition.applicationIds);
 in {
   home.packages = lib.mkIf (app.provider == "nix" && id != "firefox") (lib.mkOrder (800 + index) [package]);
+  foundation.launchers = lib.mkIf (app.provider == "nix" && app.graphical) {
+    ${id} = {
+      inherit package label;
+      attribute = if app.input == "ai" then id else app.attribute;
+    };
+  };
   services.flatpak.packages = lib.mkIf (app.provider == "flatpak") (lib.mkOrder (1000 + index) [app.id]);
 }

@@ -56,6 +56,9 @@
 in {
   drv = home.activationPackage.drvPath;
   inherit packages;
+  # Ungoogled Chromium supplies its own isolated launcher through xdg.desktopEntries.
+  launcherCoverage = builtins.attrNames c.foundation.launchers
+    == builtins.filter (id: id != "ungoogled-chromium") plan.wrappedApplicationIds;
   homeManagerCliInstalled = builtins.elem c.programs.home-manager.package.outPath installed;
   gpu = c.targets.genericLinux.gpu.enable;
   nixgl = c.targets.genericLinux.nixGL.packages != null;

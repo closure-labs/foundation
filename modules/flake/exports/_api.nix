@@ -46,7 +46,11 @@ in {
   profileDrafts = builtins.removeAttrs profileComposition ["resolveNormalized"];
   resolveProfile = profileComposition.resolve;
   stylixProfiles = import ../../home/construction/_stylix-profiles.nix { stylix = inputs.foundation-stylix; };
-  softwareInventory = import ../../profiles/composition/_software-inventory.nix { inherit profileComposition; };
+  softwareInventory = { profile, homeConfig ? null }: import ../../profiles/composition/_software-inventory.nix {
+    inherit (profileComposition) contract;
+    inherit homeConfig;
+    resolved = profileComposition.resolve profile;
+  };
   profileChanges = {
     schema = 1;
     preview = import ../../../lib/profile-changes.nix {inherit catalog;};
