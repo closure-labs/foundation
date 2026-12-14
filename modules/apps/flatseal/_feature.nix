@@ -10,7 +10,6 @@
     };
   };
   "dependencies" = [ "providers/flatpak" ];
-  "schemaDependencies" = { };
   configuration = schema:
     (import ../../profiles/composition/_application.nix {
       id = "flatseal";

@@ -1,6 +1,6 @@
 # Build a synthetic application through the actual pinned HM/nixGL machinery.
 {foundation}: let
-  profile = (builtins.fromJSON (builtins.readFile ../profile.json)) // {schema = 3;};
+  profile = (builtins.fromJSON (builtins.readFile ../profile.json)) // {schema = 4;};
   home = foundation.lib.mkHomeConfiguration {inherit profile;};
   pkgs = home.pkgs;
   inherit (pkgs) lib;
@@ -141,11 +141,24 @@
     EOF
     chmod +x "$out/bin/chromium"
   '';
+  chrome = pkgs.runCommand "chrome-fixture" {
+    nativeBuildInputs = [pkgs.makeWrapper];
+    meta.mainProgram = "google-chrome-stable";
+    postInstall = ''
+      ln -s "$out/bin/google-chrome-stable" "$out/bin/google-chrome"
+    '';
+  } ''
+    makeWrapper ${chromiumArgv} "$out/bin/google-chrome-stable" \
+      --add-flags "--enable-features=WaylandWindowDecorations"
+    runHook postInstall
+  '';
   ipuBrowsers = import ../modules/hosts/camera/ipu7/_browser-packages.nix {
     inherit pkgs lib;
     detector = pkgs.writeShellScript "fixture-has-ipu" ''test -e "$PWD/ipu-device"'';
   };
   wrappedChromium = home.config.lib.nixGL.wrap (ipuBrowsers.chromium chromium);
+  configuredChrome = ipuBrowsers.chrome chrome;
+  wrappedChrome = home.config.lib.nixGL.wrap configuredChrome;
 
   fixtureHome = "/foundation-launchers-test";
   chatgptConfig = enable:
@@ -189,9 +202,12 @@ in
     )
 
     profileArg="--profile-directory=Profile 2"
+    test -L ${configuredChrome}/bin/google-chrome
     check_camera_args() {
-      diff -u <(printf '%s\n' "--enable-features=$1" "$profileArg") \
-        <('${wrappedChromium}/bin/chromium' "$profileArg")
+      for browser in ${wrappedChromium}/bin/chromium ${wrappedChrome}/bin/google-chrome{,-stable}; do
+        diff -u <(printf '%s\n' "--enable-features=$1" "$profileArg") \
+          <("$browser" "$profileArg")
+      done
     }
     check_camera_args WaylandWindowDecorations
     touch ipu-device

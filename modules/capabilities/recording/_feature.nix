@@ -6,8 +6,5 @@
       "order" = 260;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/obs" ];
-  };
+  dependencies = [ "apps/obs" ];
 }

@@ -18,11 +18,11 @@ class CapabilityTests(unittest.TestCase):
     def test_catalog_and_helper_share_current_capabilities(self):
         capabilities = home.profile_capabilities()
         self.assertEqual(capabilities, evaluate("(project domain).profileCapabilities"))
-        self.assertEqual(capabilities["initializeSchemas"], [3])
-        self.assertEqual(capabilities["normalizeSchemas"], [3])
-        self.assertEqual(capabilities["writeSchema"], 3)
-        self.assertEqual(capabilities["editSchemas"], [3])
-        self.assertEqual(capabilities["catalogSchemas"], [3])
+        self.assertEqual(capabilities["initializeSchemas"], [4])
+        self.assertEqual(capabilities["normalizeSchemas"], [4])
+        self.assertEqual(capabilities["writeSchema"], 4)
+        self.assertEqual(capabilities["editSchemas"], [4])
+        self.assertEqual(capabilities["catalogSchemas"], [4])
 
     def test_read_only_cli_query_ignores_source_and_profile_overrides(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -36,17 +36,17 @@ class CapabilityTests(unittest.TestCase):
 
     def test_explicit_malformed_descriptors_fail(self):
         valid = home.profile_capabilities()
-        for value in (None, {}, {**valid, "schema": True}, {**valid, "writeSchema": 4},
+        for value in (None, {}, {**valid, "schema": True}, {**valid, "writeSchema": 5},
                       {**valid, "normalizeSchemas": [True]}, {**valid, "initializeSchemas": [1, 1]},
                       {**valid, "catalogSchemas": "3"},
-                      *({**valid, "editSchemas": item} for item in (None, [], [True], [2, 2], [4]))):
+                      *({**valid, "editSchemas": item} for item in (None, [], [True], [2, 2], [5]))):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "capabilit"):
                 home.validate_capabilities(value)
 
     def test_running_helper_rejects_new_profile_schema_before_target_evaluation(self):
         with tempfile.TemporaryDirectory() as temporary:
             stage = Path(temporary)
-            home.write_json(stage / "profile.json", {**profile(), "schema": 4})
+            home.write_json(stage / "profile.json", {**profile(), "schema": 5})
             with patch.object(home, "capture") as capture:
                 with self.assertRaisesRegex(ValueError, "helper.*schema"):
                     home.validate_staged_profile(stage)
@@ -59,8 +59,8 @@ class CapabilityTests(unittest.TestCase):
             home.write_json(stage / "profile.json", value)
             catalog = evaluate("project domain")
             capabilities = home.profile_capabilities()
-            candidates = [None, {**capabilities, "normalizeSchemas": [4], "writeSchema": 4, "initializeSchemas": [4], "editSchemas": [4]},
-                          {**capabilities, "catalogSchemas": [4]}]
+            candidates = [None, {**capabilities, "normalizeSchemas": [5], "writeSchema": 5, "initializeSchemas": [5], "editSchemas": [5]},
+                          {**capabilities, "catalogSchemas": [5]}]
             for selected in candidates:
                 data = {"hasNormalizer": True, "profile": value, "catalog": catalog, "capabilities": selected}
                 with self.subTest(selected=selected), patch.object(home, "capture", return_value=json.dumps(data)), patch.object(home, "validate_runtime_profile") as runtime:
@@ -73,7 +73,7 @@ class CapabilityTests(unittest.TestCase):
             stage = Path(temporary)
             value = profile()
             home.write_json(stage / "profile.json", value)
-            data = {"hasNormalizer": True, "profile": {**value, "schema": 4}, "catalog": evaluate("project domain"), "capabilities": home.profile_capabilities()}
+            data = {"hasNormalizer": True, "profile": {**value, "schema": 5}, "catalog": evaluate("project domain"), "capabilities": home.profile_capabilities()}
             with patch.object(home, "capture", return_value=json.dumps(data)), patch.object(home, "validate_runtime_profile") as runtime:
                 with self.assertRaisesRegex(ValueError, "profile schema"):
                     home.validate_staged_profile(stage)
@@ -83,9 +83,9 @@ class CapabilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             stage = Path(temporary)
             home.write_json(stage / "profile.json", profile())
-            catalog = {**evaluate("project domain"), "schema": 4}
+            catalog = {**evaluate("project domain"), "schema": 5}
             data = {"hasNormalizer": True, "profile": profile(), "catalog": catalog,
-                    "capabilities": {**home.profile_capabilities(), "catalogSchemas": [4]}}
+                    "capabilities": {**home.profile_capabilities(), "catalogSchemas": [5]}}
             for advertised in (True, False):
                 selected = copy.deepcopy(data)
                 if not advertised:
@@ -105,10 +105,10 @@ class CapabilityTests(unittest.TestCase):
                     home.validate_staged_profile(stage)
                 runtime.assert_not_called()
 
-    def test_schema_three_requires_explicit_target_capabilities(self):
+    def test_schema_four_requires_explicit_target_capabilities(self):
         with tempfile.TemporaryDirectory() as temporary:
             stage = Path(temporary)
-            value = {**profile(), "schema": 3, "capabilities": ["recording"]}
+            value = {**profile(), "schema": 4, "capabilities": ["recording"]}
             home.write_json(stage / "profile.json", value)
             data = {"hasNormalizer": True, "profile": value, "catalog": evaluate("project domain")}
             with patch.object(home, "capture", return_value=json.dumps(data)), patch.object(home, "validate_runtime_profile") as runtime:
@@ -121,7 +121,7 @@ class CapabilityTests(unittest.TestCase):
             stage = Path(temporary)
             home.write_json(stage / "profile.json", {**profile(), "schema": 2})
             with patch.object(home, "capture") as capture:
-                with self.assertRaisesRegex(ValueError, "recreate.*schema 3"):
+                with self.assertRaisesRegex(ValueError, "recreate.*schema 4"):
                     home.validate_staged_profile(stage)
                 capture.assert_not_called()
 

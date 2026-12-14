@@ -16,8 +16,8 @@ from test_profile_classification import evaluate
 
 
 def profile():
-    return {"schema": 3, "foundation": "bluefin", "hardware": "generic-x86_64",
-            "roles": ["it", "developer"], "packages": ["uv", "jj"], "capabilities": [],
+    return {"schema": 4, "foundation": "bluefin", "hardware": "generic-x86_64",
+            "roles": ["support", "developer"], "packages": ["uv", "jj"], "capabilities": [],
             "identity": {"username": pwd.getpwuid(os.getuid()).pw_name,
                          "homeDirectory": str(Path.home())}}
 
@@ -34,9 +34,24 @@ class NormalizationTests(unittest.TestCase):
         value["identity"]["extra"] = "preserve"
         expected = copy.deepcopy(value)
         expected["host"] = evaluate(f'(import {ROOT}/lib/hosts.nix).normalize {{}}')
-        expected.update(roles=["developer", "it"], packages=["jj", "uv"])
+        expected.update(roles=["developer", "support"], packages=["jj", "uv"])
         self.assertEqual(self.normalize(value), expected)
         self.assertEqual(self.normalize(expected), expected)
+
+    def test_minimal_profile_defaults_and_removed_choices(self):
+        minimal = {key: profile()[key] for key in ("schema", "identity", "foundation")}
+        normalized = self.normalize(minimal)
+        for field in ("roles", "packages", "capabilities"):
+            self.assertEqual(normalized[field], [])
+        self.assertEqual(normalized, self.normalize(normalized))
+        for field, names in {
+            "roles": ["trainer", "executive", "sales", "family", "it", "media", "creative", "gaming"],
+            "capabilities": ["trainer-links", "executive-links"],
+        }.items():
+            for name in names:
+                with self.subTest(name=name):
+                    result = self.normalize({**minimal, field: [name]}, check=False)
+                    self.assertIn("invalid or duplicate " + field, result.stderr)
 
     def test_empty_selections_are_valid(self):
         value = {**profile(), "roles": [], "packages": []}
@@ -44,8 +59,8 @@ class NormalizationTests(unittest.TestCase):
 
     def test_malformed_or_unsupported_profiles_fail_clearly(self):
         cases = [None, [], {}, *({**profile(), **change} for change in (
-            {"schema": 1}, {"schema": 2}, {"schema": 4}, {"schema": True}, {"schema": 2.0}, {"roles": "it"},
-            {"roles": [["it"]]}, {"roles": ["it", "it"]}, {"roles": ["missing"]},
+            {"schema": 1}, {"schema": 2}, {"schema": 5}, {"schema": True}, {"schema": 2.0}, {"roles": "support"},
+            {"roles": [["support"]]}, {"roles": ["support", "support"]}, {"roles": ["missing"]},
             {"packages": [None]}, {"packages": ["uv", "uv"]}, {"packages": ["missing"]},
             {"foundation": []}, {"hardware": "missing"}, {"identity": None},
             {"identity": {"username": "bad user", "homeDirectory": "/home/test"}},
@@ -92,7 +107,7 @@ class StagedValidationTests(unittest.TestCase):
                            "capabilities": home.profile_capabilities()})
 
     def test_target_normalizer_and_catalog_override_caller(self):
-        normalized = {**self.value, "roles": ["developer", "it"], "packages": ["jj", "uv"]}
+        normalized = {**self.value, "roles": ["developer", "support"], "packages": ["jj", "uv"]}
         with patch.object(home, "capture", return_value=self.payload(value=normalized)) as capture:
             self.assertEqual(home.validate_staged_profile(self.stage), normalized)
         command = capture.call_args.args[0]
@@ -178,13 +193,13 @@ class StagedValidationTests(unittest.TestCase):
         home.write_json(self.stage / "profile.json", {**self.value, "schema": 2})
         before = home.tree_digest(self.stage)
         with patch.object(home, "capture") as capture:
-            with self.assertRaisesRegex(ValueError, "schema.*recreate.*schema 3"):
+            with self.assertRaisesRegex(ValueError, "schema.*recreate.*schema 4"):
                 home.validate_staged_profile(self.stage)
             capture.assert_not_called()
         self.assertEqual(home.tree_digest(self.stage), before)
 
     def test_build_persists_normalization_before_nix_build(self):
-        normalized = {**self.value, "roles": ["developer", "it"], "packages": ["jj", "uv"]}
+        normalized = {**self.value, "roles": ["developer", "support"], "packages": ["jj", "uv"]}
         activation = self.base / "generation"
         activation.mkdir()
         (activation / "activate").touch()
@@ -209,7 +224,7 @@ class StagedValidationTests(unittest.TestCase):
         before = linked.read_bytes()
         self.stage.joinpath("profile.json").unlink()
         self.stage.joinpath("profile.json").symlink_to(linked)
-        normalized = {**self.value, "roles": ["developer", "it"], "packages": ["jj", "uv"]}
+        normalized = {**self.value, "roles": ["developer", "support"], "packages": ["jj", "uv"]}
         with patch.object(home, "validate_staged_profile", return_value=normalized), patch.object(home, "capture_build", side_effect=ValueError("build failed")):
             with self.assertRaisesRegex(ValueError, "build failed"):
                 home.build(self.stage)
@@ -217,7 +232,7 @@ class StagedValidationTests(unittest.TestCase):
         self.assertFalse(self.stage.joinpath("profile.json").is_symlink())
         self.assertEqual(home.read_json(self.stage / "profile.json"), normalized)
 
-    def test_initialize_preserves_schema_three_fields(self):
+    def test_initialize_preserves_schema_four_fields(self):
         value = {**self.value, "extra": "keep", "capabilities": ["recording"]}
         value["identity"] = {**value["identity"], "extra": "keep identity"}
         def build(stage):
@@ -231,7 +246,7 @@ class StagedValidationTests(unittest.TestCase):
             self.assertFalse(root.exists())
 
     def test_initialize_rejects_unknown_schema_before_creating_stage(self):
-        for schema in (None, True, 0, 1, 2, 4, "2"):
+        for schema in (None, True, 0, 1, 2, 3, "2"):
             with self.subTest(schema=schema), patch.object(home, "capture", return_value=json.dumps({**self.value, "schema": schema})), patch.object(home, "make_template") as template:
                 with self.assertRaisesRegex(ValueError, "Unsupported profile schema"):
                     home.initialize(self.base / "new-home", self.base / "seed.yaml", check=True)
@@ -265,20 +280,20 @@ class StagedValidationTests(unittest.TestCase):
         self.assertTrue(root.joinpath("profile.json").is_symlink())
         self.assertEqual(home.tree_digest(root), digest)
 
-    def test_apply_retains_schema_three_capabilities_and_custom_fields(self):
+    def test_apply_retains_schema_four_capabilities_and_custom_fields(self):
         root = self.base / "live-three"
         home.make_template(ROOT, INFO, root, LOCK)
-        value = {**self.value, "schema": 3, "roles": ["family"],
+        value = {**self.value, "schema": 4, "roles": ["productivity"],
                  "capabilities": ["recording"], "custom": {"retain": True}}
         home.write_json(root / "profile.json", value)
         before = home.tree_digest(root)
         def check_stage(stage):
-            self.assertEqual(home.read_json(stage / "profile.json"), {**value, "roles": ["media"], "packages": [],
+            self.assertEqual(home.read_json(stage / "profile.json"), {**value, "roles": ["support"], "packages": [],
                 "host": evaluate(f'(import {ROOT}/lib/hosts.nix).normalize {{}}')})
-        change = {"profile": value, "roles": ["media"], "packages": []}
+        change = {"profile": value, "roles": ["support"], "packages": []}
         preview = evaluate(f'(import {ROOT}/lib/profile-changes.nix {{catalog = domain;}}) {home.nix_value(change)}')
         with patch.object(home, "prepare_profile_change", return_value={"preview": preview}), patch.object(home, "installed_info", return_value=INFO), patch.object(home, "build", side_effect=check_stage) as build, patch.object(home, "prepare_generation") as brew:
-            home.apply(root, roles="media", packages="", check=True)
+            home.apply(root, roles="support", packages="", check=True)
             build.assert_called_once()
             brew.assert_not_called()
         self.assertEqual(home.tree_digest(root), before)

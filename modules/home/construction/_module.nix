@@ -5,20 +5,14 @@
   foundationProfile,
   foundationComposition,
   foundationModules,
-  foundationPackagePolicy,
+  foundationPackageSets,
   ...
 }: let
   # The version-controlled profile selects the account, roles and packages.
   vars = foundationProfile;
   selection = import ../../profiles/composition/_selection-normalized.nix vars;
   system = vars.host.system;
-  canonicalRoles = vars.roles;
-  canonicalPackages = vars.packages;
-  packageSets = import ../../providers/nixpkgs/_package-sets.nix {
-    inherit inputs system;
-    packagePolicy = foundationPackagePolicy;
-  };
-  pkgs = packageSets.nixpkgs;
+  pkgs = foundationPackageSets.nixpkgs;
   applications = (import ../../../lib { inherit inputs; }).mkApplications { inherit pkgs; };
 
 in {
@@ -35,8 +29,7 @@ in {
       inputs.home-manager.lib.homeManagerConfiguration {
         inherit modules pkgs;
         extraSpecialArgs = {
-          inherit inputs foundationComposition;
-          foundationPackageSets = packageSets;
+          inherit inputs foundationComposition foundationPackageSets;
           foundationThemes = inputs.self.lib.stylixProfiles;
           foundationHost = vars.host;
           finiteHomeAssets = {
@@ -64,8 +57,8 @@ in {
           sessionVariables = {
             FINITE_FOUNDATION = vars.foundation;
             FINITE_HARDWARE = vars.hardware;
-            FINITE_PACKAGES = lib.concatStringsSep "," canonicalPackages;
-            FINITE_ROLES = lib.concatStringsSep "," canonicalRoles;
+            FINITE_PACKAGES = lib.concatStringsSep "," vars.packages;
+            FINITE_ROLES = lib.concatStringsSep "," vars.roles;
           };
         };
         imports = foundationModules ++ [./_config-root.nix ./_software.nix];

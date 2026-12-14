@@ -42,7 +42,7 @@ class Features(unittest.TestCase):
         self.assertEqual(result["composition"], "profiles/composition")
         self.assertEqual(result["devops"], "capabilities/devops")
         expected_names = {
-            "roles": ["developer", "sales", "trainer", "support", "executive", "it", "family", "media", "creative", "gaming"],
+            "roles": ["developer", "productivity", "support"],
             "machines": ["generic", "laptop", "desktop"],
             "cpu": ["generic", "intel", "amd"],
             "gpu": ["intel-integrated", "intel-discrete", "amd-integrated", "amd-discrete", "nvidia-discrete"],
@@ -65,20 +65,20 @@ class Features(unittest.TestCase):
             shutil.copy(ROOT/"VERSION",root/"VERSION")
             feature = root/"modules/apps/new-feature"
             feature.mkdir()
-            (feature/"_feature.nix").write_text('{ id = "apps/new-feature"; metadata = {}; dependencies = ["apps/firefox"]; schemaDependencies = {}; configuration = _: throw "must stay lazy"; }')
+            (feature/"_feature.nix").write_text('{ id = "apps/new-feature"; metadata = {}; dependencies = ["apps/firefox"]; configuration = _: throw "must stay lazy"; }')
             (feature/"_private.nix").write_text('throw "never auto-import"')
             expr = f'(import {root}/modules/flake/features/_loader.nix {{}})'
             ids = json.loads(evaluate(f'builtins.attrNames {expr}.features').stdout)
             self.assertIn("apps/new-feature",ids)
-            selected = json.loads(evaluate(f'{expr}.closure 3 ["home/base"]').stdout)
+            selected = json.loads(evaluate(f'{expr}.closure 4 ["home/base"]').stdout)
             self.assertNotIn("apps/new-feature",selected)
             graph = json.loads(evaluate(f'import {root}/modules/ci/_graph.nix').stdout)
             self.assertIn("apps/new-feature",graph["features"])
             self.assertIn("modules/apps/new-feature/_private.nix",graph["features"]["apps/new-feature"]["files"])
             for body in (
-                '{ id = "apps/firefox"; metadata = {}; dependencies = []; schemaDependencies = {}; }',
-                '{ id = "apps/new-feature"; metadata = {}; dependencies = ["missing"]; schemaDependencies = {}; }',
-                '{ id = "apps/new-feature"; metadata = {}; dependencies = ["apps/new-feature"]; schemaDependencies = {}; }',
+                '{ id = "apps/firefox"; metadata = {}; dependencies = []; }',
+                '{ id = "apps/new-feature"; metadata = {}; dependencies = ["missing"]; }',
+                '{ id = "apps/new-feature"; metadata = {}; dependencies = ["apps/new-feature"]; }',
             ):
                 (feature/"_feature.nix").write_text(body)
                 self.assertNotEqual(evaluate(f'builtins.attrNames {expr}.features',check=False).returncode,0)

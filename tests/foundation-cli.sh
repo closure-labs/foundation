@@ -20,8 +20,8 @@ for args in '' 'home' 'unknown' 'home unknown' 'update'; do
 done
 export FINITE_SKIP_FOUNDATION_CHECK=true
 export FINITE_HOME_FLAKE_PATH="$PWD/untouched-consumer"
-"$cli" home profile --foundation bluefin --roles family --format json > cli-profile.json
-jq -e '.schema == 3 and .roles == ["family"]' cli-profile.json
+"$cli" home profile --foundation bluefin --roles productivity --format json > cli-profile.json
+jq -e '.schema == 4 and .roles == ["productivity"]' cli-profile.json
 if PATH=/nonexistent "$cli" home storage > disabled-storage.log 2>&1; then exit 1; fi
 grep -F 'Select Storage diagnostics' disabled-storage.log
 PATH="${storage%/*}:$PATH" "$cli" home storage --help >/dev/null

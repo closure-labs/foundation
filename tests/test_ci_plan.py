@@ -42,7 +42,7 @@ class CiPlanTests(unittest.TestCase):
             plan = self.focused([".github/workflows/check.yml"])
             self.assertEqual(plan["mode"], "automation")
             self.assertEqual(plan["checks"], ci.load_graph()["plans"]["automation"]["checks"])
-            self.assertFalse(plan["contracts"] or plan["schema3"] or plan["hosts"] or plan["legacy"])
+            self.assertFalse(plan["contracts"] or plan["schema4"] or plan["hosts"] or plan["legacy"])
             ci.check_gate(plan, "success", "success")
             for fixtures, nix in (("failure", "success"), ("cancelled", "success"),
                                   ("success", "skipped"), ("success", "failure"), ("success", "cancelled")):
@@ -107,18 +107,18 @@ class CiPlanTests(unittest.TestCase):
     def test_docs_require_proof_and_graph(self):
         plan = self.focused(["README.md", "docs/CI.md"])
         self.assertEqual(plan["mode"], "docs")
-        self.assertFalse(plan["checks"] or plan["schema3"] or plan["hosts"] or plan["legacy"])
+        self.assertFalse(plan["checks"] or plan["schema4"] or plan["hosts"] or plan["legacy"])
         ci.validate_plan(plan)
 
     def test_transitive_shared_application_selection_and_schema_rejection(self):
         graph = ci.load_graph()
-        self.assertIn("apps/ghostty", ci.closure(graph, 3, ["roles/developer"]))
-        self.assertIn("apps/ghostty", ci.closure(graph, 3, ["roles/support"]))
-        with self.assertRaisesRegex(ValueError, "expected schema 3"):
+        self.assertIn("apps/ghostty", ci.closure(graph, 4, ["roles/developer"]))
+        self.assertIn("apps/ghostty", ci.closure(graph, 4, ["roles/support"]))
+        with self.assertRaisesRegex(ValueError, "expected schema 4"):
             ci.closure(graph, 2, ["apps/gradia"])
-        self.assertIn("providers/nixpkgs", ci.closure(graph, 3, ["apps/gradia"]))
+        self.assertIn("providers/nixpkgs", ci.closure(graph, 4, ["apps/gradia"]))
         plan = self.focused(["modules/apps/ghostty/_package.nix"])
-        self.assertEqual(set(plan["schema3"]), {"capabilities", "dell-mixed", "all"})
+        self.assertEqual(set(plan["schema4"]), {"capabilities", "dell-mixed", "all"})
         self.assertIn("profile-generation", plan["checks"])
         self.assertNotIn("desktop-icons", plan["checks"])
         self.assertIn("workstation", plan["hosts"])
@@ -160,7 +160,7 @@ class CiPlanTests(unittest.TestCase):
         paths = ["modules/capabilities/devops/_assets/rootfs/usr/share/finite/zsh/aliases.zsh",
                  "modules/hosts/camera/ipu7/_policy.conf"]
         union = self.focused(paths)
-        for group in ("schema3", "hosts", "legacy", "checks"):
+        for group in ("schema4", "hosts", "legacy", "checks"):
             self.assertEqual(set(union[group]), set().union(*(self.focused([p])[group] for p in paths)))
 
     def test_graph_must_be_unchanged_validated_and_have_exact_green_base(self):
@@ -205,12 +205,12 @@ class CiPlanTests(unittest.TestCase):
             if plan["mode"] != "full":
                 with self.assertRaises(ValueError): ci.check_gate(plan, "success", expected, full=True)
         original = plans[1]
-        for key,value in (("schema3",[]),("checks",[]),("baseline",None),("graph","bad"),("extra",True),("schema",True)):
+        for key,value in (("schema4",[]),("checks",[]),("baseline",None),("graph","bad"),("extra",True),("schema",True)):
             with self.assertRaises(ValueError): ci.validate_plan({**original,key:value})
 
     def test_full_case_set_and_invalid_paths(self):
-        import nix_schema3_validation,nix_host_validation,nix_legacy_validation
-        for group,mod in (("schema3",nix_schema3_validation),("hosts",nix_host_validation),("legacy",nix_legacy_validation)):
+        import nix_schema4_validation,nix_host_validation,nix_legacy_validation
+        for group,mod in (("schema4",nix_schema4_validation),("hosts",nix_host_validation),("legacy",nix_legacy_validation)):
             self.assertEqual(ci.make_plan(None)[group], list(mod.cases()))
         self.assertTrue({"generic", "finite-reference", "silverblue-desktop", "bazzite-desktop", "bazzite-hybrid"}.issubset(ci.HOSTS))
         for paths in (["../x"],["/x"],[None],"x"):

@@ -6,8 +6,5 @@
       "order" = 230;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/krita" ];
-  };
+  dependencies = [ "apps/krita" ];
 }

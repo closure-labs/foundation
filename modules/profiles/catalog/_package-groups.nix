@@ -10,7 +10,7 @@ let
     };
     office = {
       label = "Office"; order = 10;
-      capabilities = [ "office" "mail" "presentations" "pdf-tools" "notes" "file-sync" "executive-links" "trainer-links" ];
+      capabilities = [ "office" "mail" "presentations" "pdf-tools" "notes" "file-sync" ];
     };
     media = {
       label = "Media"; order = 20;
@@ -29,8 +29,8 @@ let
     };
     desktop = {
       label = "Desktop and browsers"; order = 60;
-      capabilities = [ "camera-controls" "chromium" "desktop-comforts" "web-apps" ];
-      standalone = [ "hack-font" "ungoogled-chromium" "xinux-software-center" ];
+      capabilities = [ "camera-controls" "google-chrome" "desktop-comforts" "web-apps" ];
+      standalone = [ "hack-font" "ungoogled-chromium" ];
     };
     communication = {
       label = "Communication"; order = 70;
@@ -50,9 +50,9 @@ let
   groupIds = builtins.attrNames definitions;
   kind = id:
     let app = contract.applications.${id}; in
-    if app.provider == "desktop-entry" then "launchers"
-    else if app.graphical || app.provider == "flatpak" then "graphical"
-    else if builtins.elem id [ "espanso" "hack-font" ] then "other"
+    if app.graphical || app.provider == "flatpak" then "graphical"
+    else if id == "espanso" then "services"
+    else if id == "hack-font" then "fonts"
     else "binaries";
   groups = builtins.mapAttrs (group: d:
     let
@@ -71,7 +71,7 @@ let
       // builtins.listToAttrs (map (name: {
       inherit name;
       value = builtins.filter (id: kind id == name) applications;
-    }) [ "graphical" "binaries" "launchers" "other" ])) definitions;
+    }) [ "graphical" "binaries" "services" "fonts" ])) definitions;
   indexFor = field: expected:
     let
       rows = concat (group: map (name: { inherit name; value = group; }) groups.${group}.${field}) groupIds;

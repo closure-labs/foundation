@@ -8,7 +8,7 @@ Foundation keeps each feature's metadata, configuration and assets together. The
 | [home](../modules/home/) | Construction, startup, commands and activation |
 | [profiles](../modules/profiles/) | Schemas, catalogs, generation and editing |
 | [apps](../modules/apps/) | Individual applications, settings and recipes |
-| [roles](../modules/roles/) | Professional and Personal presets |
+| [roles](../modules/roles/) | Bundles of capabilities shared across tasks |
 | [capabilities](../modules/capabilities/) | Optional groups and their application dependencies |
 | [hosts](../modules/hosts/) | Machine, CPU, GPU and model aspects |
 | [providers](../modules/providers/) | Package sources, Homebrew, Flatpak and graphics |
@@ -16,15 +16,18 @@ Foundation keeps each feature's metadata, configuration and assets together. The
 
 See the [generated diagram](ARCHITECTURE.md) for the data flow.
 
+## Auditing composition and pins
+
+- [Tack declarations](../.tack/pins.toml) and the generated lock supply the inputs to [flake-parts](../flake.nix). Tack pins Gen explicitly. The `check-tack-pins` flake check compares its revision with Den’s CI lock. Keep that dependency chain together when updating Den. Run `python3 tests/check-tack-pins.py flake.lock .tack/pins.toml .tack/pins.lock.json` after a pin update.
+- [Feature discovery](../modules/flake/features/_loader.nix) validates IDs and cycles. [Selection](../modules/profiles/composition/_selection-normalized.nix) combines host, role and explicit roots. The resolver reads the resulting closure for previews and inventory. [Den aspects](../modules/home/construction/_aspects.nix) include those same dependencies. The home assertion compares actual membership with the closure.
+- The [constructor](../modules/flake/exports/_api.nix) shares default package sets by system. Use `foundationPackageSets` in Home Manager apps and services so custom license policies still apply. Hardware tools receive `pkgs` from flake-parts through `perSystem`.
+- [Public exports](../modules/flake/exports/default.nix) use `perSystem` for packages, apps and the CI shell. Add a command to `commands` once to expose it through both `nix build` and `nix run`. Keep the library, templates, aspect module and named home configurations at flake scope.
+
 ## Add a feature
 
 1. Create a directory such as `modules/apps/example/`.
-2. Add `_feature.nix` with its path-derived ID (`apps/example`), pure `metadata`, ordered `dependencies` and `schemaDependencies`. Keep configuration in a lazy `configuration` function. Follow an existing [application descriptor](../modules/apps/firefox/_feature.nix).
-   For ordinary Nix packages without custom settings or recipes, the pure
-   [`_nix-application-feature.nix`](../modules/profiles/composition/_nix-application-feature.nix)
-   helper derives provider metadata and ordered package/graphics dependencies.
-   Keep feature-owned special recipes explicit; Firefox and Ghostty are not
-   migrated to this helper.
+2. For an ordinary Nix package, use the [application helper](../modules/profiles/composition/_nix-application-feature.nix) in `_feature.nix`. Set `name` and `input`. Only specify `attribute` when the package name differs, as in [Jujutsu](../modules/apps/jj/_feature.nix). Set `graphical = true` for graphical apps such as [Blender](../modules/apps/blender/_feature.nix). The helper derives the ID, provider declaration, ordered dependencies and Home Manager module.
+   For custom features such as [Firefox](../modules/apps/firefox/_feature.nix), keep the recipe explicit. Use a path-derived ID, pure metadata, ordered dependencies and a lazy `configuration` function.
 3. Put private Home Manager modules and functions under `_` names, and supporting files under `_assets/`. Import-tree discovers public `.nix` files as flake-parts modules for exports such as packages and apps.
 4. Declare dependencies in the feature that selects the new feature. The `_feature.nix` file makes it available through `lib.discoveredFeatures`. Profile roots determine activation.
 5. Regenerate the graph and validate the change.
@@ -36,6 +39,12 @@ bash tests/nix-check.sh
 ```
 
 The pure [loader](../modules/flake/features/_loader.nix) rejects invalid IDs, missing dependencies and cycles. [Profile selection](../modules/profiles/composition/_selection.nix) provides roots for each schema. Home evaluation checks actual Den membership against that declared closure. Preserve explicit package ordering, shell initialization order and activation DAG edges when moving configuration.
+
+## GNOME launchers
+
+The [shared helper](../modules/profiles/composition/_application.nix) registers the final graphical Nix package with Home Manager. Use `graphical = true` and keep a working upstream desktop file. If the app lacks a readable name, the optional `label` defaults to the package picker label. Set `meta.mainProgram` on packages with multiple executables when a launcher needs to be generated.
+
+During the profile build, [the launcher check](../modules/providers/graphics/_launchers.nix) preserves existing desktop IDs, user overrides and separate suite applications. It repairs missing fields or generates a missing launcher using the installed package and Xinux's pinned AppStream catalog. The last resort is GNOME's generic application icon. Software Center selections need a desktop entry or a matching desktop component. Host and Flatpak applications supply their own entries.
 
 ## Change an input
 

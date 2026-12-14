@@ -89,22 +89,24 @@ This policy does not manage Flatpak, Homebrew or independently supplied inputs.
 | Entry point | Purpose |
 | --- | --- |
 | `lib.catalog` | Domain catalog |
-| `lib.homeCatalog` | Current schema-3 home catalog |
-| `lib.homeCatalogForSchema 3` | Schema-3 catalog (other profile schemas are rejected) |
-| `lib.mkHomeCatalog { domainCatalog = …; schema = 3; }` | Project a supplied domain catalog |
-| `lib.normalizeProfile profile` | Validate and canonicalize a schema-3 profile |
-| `lib.resolveProfile profile` | Resolve schema-3 applications, providers and capabilities |
+| `lib.homeCatalog` | Current schema-4 home catalog |
+| `lib.homeCatalogForSchema 4` | Schema-4 catalog (other profile schemas are rejected) |
+| `lib.mkHomeCatalog { domainCatalog = …; schema = 4; }` | Project a supplied domain catalog |
+| `lib.normalizeProfile profile` | Validate and canonicalize a schema-4 profile |
+| `lib.resolveProfile profile` | Resolve schema-4 applications, providers and capabilities |
 | `lib.hosts` | Host choices and pure normalization |
 | `lib.profileCapabilities` | Supported initialization, normalization, editing and writing schemas |
 | `lib.profileChanges.preview { profile = …; }` | Versioned, non-activating change preview |
-| `lib.profileDrafts` | Schema-3 composition resolver; see [Migration](MIGRATION.md#integration-api) |
+| `lib.profileDrafts` | Schema-4 composition resolver; see [Migration](MIGRATION.md#integration-api) |
 
-The catalog envelope version and profile schema are distinct. Read `profileSchema` and `profileCapabilities` when selecting a writer or editor; do not infer support from the envelope version. Only schema-3 home profiles are supported; older consumers must replace their profile before updating (see [Migration](MIGRATION.md)).
+Schema 4 lists roles, packages and hardware once at the top level. These choices apply across foundations. Each role lists its capabilities. Combine them with `hostRoleCapabilities` for the selected foundation or use `lib.resolveProfile` to inspect the effective choices. The repeated compatibility lists and role classifications have been removed.
+
+The catalog envelope version and profile schema are distinct. Read `profileSchema` and `profileCapabilities` when selecting a writer or editor; do not infer support from the envelope version. Only schema-4 home profiles are supported; older consumers must replace their profile before updating (see [Migration](MIGRATION.md)).
 
 The current catalog adds `packageGroups`, keyed by IDs such as `base`,
 `office` and `media`. Each group includes its label, display order,
 common-profile flag, application IDs, selectable capability and package IDs,
-and the graphical, binary, launcher and other subsets. Package and
+and the graphical, binary, service and font subsets. Package and
 capability records reference their category with `group`. These fields are
 additive and do not add a profile schema field or change activation.
 The `base.desktopApplications` map identifies the Base entries brought in by

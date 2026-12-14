@@ -36,6 +36,5 @@
     "home/commands"
     "home/password-managers"
   ];
-  "schemaDependencies" = { };
   configuration = schema: import ./_home.nix;
 }

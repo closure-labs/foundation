@@ -1,19 +1,12 @@
 {
-  "id" = "roles/support";
-  "metadata" = {
-    "role" = {
-      "classification" = "professional";
-      "homeCompatible" = true;
-      "label" = "Support";
-      "name" = "support";
-      "order" = 40;
-    };
+  id = "roles/support";
+  metadata.role = {
+    name = "support";
+    label = "Support";
+    order = 30;
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "capabilities/devops"
-      "capabilities/support-tools"
-    ];
-  };
+  dependencies = [
+    "capabilities/devops"
+    "capabilities/support-tools"
+  ];
 }

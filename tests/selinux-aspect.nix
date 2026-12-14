@@ -1,7 +1,7 @@
 { foundation }:
 let
   profile = {
-    schema = 3;
+    schema = 4;
     roles = [ ];
     packages = [ ];
     identity = {

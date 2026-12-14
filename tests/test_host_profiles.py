@@ -70,7 +70,7 @@ class HostProfiles(unittest.TestCase):
 
     def test_role_editing_preserves_declared_host_and_unknown_top_level_fields(self):
         value = draft(host={"formFactor": "laptop", "cpu": "amd", "gpus": ["amd-integrated"], "fingerprint": True}, custom={"keep": True})
-        change = {"profile": value, "roles": ["creative"], "capabilities": ["recording"]}
+        change = {"profile": value, "roles": ["productivity"], "capabilities": ["recording"]}
         preview = evaluate(f'(import {ROOT}/lib/profile-changes.nix {{catalog = domain;}}) {home.nix_value(change)}')
         self.assertEqual(preview["source"]["host"], preview["candidate"]["host"])
         self.assertEqual(preview["candidate"]["custom"], {"keep": True})
@@ -81,7 +81,7 @@ class HostProfiles(unittest.TestCase):
         self.assertIn("firefox", new["applicationIds"])
         self.assertEqual(new["profile"]["hardware"], "dell-xps-9350-intel")
         self.assertTrue(new["profile"]["host"]["fingerprint"])
-        self.assertEqual(new["classifications"], ["professional"])
+        self.assertNotIn("classifications", new)
 
     def test_schema_two_with_host_is_rejected_without_changes(self):
         value = draft(host={"formFactor": "generic"})
@@ -92,7 +92,7 @@ class HostProfiles(unittest.TestCase):
             home.write_json(root / "profile.json", value)
             before = home.tree_digest(root)
             with patch.object(home, "editor_target") as target:
-                with self.assertRaisesRegex(ValueError, "recreate.*schema 3"):
+                with self.assertRaisesRegex(ValueError, "recreate.*schema 4"):
                     home.read_editor(root)
                 target.assert_not_called()
             self.assertEqual(home.tree_digest(root), before)

@@ -5,5 +5,4 @@
     hostApplications = [ "steam" "lutris" ];
   };
   dependencies = [ ];
-  schemaDependencies = { };
 }

@@ -5,5 +5,4 @@
     order = 145;
   };
   dependencies = [ "home/storage" ];
-  schemaDependencies = { };
 }

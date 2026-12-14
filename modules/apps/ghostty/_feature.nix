@@ -14,7 +14,6 @@
     "providers/nixpkgs"
     "providers/graphics"
   ];
-  "schemaDependencies" = { };
   configuration = schema:
     (import ../../profiles/composition/_application.nix {
       id = "ghostty";

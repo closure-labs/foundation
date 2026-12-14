@@ -6,11 +6,8 @@
       "order" = 220;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "apps/gnome-chess"
-      "apps/gnuchess"
-    ];
-  };
+  dependencies = [
+    "apps/gnome-chess"
+    "apps/gnuchess"
+  ];
 }

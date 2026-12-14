@@ -5,5 +5,4 @@
     "hosts/os/bluefin"
     "providers/determinate"
   ];
-  schemaDependencies = { };
 }

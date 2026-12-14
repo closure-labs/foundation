@@ -24,7 +24,6 @@ def main():
           id = "apps/example";
           metadata = {};
           dependencies = [];
-          schemaDependencies = {};
           configuration = _: throw "an unselected feature must stay lazy";
         }''')
         result = evaluate('''let

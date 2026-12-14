@@ -1,6 +1,6 @@
 { inputs, lib, ... }: {
   # Keep the shared aspect entry point small; application selection stays in
-  # schema-3 profile composition.
+  # schema-4 profile composition.
 
   imports = [ ./_membership.nix ];
   home = {

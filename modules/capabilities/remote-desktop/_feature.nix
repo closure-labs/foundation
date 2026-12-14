@@ -6,8 +6,5 @@
       "order" = 140;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/rustdesk" ];
-  };
+  dependencies = [ "apps/rustdesk" ];
 }

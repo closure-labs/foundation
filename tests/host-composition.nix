@@ -56,5 +56,5 @@ in {
     (c.lib.nixGL.wrap (c.lib.foundationIpuCamera.firefox
       foundation.lib.inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.firefox)).outPath;
   stateVersion = c.home.stateVersion;
-  catalog = (foundation.lib.homeCatalogForSchema 3).hosts;
+  catalog = (foundation.lib.homeCatalogForSchema 4).hosts;
 }

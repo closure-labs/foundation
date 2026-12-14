@@ -8,10 +8,17 @@ series, minor releases may change configuration interfaces.
 
 - Use nh 4.5.2 for staged Home Manager builds, Foundation input updates and switches. Interactive builds use nh’s built-in progress monitor.
 
+- Include Nix Software Center in every base profile. Existing selections continue to work.
+- Fill in missing GNOME launchers, names and icons for graphical Nix applications using the package and Software Center catalog. Preserve existing desktop IDs and user overrides.
+
+- Switch to profile schema 4. Developer, Office and mail (`productivity`) and Support replace the previous ten roles. See [Migration](docs/MIGRATION.md#moving-from-schema-3) before updating.
+- Share default Nixpkgs imports across home configurations and include role applications and user services in the optional signed binary cache.
+
 - Fix ChatGPT Desktop plugin installation and in-app browser startup on Nix by staging bundled plugins in a writable per-user cache and linking the packaged browser runtime.
 - Give laptop desktop apps and terminal sessions a shared 82% RAM ceiling, start reclaim at 75%, and enable systemd pressure monitoring while inheriting the host's swap capacity.
 
-- Enable PipeWire camera capture in Foundation's Nix Firefox, Chromium and Ungoogled Chromium on machines with an Intel IPU6 or IPU7. The launcher detects the controller and applies the setting to each browser profile.
+- Replace the optional Chromium browser with Google Chrome. Existing `chromium` capability selections carry over.
+- Enable PipeWire camera capture in Foundation's Nix Firefox, Google Chrome and Ungoogled Chromium on machines with an Intel IPU6 or IPU7. The launcher detects the controller and applies the setting to each browser profile.
 
 - Fetch ChatGPT Desktop from OpenAI’s versioned package archive so the pinned download continues to build after a new release.
 

@@ -6,6 +6,5 @@
   dependencies = [
     "providers/nixpkgs"
   ];
-  schemaDependencies = { };
   configuration = schema: import ./_home.nix;
 }

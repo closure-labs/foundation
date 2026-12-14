@@ -3,14 +3,14 @@
 ## Browser capture
 
 The `hosts/camera/ipu7` Den aspect checks the machine’s PCI devices when a
-Foundation-managed Firefox, Chromium or Ungoogled Chromium process starts. An
+Foundation-managed Firefox, Google Chrome or Ungoogled Chromium process starts. An
 Intel IPU6 or IPU7 selects the PipeWire camera backend for every profile opened
 by that browser, including a fresh or custom profile. Other machines start the
 upstream browser with its usual camera settings.
 
 After switching Home Manager generations, fully quit and reopen the browser.
 In Firefox, check `media.webrtc.camera.allow-pipewire` in `about:config`. In
-Chromium, check for `WebRtcPipeWireCamera` in the command line displayed by
+Chrome or Ungoogled Chromium, check for `WebRtcPipeWireCamera` in the command line displayed by
 `chrome://version`. Open a WebRTC preview and approve the site camera prompt
 to verify capture. A working camera source must already be present in PipeWire.
 
