@@ -83,7 +83,7 @@ class HomeSoftwareTests(unittest.TestCase):
             home.edit_software(self.root, "remove", "jq")
             home.edit_software(self.root, "remove", "ripgrep")
             self.assertEqual(prepare.call_args_list, [call(self.activation)] * 3)
-            self.assertEqual(run.call_args_list, [call([str(self.activation / "activate")])] * 3)
+            self.assertEqual(run.call_args_list, [call(["nh", "home", "switch", "--no-specialisation", "--diff", "never", str(self.activation)])] * 3)
 
         self.assertEqual(built, [
             {**original, "softwarePackages": ["ripgrep"]},
@@ -129,7 +129,7 @@ class HomeSoftwareTests(unittest.TestCase):
             home.edit_software(self.root, "install", "ripgrep")
         self.assertEqual(self.profile.read_bytes(), original)
         self.assertEqual(run.call_args_list, [
-            call([str(self.activation / "activate")]),
+            call(["nh", "home", "switch", "--no-specialisation", "--diff", "never", str(self.activation)]),
             call([str(previous / "activate")]),
         ])
 

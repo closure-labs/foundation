@@ -111,9 +111,9 @@ class Timings(unittest.TestCase):
                 self.assertEqual(len(self.records(output)), 1 if enabled else 0)
             self.assertEqual(len(commands), 2)
             self.assertEqual(commands[0], [item for item in commands[1] if item not in ("--log-format", "internal-json") and not item.startswith("--unit=")])
-            self.assertEqual([item for item in commands[1] if not item.startswith("--unit=")][:12], ["systemd-run", "--user", "--scope", "--quiet",
-                "-p", "MemoryMax=5G", "-p", "MemorySwapMax=512M", "-p", "CPUQuota=100%", "nix", "build"])
-            self.assertEqual([item for item in commands[1] if not item.startswith("--unit=")][12:16], ["--max-jobs", "1", "--cores", "1"])
+            self.assertEqual([item for item in commands[1] if not item.startswith("--unit=")][:14], ["systemd-run", "--user", "--scope", "--quiet",
+                "-p", "MemoryMax=5G", "-p", "MemorySwapMax=512M", "-p", "CPUQuota=100%", "--working-directory=" + str(stage), "nh", "home", "build"])
+            self.assertEqual([item for item in commands[1] if not item.startswith("--unit=")][14:18], ["--max-jobs", "1", "--cores", "1"])
 
     def test_failed_initialization_preserves_existing_configuration_without_build(self):
         with tempfile.TemporaryDirectory() as directory:

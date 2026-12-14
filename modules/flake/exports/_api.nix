@@ -32,6 +32,7 @@
   }:
     import ../../../lib/applications.nix {
       inherit pkgs;
+      nh = inputs.nixpkgs-weekly.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nh;
       source = ../../..;
       sourceInfo = releaseInfo;
     };

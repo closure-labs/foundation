@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Use nh 4.5.2 for staged Home Manager builds, Foundation input updates and switches. Interactive builds use nh’s built-in progress monitor.
+
 - Include Nix Software Center in every base profile. Existing selections continue to work.
 - Fill in missing GNOME launchers, names and icons for graphical Nix applications using the package and Software Center catalog. Preserve existing desktop IDs and user overrides.
 

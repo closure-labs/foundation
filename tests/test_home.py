@@ -103,6 +103,13 @@ class ConsumerTests(unittest.TestCase):
         self.activation.mkdir()
         (self.activation / "activate").write_text("#!/bin/sh\nexit 0\n")
         (self.activation / "activate").chmod(0o755)
+        # Exercise the fixture activation through the same switch interface.
+        nh = self.base / "nh"
+        nh.write_text('#!/bin/sh\n[ "$1 $2" = "home switch" ] || exit 2\nfor path do :; done\nexec "$path/activate"\n')
+        nh.chmod(0o755)
+        path = patch.dict(os.environ, PATH=f"{self.base}:{os.environ['PATH']}")
+        path.start()
+        self.addCleanup(path.stop)
 
     def test_tack_consumer_does_not_copy_foundation_pins(self):
         self.assertFalse((self.root / ".tack").exists())
@@ -472,7 +479,8 @@ class ConsumerTests(unittest.TestCase):
             reference = "main" if tracking else candidate["rev"]
             self.assertIn(reference, (stage / "flake.nix").read_text())
             home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, reference=reference))
-        def build(stage):
+        def build(stage, *, update_foundation):
+            self.assertTrue(update_foundation)
             lock = home.read_json(stage / "flake.lock")
             reference = "main" if tracking else candidate["rev"]
             self.assertIn(reference, (stage / "flake.nix").read_text())
@@ -681,6 +689,23 @@ class ConsumerTests(unittest.TestCase):
         self.assertEqual(command[command.index("--max-jobs") + 1], "1")
         self.assertEqual(command[command.index("--cores") + 1], "1")
 
+    def test_nh_update_uses_only_foundation_and_rejects_lock_drift(self):
+        profile = home.read_json(self.root / "profile.json")
+        def refresh(command):
+            self.assertEqual(command[command.index("nh"):][:3], ["nh", "home", "build"])
+            self.assertIn("--working-directory=" + str(self.root), command)
+            self.assertIn(f"path:.#{profile['identity']['username']}", command)
+            self.assertNotIn("--no-nom", command)
+            self.assertNotIn("--no-rom", command)
+            self.assertNotIn("--update", command)
+            self.assertEqual(command[-5:-1], ["--update-input", "foundation", "--", "--reference-lock-file"])
+            self.assertEqual(home.read_json(command[-1]), home.read_json(self.root / "flake.lock"))
+            home.write_json(self.root / "flake.lock", {})
+            Path(command[command.index("--out-link") + 1]).symlink_to(self.activation)
+        with patch.object(home, "validate_staged_profile", return_value=profile), patch.object(home, "capture_build", side_effect=refresh):
+            with self.assertRaisesRegex(ValueError, "lock changed"):
+                home.build(self.root, update_foundation=True)
+
     def test_explicit_build_budget_retains_job_core_and_swap_limits(self):
         (self.base / "activation").symlink_to(self.activation)
         for budget in ("6G", "4096M"):
@@ -718,7 +743,7 @@ class ConsumerTests(unittest.TestCase):
 
         def activate(command):
             self.assertEqual(activation_links[0].resolve(strict=True), self.activation)
-            if command == [str(self.activation / "activate")]:
+            if command == ["nh", "home", "switch", "--no-specialisation", "--diff", "never", str(self.activation)]:
                 self.assertTrue((root / "profile.json").is_file())
                 self.assertFalse((activation_links[0].parent / "home-manager").exists())
                 phases.append("activate")

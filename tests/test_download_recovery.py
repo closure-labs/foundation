@@ -123,6 +123,16 @@ class Recovery(unittest.TestCase):
         with self.assertRaises(subprocess.TimeoutExpired):
             home.build_attempt([sys.executable, '-c', 'import time; time.sleep(30)'], 0.05)
 
+    def test_interactive_nh_keeps_both_terminals_and_captures_diagnostics(self):
+        master, slave = os.openpty()
+        with os.fdopen(master, "rb"), os.fdopen(slave, "w") as terminal, patch.object(sys, "stderr", terminal), \
+                patch.object(sys, "stdout", terminal):
+            # Run a child with a real stdout terminal, as in an interactive app.
+            code = "import os,sys; assert os.isatty(1) and os.isatty(2); print('diagnostic', file=sys.stderr)"
+            result = home.build_attempt([sys.executable, "-c", code, "nh"], 5)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("diagnostic", result.stderr)
+
     def test_partial_user_configuration_never_removed_or_reinitialized(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'home-manager'; root.mkdir()

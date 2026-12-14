@@ -191,7 +191,7 @@ class ProfileEditor(unittest.TestCase):
         previous = self.base / "old-generation"
         previous.mkdir(); (previous / "activate").touch()
         def activate(command, **kwargs):
-            if command == [str(self.activation / "activate")]:
+            if command == ["nh", "home", "switch", "--no-specialisation", "--diff", "never", str(self.activation)]:
                 self.assertEqual(home.read_json(self.root / "profile.json")["schema"], 4)
                 raise subprocess.CalledProcessError(1, command)
         with patch.object(home, "build", return_value=self.activation), patch.object(home, "prepare_generation"), patch.object(home, "previous_generation", return_value=previous), patch.object(home, "run", side_effect=activate) as run:

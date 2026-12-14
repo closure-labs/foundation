@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import copy
 import datetime
+import errno
 import fcntl
 import hashlib
 import json
@@ -17,6 +18,7 @@ import time
 import subprocess
 import sys
 import tempfile
+import termios
 import urllib.request
 import urllib.parse
 from pathlib import Path
@@ -132,10 +134,26 @@ def build_attempt(command, timeout):
     captured = {"stdout": bytearray(), "stderr": bytearray()}
     activities = NixActivities()
     resources = Resources()
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as process:
+    # nh selects its monitor from stdout and renders live progress on stderr.
+    # Keep a terminal on both while retaining the diagnostics for retries.
+    interactive = "nh" in command and sys.stdout.isatty() and sys.stderr.isatty()
+    with contextlib.ExitStack() as stack:
+        if interactive:
+            master, slave = os.openpty()
+            diagnostics = stack.enter_context(os.fdopen(master, "rb"))
+            terminal = stack.enter_context(os.fdopen(slave, "wb"))
+            termios.tcsetwinsize(slave, termios.tcgetwinsize(sys.stderr))
+        process = stack.enter_context(subprocess.Popen(
+            command, stdout=sys.stdout if interactive else subprocess.PIPE,
+            stderr=terminal if interactive else subprocess.PIPE, start_new_session=True))
+        if interactive:
+            terminal.close()
+        else:
+            diagnostics = process.stderr
         with selectors.DefaultSelector() as ready:
-            ready.register(process.stdout, selectors.EVENT_READ, "stdout")
-            ready.register(process.stderr, selectors.EVENT_READ, "stderr")
+            if process.stdout is not None:
+                ready.register(process.stdout, selectors.EVENT_READ, "stdout")
+            ready.register(diagnostics, selectors.EVENT_READ, "stderr")
             deadline = time.monotonic() + timeout
             try:
                 while ready.get_map():
@@ -144,7 +162,12 @@ def build_attempt(command, timeout):
                     if remaining <= 0:
                         raise subprocess.TimeoutExpired(command, timeout)
                     for key, _ in ready.select(min(remaining, 1)):
-                        chunk = os.read(key.fileobj.fileno(), 65536)
+                        try:
+                            chunk = os.read(key.fileobj.fileno(), 65536)
+                        except OSError as error:
+                            if not interactive or error.errno != errno.EIO:
+                                raise
+                            chunk = b""  # Linux PTY EOF after the last slave closes.
                         if not chunk:
                             ready.unregister(key.fileobj)
                             continue
@@ -710,7 +733,7 @@ def read_editor(root, *, preview=False, roles=None, packages=None, capabilities=
         return result
 
 
-def build(stage, *, normalize=True):
+def build(stage, *, normalize=True, update_foundation=False):
     memory_max = os.environ.get("FOUNDATION_BUILD_MEMORY_MAX", "5G")
     if not re.fullmatch(r"[1-9][0-9]*[MG]", memory_max):
         raise ValueError("FOUNDATION_BUILD_MEMORY_MAX must be a positive M or G budget, such as 5G")
@@ -718,18 +741,27 @@ def build(stage, *, normalize=True):
     profile = validate_staged_profile(stage)
     if normalize and profile != submitted:
         write_staged_profile(stage, profile)
-    installable = f"{path_flake(stage)}#homeConfigurations.{profile['identity']['username']}.activationPackage"
+    # nh validates path: references before Nix decodes URL escapes. Run from
+    # the stage so spaces, # and ? in the configuration root remain literal.
+    installable = f"path:.#{profile['identity']['username']}"
     # The staging tree can be renamed during activation. Keep its generation
     # rooted beside it until the caller finishes preparation and activation.
-    out_link = stage.parent / "activation"
+    out_link = stage.absolute().parent / "activation"
     command = ["systemd-run", "--user", "--scope", "--quiet", "-p", "MemoryMax=" + memory_max, "-p", "MemorySwapMax=512M", "-p", "CPUQuota=100%",
-               "nix", "build", "--max-jobs", "1", "--cores", "1", "--no-update-lock-file", "--out-link", str(out_link), "--print-out-paths", installable]
+               "--working-directory=" + str(stage.absolute()), "nh", "home", "build", "--max-jobs", "1", "--cores", "1", "--no-specialisation",
+               "--no-update-lock-file", "--out-link", str(out_link), installable]
     if os.environ.get("FOUNDATION_TIMINGS") == "1":
         command.insert(4, "--unit=foundation-realisation-" + str(os.getpid()) + ".scope")
         command.insert(-1, "--log-format")
         command.insert(-1, "internal-json")
+    if update_foundation:
+        # nh refreshes the input before building. Pin evaluation to the reviewed
+        # lock even if main advances between qualification and that refresh.
+        reviewed = out_link.parent / "reviewed.lock"
+        shutil.copyfile(stage / "flake.lock", reviewed)
+        command.extend(["--update-input", "foundation", "--", "--reference-lock-file", str(reviewed)])
     try:
-        paths = capture_build(command).splitlines()
+        capture_build(command)
     except subprocess.CalledProcessError as error:
         if error.returncode != -signal.SIGKILL:
             raise
@@ -738,11 +770,11 @@ def build(stage, *, normalize=True):
             "Check the user journal for an out-of-memory event in that scope; if confirmed, "
             "retry with a larger FOUNDATION_BUILD_MEMORY_MAX budget. Nothing was activated."
         ) from error
-    if len(paths) != 1 or not Path(paths[0], "activate").is_file():
-        raise ValueError("Nix did not return one valid Home Manager activation package")
-    if not out_link.is_symlink() or out_link.resolve() != Path(paths[0]).resolve():
-        raise ValueError("Nix did not retain the Home Manager activation package for the staged transaction")
-    return Path(paths[0])
+    if update_foundation and read_json(stage / "flake.lock") != read_json(reviewed):
+        raise ValueError("Foundation lock changed during the nh update")
+    if not out_link.is_symlink() or not (out_link / "activate").is_file():
+        raise ValueError("nh did not retain a valid Home Manager activation package")
+    return out_link.resolve(strict=True)
 
 
 def previous_generation():
@@ -811,7 +843,7 @@ def commit_stage(root, stage, original, activation, replace_tree=False, expected
             for relative in committed_files:
                 replace_file_entry(stage / relative, root / relative)
         with timing("activation"), activation_observations():
-            run([str(activation / "activate")])
+            run(["nh", "home", "switch", "--no-specialisation", "--diff", "never", str(activation)])
     except BaseException:
         failed = root.with_name(root.name + ".failed." + stamp)
         if consumer:
@@ -1109,12 +1141,13 @@ def update(root, check=False, selected_release=None):
             reference = info.get("releaseTag", MAIN_BRANCH if tracking else info["rev"])
             text = REFERENCE.sub(lambda m: m[1] + f"github:{REPOSITORY}/{reference}" + m[3], text)
             (stage / "flake.nix").write_text(text)
-            # Let Nix record the declared ref naturally. A moving main is not an
-            # excuse to build another commit: fail closed if resolution races CI.
-            if reference == MAIN_BRANCH:
-                run(["nix", "flake", "update", "foundation", "--flake", path_flake(stage)])
-            else:
-                run(["nix", "flake", "lock", path_flake(stage)])
+            # Resolve only Foundation for validation before nh can build.
+            # Keep every personal input rooted at its existing lock node.
+            staged_lock = read_json(stage / "flake.lock")
+            del staged_lock["nodes"][staged_lock["root"]]["inputs"]["foundation"]
+            (stage / "flake.lock").unlink()  # Never write through a copied symlink.
+            write_json(stage / "flake.lock", staged_lock)
+            run(["nix", "flake", "lock", path_flake(stage)])
             new_lock = read_json(stage / "flake.lock")
             verify_update_lock(read_json(root / "flake.lock"), new_lock, lock, info)
             selected = new_lock["nodes"][new_lock["nodes"][new_lock["root"]]["inputs"]["foundation"]]
@@ -1123,7 +1156,7 @@ def update(root, check=False, selected_release=None):
                 raise ValueError("Resolved Foundation source differs from the reviewed revision")
             write_json(stage / "foundation.json", info)
             write_json(stage / "finite-template.json", {"schema": 1, "generator": "finite-home-init", "version": info["version"]})
-            activation = build(stage)
+            activation = build(stage, update_foundation=True)
             revalidate_candidate(info)
             prepare_generation(activation)
             revalidate_candidate(info)
