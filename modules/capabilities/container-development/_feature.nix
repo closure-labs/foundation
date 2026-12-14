@@ -4,8 +4,7 @@
     label = "Container development";
     order = 123;
   };
-  dependencies = [ ];
-  schemaDependencies."3" = [
+  dependencies = [
     "apps/devcontainer"
     "apps/podman-compose"
   ];

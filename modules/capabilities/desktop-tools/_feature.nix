@@ -6,15 +6,12 @@
       "order" = 20;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "apps/flatseal"
-      "apps/ignition"
-      "apps/warehouse"
-      "apps/impression"
-      "apps/mission-center"
-      "apps/gearlever"
-    ];
-  };
+  dependencies = [
+    "apps/flatseal"
+    "apps/ignition"
+    "apps/warehouse"
+    "apps/impression"
+    "apps/mission-center"
+    "apps/gearlever"
+  ];
 }

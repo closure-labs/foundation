@@ -9,13 +9,10 @@
       "provider" = "nix";
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "providers/nixpkgs"
-      "providers/graphics"
-    ];
-  };
+  dependencies = [
+    "providers/nixpkgs"
+    "providers/graphics"
+  ];
   configuration = schema:
     (import ../../profiles/composition/_application.nix {
       id = "impression";

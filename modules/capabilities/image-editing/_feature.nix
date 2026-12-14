@@ -6,11 +6,8 @@
       "order" = 90;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "apps/pinta"
-      "apps/gradia"
-    ];
-  };
+  dependencies = [
+    "apps/pinta"
+    "apps/gradia"
+  ];
 }

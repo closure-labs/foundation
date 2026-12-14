@@ -8,7 +8,7 @@ Foundation keeps each feature's metadata, configuration and assets together. The
 | [home](../modules/home/) | Construction, startup, commands and activation |
 | [profiles](../modules/profiles/) | Schemas, catalogs, generation and editing |
 | [apps](../modules/apps/) | Individual applications, settings and recipes |
-| [roles](../modules/roles/) | Professional and Personal presets |
+| [roles](../modules/roles/) | Bundles of capabilities shared across tasks |
 | [capabilities](../modules/capabilities/) | Optional groups and their application dependencies |
 | [hosts](../modules/hosts/) | Machine, CPU, GPU and model aspects |
 | [providers](../modules/providers/) | Package sources, Homebrew, Flatpak and graphics |
@@ -16,10 +16,17 @@ Foundation keeps each feature's metadata, configuration and assets together. The
 
 See the [generated diagram](ARCHITECTURE.md) for the data flow.
 
+## Auditing composition and pins
+
+- [Tack declarations](../.tack/pins.toml) and the generated lock supply the inputs to [flake-parts](../flake.nix). Tack pins Gen explicitly. The `check-tack-pins` flake check compares its revision with Den’s CI lock. Keep that dependency chain together when updating Den. Run `python3 tests/check-tack-pins.py flake.lock .tack/pins.toml .tack/pins.lock.json` after a pin update.
+- [Feature discovery](../modules/flake/features/_loader.nix) validates IDs and cycles. [Selection](../modules/profiles/composition/_selection-normalized.nix) combines host, role and explicit roots. The resolver reads the resulting closure for previews and inventory. [Den aspects](../modules/home/construction/_aspects.nix) include those same dependencies. The home assertion compares actual membership with the closure.
+- The [constructor](../modules/flake/exports/_api.nix) shares default package sets by system. Use `foundationPackageSets` in Home Manager apps and services so custom license policies still apply. Hardware tools receive `pkgs` from flake-parts through `perSystem`.
+- Further simplification could move the remaining system-specific [exports](../modules/flake/exports/_outputs.nix) into `perSystem` and convert ordinary application descriptors to the existing helper. Compare public output names, provider declarations and dependency order before each change. Keep custom recipes explicit.
+
 ## Add a feature
 
 1. Create a directory such as `modules/apps/example/`.
-2. Add `_feature.nix` with its path-derived ID (`apps/example`), pure `metadata`, ordered `dependencies` and `schemaDependencies`. Keep configuration in a lazy `configuration` function. Follow an existing [application descriptor](../modules/apps/firefox/_feature.nix).
+2. Add `_feature.nix` with its path-derived ID (`apps/example`), pure `metadata`, and ordered `dependencies`. Keep configuration in a lazy `configuration` function. Follow an existing [application descriptor](../modules/apps/firefox/_feature.nix).
    For ordinary Nix packages without custom settings or recipes, the pure
    [`_nix-application-feature.nix`](../modules/profiles/composition/_nix-application-feature.nix)
    helper derives provider metadata and ordered package/graphics dependencies.

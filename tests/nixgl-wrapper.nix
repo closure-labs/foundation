@@ -1,6 +1,6 @@
 # Build a synthetic application through the actual pinned HM/nixGL machinery.
 {foundation}: let
-  profile = (builtins.fromJSON (builtins.readFile ../profile.json)) // {schema = 3;};
+  profile = (builtins.fromJSON (builtins.readFile ../profile.json)) // {schema = 4;};
   home = foundation.lib.mkHomeConfiguration {inherit profile;};
   pkgs = home.pkgs;
   inherit (pkgs) lib;

@@ -6,8 +6,5 @@
       "order" = 100;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/marp" ];
-  };
+  dependencies = [ "apps/marp" ];
 }

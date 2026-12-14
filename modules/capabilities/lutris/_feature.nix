@@ -6,8 +6,5 @@
       "order" = 310;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/lutris" ];
-  };
+  dependencies = [ "apps/lutris" ];
 }

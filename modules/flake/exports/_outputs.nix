@@ -17,6 +17,10 @@ inputs: let
       foundation = applications.foundation;
       default = applications.foundation;
       inherit tack;
+      # Realize shared app and service dependencies without changing the default home.
+      role-cache = (api.mkHomeConfiguration {
+        profile = profile // { roles = api.catalog.roleNames; };
+      }).activationPackage;
       home-apply = applications.homeApply;
       home-manager-template = api.mkConsumerTemplate {inherit pkgs;};
       home-profile-catalog = pkgs.writeText "home-profile-catalog.json" (builtins.toJSON api.homeCatalog);

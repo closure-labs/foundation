@@ -6,8 +6,5 @@
       "order" = 170;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/chromium" ];
-  };
+  dependencies = [ "apps/chromium" ];
 }

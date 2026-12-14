@@ -6,16 +6,13 @@
       "order" = 110;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "apps/ghostty"
-      "apps/ansible"
-      "apps/openbao"
-      "apps/opentofu"
-      "apps/packer"
-      "apps/distroshelf"
-    ];
-  };
+  dependencies = [
+    "apps/ghostty"
+    "apps/ansible"
+    "apps/openbao"
+    "apps/opentofu"
+    "apps/packer"
+    "apps/distroshelf"
+  ];
   configuration = schema: import ./_home.nix;
 }

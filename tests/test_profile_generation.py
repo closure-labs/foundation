@@ -38,7 +38,7 @@ class ProfileGeneration(unittest.TestCase):
 
     def test_minimal_profile_has_no_implicit_roles_or_optional_capabilities(self):
         value = home.generate_profile(options())
-        self.assertEqual(value["schema"], 3)
+        self.assertEqual(value["schema"], 4)
         self.assertEqual(value["roles"], [])
         self.assertEqual(value["packages"], [])
         self.assertEqual(value["capabilities"], [])
@@ -47,16 +47,16 @@ class ProfileGeneration(unittest.TestCase):
         self.assertEqual(value["hardware"], "generic-x86_64")
         self.assertEqual(Path(value["identity"]["homeDirectory"]).resolve(), Path.home().resolve())
 
-    def test_personal_and_professional_roles_share_canonical_generation(self):
-        value = home.generate_profile(options(roles="gaming,creative,media,family,it,developer", packages="uv,jj",
+    def test_roles_and_capabilities_share_canonical_generation(self):
+        value = home.generate_profile(options(roles="support,productivity,developer", packages="uv,jj",
                                               capabilities="recording,office"))
-        self.assertEqual(value["roles"], ["developer", "it", "family", "media", "creative", "gaming"])
+        self.assertEqual(value["roles"], ROLE_NAMES)
         self.assertEqual(value["packages"], ["jj", "uv"])
         self.assertEqual(value["capabilities"], ["office", "recording"])
         normalized = evaluate(f'(import {ROOT}/lib/normalize-profile.nix {{catalog = domain;}}) {home.nix_value(value)}')
         self.assertEqual(value, normalized)
         plan = evaluate(f'(import {ROOT}/lib/profile-drafts {{catalog = domain;}}).resolve {home.nix_value(value)}')
-        self.assertEqual(plan["classifications"], ["professional", "personal"])
+        self.assertNotIn("classifications", plan)
         self.assertIn("obs", plan["applicationIds"])
 
     def test_dell_adapter_and_explicit_device_overrides(self):
@@ -88,7 +88,7 @@ class ProfileGeneration(unittest.TestCase):
         self.assertEqual(desktop["hardware"], "generic-x86_64")
 
     def test_invalid_selections_fail_before_stdout(self):
-        cases = [("--roles", "family,family"), ("--roles", "unknown"), ("--roles", "family,"),
+        cases = [("--roles", "productivity,productivity"), ("--roles", "unknown"), ("--roles", "productivity,"),
                  ("--capabilities", "office,office"), ("--capabilities", "unknown"),
                  ("--packages", "uv,uv"), ("--packages", "unknown"),
                  ("--gpus", "amd-discrete,amd-discrete"), ("--gpus", "nvidia-integrated"),
@@ -104,7 +104,7 @@ class ProfileGeneration(unittest.TestCase):
                 self.assertNotIn("error: PROFILE_DATA_EXECUTED", result.stderr)
 
     def test_json_and_yaml_outputs_round_trip_to_the_same_object(self):
-        args = ["--roles", "media,developer", "--capabilities", "recording", "--camera", "--no-fingerprint"]
+        args = ["--roles", "support,developer", "--capabilities", "recording", "--camera", "--no-fingerprint"]
         as_json = self.cli(*args, "--format", "json")
         as_yaml = self.cli(*args)
         self.assertEqual(as_json.returncode, 0, as_json.stderr)
@@ -130,7 +130,7 @@ class ProfileGeneration(unittest.TestCase):
         (consumer / "sentinel").write_text("unchanged")
         before = home.tree_digest(consumer)
         with patch.object(home, "capture", wraps=home.capture) as capture, patch.object(home, "build") as build, patch.object(home, "commit_stage") as commit, patch.object(home, "prepare_generation") as brew:
-            home.generate_profile(options(roles="family"))
+            home.generate_profile(options(roles="productivity"))
         command = capture.call_args.args[0]
         self.assertEqual(command[0], "nix-instantiate")
         self.assertEqual(command[1:3], ["--store", "dummy://"])
@@ -141,16 +141,18 @@ class ProfileGeneration(unittest.TestCase):
         self.assertEqual(home.tree_digest(consumer), before)
         self.assertFalse((consumer.parent / ".foundation.lock").exists())
 
-    def test_current_catalog_preserves_image_mappings_and_groups_all_ten_roles(self):
+    def test_current_catalog_preserves_image_mappings_and_lists_all_roles(self):
         data = evaluate(f'''let domainWithImages = domain // {{
           foundationsByName = builtins.mapAttrs (name: value: value // {{profiles.generic-x86_64.name = if name == "bluefin" then "finite" else "finite-dev";}}) domain.foundationsByName;
         }}; projectCurrent = schema: import {ROOT}/lib/profile-catalog.nix {{domainCatalog = domainWithImages; inherit lib schema; version = "fixture";}};
-        in {{current = projectCurrent 3;}}''')
+        in {{current = projectCurrent 4;}}''')
         current = data["current"]
-        self.assertEqual(current["profileSchema"], 3)
-        self.assertEqual(current["profileCapabilities"]["writeSchema"], 3)
-        self.assertEqual(current["classifications"]["professional"]["roles"], ROLE_NAMES)
-        self.assertEqual(current["classifications"]["personal"]["roles"], ["family", "media", "creative", "gaming"])
+        self.assertEqual(current["profileSchema"], 4)
+        self.assertEqual(current["profileCapabilities"]["writeSchema"], 4)
+        self.assertEqual(set(current["roles"]), set(ROLE_NAMES))
+        self.assertEqual(current["roles"]["productivity"]["capabilities"], ["office", "mail"])
+        self.assertNotIn("compatibility", current)
+        self.assertNotIn("roles", current["foundations"]["bluefin"])
         self.assertEqual(current["foundations"]["bluefin"]["profiles"], {"generic-x86_64": "finite"})
         self.assertIn("recording", current["capabilities"])
         self.assertIn("amd-discrete", current["hosts"]["gpus"])
@@ -158,15 +160,15 @@ class ProfileGeneration(unittest.TestCase):
         self.assertEqual(current["foundations"]["bazzite"]["desktop"], "kde")
 
     def test_catalog_rejects_unsupported_profile_schemas(self):
-        for schema in (1, 2, 4):
+        for schema in (1, 2, 3):
             result = evaluate(f'(import {ROOT}/lib/profile-catalog.nix {{domainCatalog = domain; inherit lib; version = "fixture"; schema = {schema};}})', check=False)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("expected schema 3", result.stderr)
+            self.assertIn("expected schema 4", result.stderr)
 
-    def test_default_templates_are_identical_and_normalize_as_schema_three(self):
+    def test_default_templates_are_identical_and_normalize_as_schema_four(self):
         value = home.read_json(ROOT / "profile.json")
         self.assertEqual(value, home.read_json(ROOT / "templates/default/profile.json"))
-        self.assertEqual(value["schema"], 3)
+        self.assertEqual(value["schema"], 4)
         normalized = evaluate(f'(import {ROOT}/lib/normalize-profile.nix {{catalog = domain;}}) {home.nix_value(value)}')
         self.assertEqual(normalized, {**value, "hardware": "generic-x86_64"})
 

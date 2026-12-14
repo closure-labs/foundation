@@ -1,4 +1,4 @@
-# Shared schema-3 composition contract.
+# Shared schema-4 composition contract.
 {
   catalog,
   applicationContract ? import ../../../lib/profile-drafts/contract.nix {inherit catalog;},
@@ -22,23 +22,25 @@
     builtins.isList values
     && builtins.all (name: builtins.isString name && builtins.hasAttr name choices) values
     && builtins.length values == builtins.length (unique values);
-  concatMap = f: values: builtins.concatLists (map f values);
+  loader = import ../../flake/features/_loader.nix {};
   normalize = profile:
     if !builtins.isAttrs profile
     then fail "expected an object"
-    else if !builtins.isInt (profile.schema or null) || profile.schema != 3
-    then fail "unsupported profile schema; expected schema 3. Back up profile.json and recreate it with foundation home profile before updating or applying."
+    else if !builtins.isInt (profile.schema or null) || profile.schema != contract.profileSchema
+    then fail "unsupported profile schema; expected schema 4. Back up profile.json and recreate it with foundation home profile before updating or applying."
     else let
       foundation = catalog.foundationsByName.${profile.foundation};
       host = hosts.normalizeWithDesktop (foundation.desktop or "gnome")
         (profile.host or (hosts.fromHardware (profile.hardware or "generic-x86_64")));
       hardware = hosts.hardwareFor host;
       identity = profile.identity or null;
+      roles = profile.roles or [];
+      packages = profile.packages or [];
       requested = profile.capabilities or [];
     in
-      if !selection contract.roles (profile.roles or null)
+      if !selection contract.roles roles
       then fail "invalid or duplicate roles"
-      else if !selection catalog.packagesByName (profile.packages or null)
+      else if !selection catalog.packagesByName packages
       then fail "invalid or duplicate packages"
       else if !builtins.elem (profile.foundation or null) catalog.foundationNames
       then fail "unsupported foundation"
@@ -59,8 +61,8 @@
         profile
         // {
           inherit host hardware;
-          roles = ordered contract.roles profile.roles;
-          packages = ordered catalog.packagesByName profile.packages;
+          roles = ordered contract.roles roles;
+          packages = ordered catalog.packagesByName packages;
           capabilities = ordered contract.capabilities requested;
         }
         // (if profile ? softwarePackages then {
@@ -69,23 +71,13 @@
   declarationsFor = applications: ids:
     builtins.sort builtins.lessThan (map (id: applications.${id}.declaration) ids);
   resolveNormalized = normalized: let
-    roleCapabilities = contract.hostRoleCapabilities.${normalized.foundation} or {};
-    effectiveCapabilities = ordered contract.capabilities (unique (
-      contract.commonCapabilities
-      ++ (
-        if normalized.host.camera
-        then ["camera-controls"]
-        else []
-      )
-      ++ concatMap (name: contract.roles.${name}.capabilities) normalized.roles
-      ++ concatMap (name: roleCapabilities.${name} or []) normalized.roles
-      ++ normalized.capabilities
-    ));
-    applicationIds = unique (
-      (contract.desktopApplications.${normalized.host.desktop} or [])
-      ++ concatMap (name: contract.capabilities.${name}.applications) effectiveCapabilities
-      ++ map (name: contract.optionalPackages.${name}) normalized.packages
-    );
+    selection = import ./_selection-normalized.nix normalized;
+    members = builtins.listToAttrs (map (id: { name = id; value = true; })
+      (loader.closure selection.schema selection.roots));
+    selected = prefix: choices:
+      builtins.filter (name: builtins.hasAttr "${prefix}/${name}" members) (builtins.attrNames choices);
+    effectiveCapabilities = ordered contract.capabilities (selected "capabilities" contract.capabilities);
+    applicationIds = selected "apps" contract.applications;
     hostApplications = contract.hostApplications.${normalized.foundation} or [];
     applications = builtins.listToAttrs (map (name: {
       inherit name;
@@ -117,9 +109,6 @@
         }
         else {};
       inherit applicationIds applications effectiveCapabilities;
-      classifications = builtins.filter (classification:
-        builtins.any (name: contract.roles.${name}.classification == classification) normalized.roles)
-      catalog.classificationNames;
       declarations = declarationsFor applications applicationIds;
       wrappedApplicationIds = builtins.filter (name:
         applications.${name}.provider == "nix" && applications.${name}.graphical)

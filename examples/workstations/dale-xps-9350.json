@@ -1,20 +1,38 @@
 {
-  "schema": 3,
+  "schema": 4,
   "foundation": "bluefin-dx",
   "host": {
     "system": "x86_64-linux",
     "formFactor": "laptop",
     "cpu": "intel",
-    "gpus": ["intel-integrated"],
+    "gpus": [
+      "intel-integrated"
+    ],
     "model": "dell-xps-9350",
     "camera": true,
     "fingerprint": true
   },
-  "packages": ["hack-font", "herdr", "jj", "uv"],
-  "roles": ["developer", "sales", "trainer", "support", "executive", "it"],
+  "packages": [
+    "hack-font",
+    "herdr",
+    "jj",
+    "uv"
+  ],
+  "roles": [
+    "developer",
+    "productivity",
+    "support"
+  ],
   "capabilities": [
-    "team-chat", "file-sync", "notes", "playback", "chromium",
-    "web-apps", "desktop-comforts", "pdf-tools"
+    "team-chat",
+    "file-sync",
+    "notes",
+    "playback",
+    "chromium",
+    "web-apps",
+    "desktop-comforts",
+    "pdf-tools",
+    "remote-desktop"
   ],
   "identity": {
     "username": "dale",

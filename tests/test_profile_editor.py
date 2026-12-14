@@ -21,7 +21,7 @@ def pure_preview(value, **changes):
 class ProfileChangeContract(unittest.TestCase):
     def test_packages_are_candidate_changes_and_removals_keep_the_original_source(self):
         value = {**profile(), "custom": {"keep": True}}
-        result = pure_preview(value, roles=["family"], packages=[], capabilities=["recording"])
+        result = pure_preview(value, roles=["productivity"], packages=[], capabilities=["recording"])
         self.assertEqual(result["source"]["packages"], ["jj", "uv"])
         self.assertEqual(result["candidate"]["packages"], [])
         self.assertEqual(result["candidate"]["custom"], value["custom"])
@@ -30,14 +30,14 @@ class ProfileChangeContract(unittest.TestCase):
         self.assertFalse(result["activationAllowed"])
 
     def test_omitted_capabilities_are_preserved_and_explicit_empty_clears_them(self):
-        value = {**profile(), "schema": 3, "roles": ["family"], "capabilities": ["recording"]}
+        value = {**profile(), "schema": 4, "roles": ["productivity"], "capabilities": ["recording"]}
         self.assertEqual(pure_preview(value)["candidate"]["capabilities"], ["recording"])
         self.assertEqual(pure_preview(value, capabilities=[])["candidate"]["capabilities"], [])
         self.assertIn("obs", pure_preview(value, capabilities=[])["changes"]["removedApplications"])
 
     def test_schema_two_preview_is_rejected(self):
         with self.assertRaises(subprocess.CalledProcessError):
-            pure_preview({**profile(), "schema": 2}, roles=["sales"], packages=[])
+            pure_preview({**profile(), "schema": 2}, roles=["productivity"], packages=[])
 
 
 class ProfileEditor(unittest.TestCase):
@@ -66,7 +66,7 @@ class ProfileEditor(unittest.TestCase):
         return {"profile": preview["source"], "preview": preview, "source": dict(self.source)}
 
     def preview(self, **changes):
-        return home.apply(self.root, preview=True, roles="family", **changes)
+        return home.apply(self.root, preview=True, roles="productivity", **changes)
 
     def test_preview_is_deterministic_and_has_no_live_writes_or_external_effects(self):
         before = home.tree_digest(self.root)
@@ -83,8 +83,8 @@ class ProfileEditor(unittest.TestCase):
         value = {**self.value, "schema": 2}
         home.write_json(self.root / "profile.json", value)
         with patch.object(home, "build") as build, patch.object(home, "prepare_generation") as brew:
-            with self.assertRaisesRegex(ValueError, "recreate.*schema 3"):
-                home.apply(self.root, roles="family")
+            with self.assertRaisesRegex(ValueError, "recreate.*schema 4"):
+                home.apply(self.root, roles="productivity")
         build.assert_not_called(); brew.assert_not_called()
         self.assertEqual(home.read_json(self.root / "profile.json"), value)
 
@@ -94,14 +94,14 @@ class ProfileEditor(unittest.TestCase):
             self.assertEqual(home.read_json(stage / "profile.json"), review["preview"]["candidate"])
             return self.activation
         with patch.object(home, "build", side_effect=build), patch.object(home, "prepare_generation") as brew, patch.object(home, "commit_stage") as commit:
-            home.apply(self.root, roles="family", packages="", capabilities="recording", approve_preview=review["approvalToken"])
+            home.apply(self.root, roles="productivity", packages="", capabilities="recording", approve_preview=review["approvalToken"])
         brew.assert_called_once(); commit.assert_called_once()
         self.assertEqual(commit.call_args.kwargs["expected_profile_hash"], home.profile_hash(self.root))
 
     def test_build_only_change_needs_no_approval_and_preserves_live_profile(self):
         before = home.tree_digest(self.root)
         with patch.object(home, "build", return_value=self.activation) as build, patch.object(home, "prepare_generation") as brew:
-            home.apply(self.root, roles="family", check=True)
+            home.apply(self.root, roles="productivity", check=True)
         build.assert_called_once(); brew.assert_not_called()
         self.assertEqual(home.tree_digest(self.root), before)
 
@@ -109,7 +109,7 @@ class ProfileEditor(unittest.TestCase):
         review = self.preview(capabilities="recording")
         with patch.object(home, "build") as build:
             with self.assertRaisesRegex(ValueError, "stale"):
-                home.apply(self.root, roles="family", capabilities="notes", approve_preview=review["approvalToken"])
+                home.apply(self.root, roles="productivity", capabilities="notes", approve_preview=review["approvalToken"])
         build.assert_not_called()
 
     def test_changed_profile_lock_or_personal_module_invalidates_approval(self):
@@ -120,7 +120,7 @@ class ProfileEditor(unittest.TestCase):
             selected.write_bytes(before + b"\n")
             with self.subTest(path=path), patch.object(home, "build") as build:
                 with self.assertRaisesRegex(ValueError, "stale"):
-                    home.apply(self.root, roles="family", approve_preview=review["approvalToken"])
+                    home.apply(self.root, roles="productivity", approve_preview=review["approvalToken"])
                 build.assert_not_called()
             selected.write_bytes(before)
 
@@ -128,12 +128,12 @@ class ProfileEditor(unittest.TestCase):
         review = self.preview()
         self.source["path"] = "/nix/store/different-target"
         with self.assertRaisesRegex(ValueError, "stale"):
-            home.apply(self.root, roles="family", approve_preview=review["approvalToken"])
+            home.apply(self.root, roles="productivity", approve_preview=review["approvalToken"])
         self.source["path"] = "/nix/store/fixture-source"
         other = self.base / "other-consumer"
         home.copy_configuration(self.root, other)
         with self.assertRaisesRegex(ValueError, "stale"):
-            home.apply(other, roles="family", approve_preview=review["approvalToken"])
+            home.apply(other, roles="productivity", approve_preview=review["approvalToken"])
 
     def link_profile(self):
         linked = self.base / "private-profile.json"
@@ -150,7 +150,7 @@ class ProfileEditor(unittest.TestCase):
         self.assertEqual(home.tree_digest(self.root), before)
         with patch.object(home, "build") as build:
             with self.assertRaisesRegex(ValueError, "stale"):
-                home.apply(self.root, roles="family", approve_preview=review["approvalToken"])
+                home.apply(self.root, roles="productivity", approve_preview=review["approvalToken"])
         build.assert_not_called()
 
     def test_linked_profile_change_during_build_prevents_brew_and_commit(self):
@@ -161,7 +161,7 @@ class ProfileEditor(unittest.TestCase):
             return self.activation
         with patch.object(home, "build", side_effect=build), patch.object(home, "prepare_generation") as brew, patch.object(home, "commit_stage") as commit:
             with self.assertRaisesRegex(ValueError, "changed during the build"):
-                home.apply(self.root, roles="family", approve_preview=review["approvalToken"])
+                home.apply(self.root, roles="productivity", approve_preview=review["approvalToken"])
         brew.assert_not_called(); commit.assert_not_called()
         self.assertTrue((self.root / "profile.json").is_symlink())
 
@@ -170,7 +170,7 @@ class ProfileEditor(unittest.TestCase):
         before = home.tree_digest(self.root)
         with patch.object(home, "build", side_effect=ValueError("build failed")), patch.object(home, "prepare_generation") as brew:
             with self.assertRaisesRegex(ValueError, "build failed"):
-                home.apply(self.root, roles="family", approve_preview=review["approvalToken"])
+                home.apply(self.root, roles="productivity", approve_preview=review["approvalToken"])
         brew.assert_not_called()
         self.assertEqual(home.tree_digest(self.root), before)
 
@@ -192,20 +192,20 @@ class ProfileEditor(unittest.TestCase):
         previous.mkdir(); (previous / "activate").touch()
         def activate(command, **kwargs):
             if command == [str(self.activation / "activate")]:
-                self.assertEqual(home.read_json(self.root / "profile.json")["schema"], 3)
+                self.assertEqual(home.read_json(self.root / "profile.json")["schema"], 4)
                 raise subprocess.CalledProcessError(1, command)
         with patch.object(home, "build", return_value=self.activation), patch.object(home, "prepare_generation"), patch.object(home, "previous_generation", return_value=previous), patch.object(home, "run", side_effect=activate) as run:
             with self.assertRaises(subprocess.CalledProcessError):
-                home.apply(self.root, roles="family", approve_preview=review["approvalToken"])
+                home.apply(self.root, roles="productivity", approve_preview=review["approvalToken"])
         self.assertEqual(home.tree_digest(self.root), before)
-        self.assertEqual(home.read_json(self.root / "profile.json")["schema"], 3)
+        self.assertEqual(home.read_json(self.root / "profile.json")["schema"], 4)
         self.assertEqual(run.call_args.args[0], [str(previous / "activate")])
 
     def test_successful_change_backs_up_profile_and_updates_the_finite_selection(self):
         review = self.preview()
         state = self.base / "configuration"
         with patch.object(home, "build", return_value=self.activation), patch.object(home, "prepare_generation"), patch.object(home, "previous_generation", return_value=None), patch.object(home, "run"), patch.dict(os.environ, XDG_CONFIG_HOME=str(state)):
-            home.apply(self.root, roles="family", approve_preview=review["approvalToken"])
+            home.apply(self.root, roles="productivity", approve_preview=review["approvalToken"])
         self.assertEqual(home.read_json(self.root / "profile.json"), review["preview"]["candidate"])
         self.assertEqual(home.read_json(state / "finite/profile.json"), review["preview"]["candidate"])
         backups = list(self.base.glob("home-manager.previous.*"))
@@ -213,7 +213,7 @@ class ProfileEditor(unittest.TestCase):
         self.assertEqual(home.read_json(backups[0] / "profile.json"), self.value)
 
     def test_malformed_input_is_rejected_without_target_queries_or_live_changes(self):
-        for value in ([], None, {"schema": True}, {"schema": 2}, {"schema": 4}):
+        for value in ([], None, {"schema": True}, {"schema": 2}, {"schema": 5}):
             home.write_json(self.root / "profile.json", value)
             before = home.tree_digest(self.root)
             with patch.object(home, "capture") as capture:
@@ -237,20 +237,20 @@ class EditorNegotiation(unittest.TestCase):
         reader = {key: value for key, value in home.profile_capabilities().items() if key != "editSchemas"}
         with patch.object(home, "profile_capabilities", return_value=reader), patch.object(home, "capture") as capture:
             with self.assertRaisesRegex(ValueError, "installed.*editing"):
-                home.editor_target(self.stage, 3)
+                home.editor_target(self.stage, 4)
             capture.assert_not_called()
 
     def test_target_reader_support_alone_does_not_imply_editing(self):
         data = {**self.data, "capabilities": {key: value for key, value in self.data["capabilities"].items() if key != "editSchemas"}}
         with patch.object(home, "capture", return_value=json.dumps(data)), patch.object(home, "validate_runtime_profile"):
             with self.assertRaisesRegex(ValueError, "does not advertise"):
-                home.editor_target(self.stage, 3)
+                home.editor_target(self.stage, 4)
 
     def test_target_future_editor_version_is_rejected(self):
         data = {**self.data, "editorSchema": 2}
         with patch.object(home, "capture", return_value=json.dumps(data)), patch.object(home, "validate_runtime_profile"):
             with self.assertRaisesRegex(ValueError, "preview API"):
-                home.editor_target(self.stage, 3, {})
+                home.editor_target(self.stage, 4, {})
 
 
 if __name__ == "__main__":

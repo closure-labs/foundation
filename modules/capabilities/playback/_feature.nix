@@ -6,8 +6,5 @@
       "order" = 80;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/vlc" ];
-  };
+  dependencies = [ "apps/vlc" ];
 }

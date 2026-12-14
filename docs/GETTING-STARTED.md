@@ -29,7 +29,7 @@ For a household desktop:
 
 ```sh
 nix run github:closure-labs/foundation/main#home-profile -- \
-  --foundation finite --roles family,media --form-factor desktop \
+  --foundation finite --roles productivity --capabilities playback --form-factor desktop \
   --format json > "$HOME/foundation-profile.json"
 ```
 
@@ -125,7 +125,7 @@ and account configuration. [Bluefin LTS upstream](https://docs.projectbluefin.io
 From a Foundation checkout, replace the remote flake reference in the commands above with `path:.`, for example:
 
 ```sh
-nix run path:.#home-profile -- --foundation bluefin --roles family --format json
+nix run path:.#home-profile -- --foundation bluefin --roles productivity --format json
 ```
 
 To use the repository itself as your home configuration, set its `profile.json` identity to your desktop account, edit `customize.nix` or `modules/local.nix`, and run from the checkout root:

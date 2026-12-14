@@ -1,19 +1,12 @@
 {
-  "id" = "roles/developer";
-  "metadata" = {
-    "role" = {
-      "classification" = "professional";
-      "homeCompatible" = false;
-      "label" = "Developer";
-      "name" = "developer";
-      "order" = 10;
-    };
+  id = "roles/developer";
+  metadata.role = {
+    name = "developer";
+    label = "Developer";
+    order = 10;
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "capabilities/devops"
-      "capabilities/development"
-    ];
-  };
+  dependencies = [
+    "capabilities/devops"
+    "capabilities/development"
+  ];
 }

@@ -10,7 +10,7 @@ TOOLS = ["bbrew", "ugrep", "uutils-coreutils"]
 def main():
     for foundation in ("bluefin", "bluefin-dx"):
         for explicit in (False, True):
-            profile = {"schema": 3, "foundation": foundation, "hardware": "generic-x86_64",
+            profile = {"schema": 4, "foundation": foundation, "hardware": "generic-x86_64",
                        "roles": [], "packages": [],
                        "identity": {"username": "alice", "homeDirectory": "/home/alice"}}
             expression = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + ''';

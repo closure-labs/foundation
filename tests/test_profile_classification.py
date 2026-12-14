@@ -10,7 +10,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLE_NAMES = ["developer", "sales", "trainer", "support", "executive", "it"]
+ROLE_NAMES = ["developer", "productivity", "support"]
 # The projection only needs these two standard library operations. Keeping
 # them local makes the fixture independent of a Nix daemon or fetched inputs;
 # the full Home Manager evaluations also exercise the real nixpkgs library.
@@ -63,13 +63,14 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(sorted(pkg for group in groups.values() for pkg in group["optionalPackages"]),
                          sorted(data["packages"]))
         for group in groups.values():
-            self.assertEqual(sorted(sum([group[k] for k in ("graphical", "binaries", "launchers", "other")], [])),
+            self.assertEqual(sorted(sum([group[k] for k in ("graphical", "binaries", "services", "fonts")], [])),
                              group["applications"])
         self.assertIn("thunderbird", groups["office"]["graphical"])
         self.assertIn("obs", groups["media"]["graphical"])
         self.assertIn("jj", groups["development"]["binaries"])
         self.assertIn("bitwarden-cli", groups["base"]["binaries"])
-        self.assertIn("hack-font", groups["desktop"]["other"])
+        self.assertIn("hack-font", groups["desktop"]["fonts"])
+        self.assertIn("espanso", groups["support"]["services"])
         self.assertEqual(data["capabilities"]["mail"]["group"], "office")
         self.assertEqual(data["capabilities"]["storage-diagnostics"]["group"], "support")
         self.assertEqual(data["packages"]["uv"]["group"], "development")
@@ -103,65 +104,25 @@ class CatalogTests(unittest.TestCase):
                 self.assertFalse(result["enabledByDefault"])
                 self.assertEqual(result["additions"], ["capabilities/storage-diagnostics", "home/storage"])
 
-    def test_all_existing_work_roles_are_professional(self):
-        data = evaluate("{ inherit (domain) classifications classificationNames; catalog = project domain; }")
-        self.assertEqual(data["classificationNames"], ["professional", "personal"])
-        self.assertEqual([(x["label"], x["order"]) for x in data["classifications"]],
-                         [("Professional", 10), ("Personal", 20)])
-        home = data["catalog"]
-        self.assertEqual(home["classifications"]["professional"]["roles"], ROLE_NAMES)
-        self.assertEqual(home["classifications"]["personal"]["roles"], ["family", "media", "creative", "gaming"])
-        self.assertEqual(home["schema"], 3)
-        for role in ROLE_NAMES:
-            self.assertEqual(home["roles"][role]["classification"], "professional")
-
-    def test_old_custom_catalog_stays_unclassified(self):
-        home = evaluate('''project (domain // {
-          classifications = [];
-          rolesByName = builtins.mapAttrs (_: role: builtins.removeAttrs role ["classification"]) domain.rolesByName;
-        })''')
-        self.assertEqual(home["classifications"], {})
-        self.assertTrue(all(x["classification"] is None for x in home["roles"].values()))
-        absent = evaluate('''project ((builtins.removeAttrs domain ["classifications"]) // {
-          rolesByName = builtins.mapAttrs (_: role: builtins.removeAttrs role ["classification"]) domain.rolesByName;
-        })''')
-        self.assertEqual(absent, home)
-
-    def test_membership_is_derived_from_role_metadata(self):
-        home = evaluate('''project (domain // {
-          rolesByName = domain.rolesByName // {
-            support = domain.rolesByName.support // { classification = "personal"; };
-          };
-        })''')
-        self.assertEqual(home["classifications"]["personal"]["roles"], ["support", "family", "media", "creative", "gaming"])
-        self.assertEqual(home["classifications"]["professional"]["roles"],
-                         [x for x in ROLE_NAMES if x != "support"])
-
-    def test_unknown_classification_is_rejected(self):
-        result = evaluate('''project (domain // {
-          rolesByName = domain.rolesByName // {
-            developer = domain.rolesByName.developer // { classification = "missing"; };
-          };
-        })''', check=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("classification", result.stderr)
-        self.assertIn("missing", result.stderr)
+    def test_roles_have_distinct_purposes_without_classifications(self):
+        catalog = evaluate("project domain")
+        self.assertNotIn("classifications", catalog)
+        self.assertEqual(set(catalog["roles"]), set(ROLE_NAMES))
+        for role in catalog["roles"].values():
+            self.assertNotIn("classification", role)
 
     def test_finite_image_mapping_and_existing_flags_are_preserved(self):
         data = evaluate('''{
-          compatible = domain.homeCompatibleRoleNames;
           catalog = project (domain // {
             foundationsByName = builtins.mapAttrs (name: foundation: foundation // {
               profiles.generic-x86_64.name = if name == "bluefin" then "finite" else "finite-dev";
             }) domain.foundationsByName;
           });
         }''')
-        self.assertEqual(data["compatible"], ["sales", "trainer", "support", "family", "media", "creative", "gaming"])
         self.assertEqual(data["catalog"]["foundations"]["bluefin"]["profiles"],
                          {"generic-x86_64": "finite"})
         self.assertEqual(data["catalog"]["foundations"]["bluefin-dx"]["profiles"],
                          {"generic-x86_64": "finite-dev"})
-        self.assertEqual(data["catalog"]["classifications"]["professional"]["roles"], ROLE_NAMES)
 
 
 class SelectorTests(unittest.TestCase):
@@ -177,7 +138,7 @@ class SelectorTests(unittest.TestCase):
         self.bin.mkdir()
         self.profile = self.root / "profile.json"
         self.profile.write_text(json.dumps({
-            "schema": 3, "roles": ["developer", "sales"], "packages": ["uv"], "capabilities": [],
+            "schema": 4, "roles": ["developer", "productivity"], "packages": ["uv"], "capabilities": [],
         }))
         self.catalog_path = self.root / "catalog.json"
         self.catalog_path.write_text(json.dumps(self.catalog))
@@ -228,23 +189,14 @@ else:
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([x[0] for x in events], ["zenity", "zenity", "zenity", "foundation-home-apply", "zenity", "foundation-home-apply"])
         roles = events[0]
-        self.assertIn("--column=Classification", roles)
-        self.assertIn("--hide-column=4", roles)
-        self.assertIn("--print-column=4", roles)
+        self.assertIn("--hide-column=3", roles)
+        self.assertIn("--print-column=3", roles)
         start = roles.index("TRUE")
         self.assertEqual(roles[start:], [
-            "TRUE", "Professional", "Developer", "developer",
-            "TRUE", "Professional", "Sales", "sales",
-            "FALSE", "Professional", "Trainer", "trainer",
-            "FALSE", "Professional", "Support", "support",
-            "FALSE", "Professional", "Executive", "executive",
-            "FALSE", "Professional", "IT", "it",
-            "FALSE", "Personal", "Family", "family",
-            "FALSE", "Personal", "Media", "media",
-            "FALSE", "Personal", "Creative", "creative",
-            "FALSE", "Personal", "Gaming", "gaming",
+            "TRUE", "Developer", "developer",
+            "TRUE", "Office and mail", "productivity",
+            "FALSE", "Support", "support",
         ])
-        self.assertIn("Personal", roles)
         packages = events[1]
         self.assertIn("--column=Category", packages)
         self.assertIn("--hide-column=5", packages)
@@ -282,7 +234,7 @@ else:
 
     def test_rows_come_from_catalog_including_unclassified_custom_roles(self):
         catalog = copy.deepcopy(self.catalog)
-        catalog["roles"] = {"support": {**catalog["roles"]["support"], "label": "Custom Support", "classification": None}}
+        catalog["roles"] = {"support": {**catalog["roles"]["support"], "label": "Custom Support"}}
         catalog["packages"] = {"uv": catalog["packages"]["uv"]}
         # A new editor can still use a previously published catalog.
         catalog.pop("packageGroups")
@@ -292,7 +244,7 @@ else:
         result, events = self.run_selector()
         self.assertEqual(result.returncode, 0, result.stderr)
         start = events[0].index("FALSE")
-        self.assertEqual(events[0][start:], ["FALSE", "", "Custom Support", "support"])
+        self.assertEqual(events[0][start:], ["FALSE", "Custom Support", "support"])
         start = events[1].index("TRUE")
         self.assertEqual(events[1][start:], ["TRUE", "", "uv", "Python package and project manager", "uv"])
 
@@ -304,7 +256,7 @@ else:
         malformed_package_category = copy.deepcopy(self.catalog)
         malformed_package_category["packages"]["firefox"]["category"] = []
         malformed_category = copy.deepcopy(self.catalog)
-        malformed_category["classifications"]["professional"]["label"] = []
+        malformed_category["packageGroups"]["office"]["label"] = []
         for contents in (None, "not JSON", "{}", json.dumps(malformed_role),
                          json.dumps(malformed_package), json.dumps(malformed_package_category),
                          json.dumps(malformed_category)):
@@ -318,11 +270,11 @@ else:
                 self.assertEqual(events, [])
                 self.assertIn("catalog", result.stderr.lower())
 
-    def test_schema_three_requires_a_capability_catalog_before_any_dialog(self):
+    def test_schema_four_requires_a_capability_catalog_before_any_dialog(self):
         catalog = copy.deepcopy(self.catalog)
         catalog.pop("capabilities")
         self.catalog_path.write_text(json.dumps(catalog))
-        value = {"schema": 3, "roles": ["family", "developer"], "packages": ["jj"],
+        value = {"schema": 4, "roles": ["productivity", "developer"], "packages": ["jj"],
                  "capabilities": ["recording"], "custom": {"retain": True}}
         self.profile.write_text(json.dumps(value))
         result, events = self.run_selector()
@@ -330,13 +282,13 @@ else:
         self.assertEqual(events, [])
         self.assertIn("capability catalog", result.stderr)
 
-    def schema_three(self):
-        self.profile.write_text(json.dumps({"schema": 3, "roles": ["family"], "packages": ["uv"],
+    def schema_four(self):
+        self.profile.write_text(json.dumps({"schema": 4, "roles": ["productivity"], "packages": ["uv"],
                                            "capabilities": ["recording"]}))
 
-    def test_schema_three_checks_only_explicit_capabilities_and_reviews_exact_selections(self):
-        self.schema_three()
-        result, events = self.run_selector(SELECTOR_ROLES="family,creative", SELECTOR_CAPABILITIES="recording,notes")
+    def test_schema_four_checks_only_explicit_capabilities_and_reviews_exact_selections(self):
+        self.schema_four()
+        result, events = self.run_selector(SELECTOR_ROLES="productivity,support", SELECTOR_CAPABILITIES="recording,notes")
         self.assertEqual(result.returncode, 0, result.stderr)
         dialog = events[2]
         rows = dialog[dialog.index("FALSE"):]
@@ -345,19 +297,19 @@ else:
         groups = dict(zip(rows[4::5], rows[1::5]))
         self.assertEqual(groups["mail"], "Office")
         self.assertEqual(groups["recording"], "Media")
-        self.assertEqual(groups["essentials"], "Base")
+        self.assertNotIn("essentials", groups)
         self.assertEqual(checked["office"], "FALSE")
-        self.assertEqual(checked["essentials"], "FALSE")
+        self.assertNotIn("desktop-tools", checked)
         self.assertEqual(checked["recording"], "TRUE")
         preview, review, applied = events[3:]
-        expected = ["foundation-home-apply", "--roles", "family,creative", "--packages", "jj,uv", "--capabilities", "recording,notes"]
+        expected = ["foundation-home-apply", "--roles", "productivity,support", "--packages", "jj,uv", "--capabilities", "recording,notes"]
         self.assertEqual(preview, expected + ["--preview"])
         self.assertIn("--text-info", review)
         self.assertEqual(applied, expected + ["--approve-preview", "a" * 64])
-        self.assertIn("Personal", events[0])
+        self.assertIn("Office and mail", events[0])
 
-    def test_cancellation_at_every_schema_three_dialog_never_applies(self):
-        self.schema_three()
+    def test_cancellation_at_every_schema_four_dialog_never_applies(self):
+        self.schema_four()
         for stage in ("roles", "packages", "capabilities", "review"):
             self.log.unlink(missing_ok=True)
             result, events = self.run_selector(SELECTOR_CANCEL=stage)

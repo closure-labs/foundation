@@ -27,8 +27,8 @@ def target(directory, *, normalizer, candidate=False, descriptor=True):
         role = directory / "modules/roles/future"
         role.mkdir()
         (role / "_feature.nix").write_text('''{ id="roles/future"; metadata.role = {
-          name="future"; label="Future"; order=5; classification="professional";
-        }; dependencies=[]; schemaDependencies={}; }''')
+          name="future"; label="Future"; order=5;
+        }; dependencies=[]; }''')
     directory.joinpath("flake.nix").write_text('''{
       outputs = _: let
         lib = {
@@ -71,7 +71,7 @@ def main():
                 lock_bytes = stage.joinpath("flake.lock").read_bytes()
                 selected_bytes = selected.joinpath("flake.nix").read_bytes()
                 expected = copy.deepcopy(value)
-                expected.update(roles=(["future"] if candidate else []) + ["developer", "it"], packages=["jj", "uv"], capabilities=value.get("capabilities", []),
+                expected.update(roles=(["future"] if candidate else []) + ["developer", "support"], packages=["jj", "uv"], capabilities=value.get("capabilities", []),
                                 host={"system": "x86_64-linux", "desktop": "gnome", "formFactor": "generic", "cpu": "generic", "gpus": [],
                                       "model": "generic", "camera": False, "fingerprint": False})
                 # Mutable local inputs must never supply unlocked content. Nix may
@@ -102,23 +102,23 @@ def main():
                 print(f"Locked {name} target normalization and rejection passed", flush=True)
 
                 if normalizer and not candidate:
-                    value = {**profile(), "schema": 3, "roles": ["creative", "family"],
+                    value = {**profile(), "schema": 4, "roles": ["support", "productivity"],
                              "capabilities": ["recording"], "custom": {"preserve": True}}
                     home.write_json(stage / "profile.json", value)
                     actual = home.validate_staged_profile(stage)
-                    assert actual == {**value, "roles": ["family", "creative"], "packages": ["jj", "uv"],
+                    assert actual == {**value, "roles": ["productivity", "support"], "packages": ["jj", "uv"],
                         "host": {"system": "x86_64-linux", "desktop": "gnome", "formFactor": "generic", "cpu": "generic", "gpus": [],
                                  "model": "generic", "camera": False, "fingerprint": False}}
                     assert home.read_json(stage / "profile.json") == value
                     assert stage.joinpath("flake.lock").read_bytes() == lock_bytes
-                    print("Locked schema-3 reader preserves capabilities/extensions without writing", flush=True)
+                    print("Locked schema-4 reader preserves capabilities/extensions without writing", flush=True)
 
             # Legacy generated standalone flakes use their own lib API.
             standalone = base / "standalone"
             target(standalone, normalizer=True)
             home.write_json(standalone / "profile.json", profile())
             home.run(["nix", "flake", "lock", "path:" + str(standalone)])
-            assert home.validate_staged_profile(standalone)["roles"] == ["developer", "it"]
+            assert home.validate_staged_profile(standalone)["roles"] == ["developer", "support"]
             print("Standalone target normalization passed", flush=True)
 
             for name, capabilities in (("unsupported", {"schema": 1, "initializeSchemas": [1, 2], "normalizeSchemas": [2], "writeSchema": 2, "catalogSchemas": [2]}),
@@ -140,7 +140,7 @@ def main():
             expression = 'let f = builtins.getFlake ' + home.nix_value("path:" + str(ROOT)) + '; in f.lib.normalizeProfile '
             expression += '(builtins.fromJSON ' + home.nix_value(json.dumps(profile())) + ')'
             actual = json.loads(home.capture(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression]))
-            assert actual["roles"] == ["developer", "it"]
+            assert actual["roles"] == ["developer", "support"]
             print("Foundation public normalization export passed", flush=True)
 
             expression = '''let f = builtins.getFlake ''' + home.nix_value("path:" + str(ROOT)) + ''';
@@ -152,22 +152,22 @@ def main():
               };
             in {
               default = f.lib.homeCatalog;
-              current = f.lib.homeCatalogForSchema 3;
+              current = f.lib.homeCatalogForSchema 4;
               custom = f.lib.mkHomeCatalog { domainCatalog = withImages; };
               applications = builtins.fromJSON (builtins.readFile (f.lib.mkApplications {pkgs = f.lib.inputs.nixpkgs.legacyPackages.x86_64-linux;}).profileCatalog);
               packaged = builtins.fromJSON (builtins.readFile f.packages.x86_64-linux.home-profile-catalog);
             }'''
             catalogs = json.loads(home.capture(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression]))
             assert catalogs["default"] == catalogs["current"]
-            assert len(catalogs["current"]["roles"]) == 10
+            assert len(catalogs["current"]["roles"]) == 3
             for capability in ("container-development", "project-tools"):
                 assert catalogs["current"]["capabilities"][capability]["group"] == "development"
             assert catalogs["current"]["capabilities"]["storage-diagnostics"]["group"] == "support"
-            assert catalogs["current"]["profileCapabilities"]["writeSchema"] == 3
+            assert catalogs["current"]["profileCapabilities"]["writeSchema"] == 4
             assert catalogs["default"] == catalogs["applications"] == catalogs["packaged"]
             assert catalogs["custom"]["foundations"]["bluefin"]["profiles"] == {"generic-x86_64": "finite"}
-            assert catalogs["custom"]["classifications"]["personal"]["roles"] == ["family", "media", "creative", "gaming"]
-            print("API/application/package catalogs agree; schema-3 image mappings pass", flush=True)
+            assert "classifications" not in catalogs["custom"]
+            print("API/application/package catalogs agree; schema-4 image mappings pass", flush=True)
 
             selected = base / "unsupported-profile"
             target(selected, normalizer=True)
@@ -185,7 +185,7 @@ def main():
 
             selected = base / "descriptor-absent-source"
             target(selected, normalizer=True, descriptor=False)
-            home.write_json(selected / "profile.json", {**profile(), "schema": 3, "capabilities": []})
+            home.write_json(selected / "profile.json", {**profile(), "schema": 4, "capabilities": []})
             home.run(["nix", "flake", "lock", "path:" + str(selected)])
             before = home.tree_digest(selected)
             try:
@@ -193,9 +193,9 @@ def main():
             except subprocess.CalledProcessError:
                 pass
             else:
-                raise AssertionError("Descriptor-absent target implied schema-3 support")
+                raise AssertionError("Descriptor-absent target implied schema-4 support")
             assert home.tree_digest(selected) == before
-            print("Schema-3 normalizer without explicit capabilities rejected without writes", flush=True)
+            print("Schema-4 normalizer without explicit capabilities rejected without writes", flush=True)
 
             expression = 'import ' + str(ROOT / "tests/draft-providers.nix") + ' { foundation = builtins.getFlake '
             expression += home.nix_value("path:" + str(ROOT)) + '; }'

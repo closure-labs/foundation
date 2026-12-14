@@ -6,6 +6,9 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Switch to profile schema 4. Developer, Office and mail (`productivity`) and Support replace the previous ten roles. See [Migration](docs/MIGRATION.md#moving-from-schema-3) before updating.
+- Share default Nixpkgs imports across home configurations and include role applications and user services in the optional signed binary cache.
+
 - Fix ChatGPT Desktop plugin installation and in-app browser startup on Nix by staging bundled plugins in a writable per-user cache and linking the packaged browser runtime.
 - Give laptop desktop apps and terminal sessions a shared 82% RAM ceiling, start reclaim at 75%, and enable systemd pressure monitoring while inheriting the host's swap capacity.
 

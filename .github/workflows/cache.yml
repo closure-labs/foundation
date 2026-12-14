@@ -41,15 +41,16 @@ jobs:
           extra-conf: |
             extra-substituters = https://${{ vars.FOUNDATION_CACHIX_CACHE }}.cachix.org
             extra-trusted-public-keys = ${{ vars.FOUNDATION_CACHIX_PUBLIC_KEY }}
-      - name: Realize the workstation and Xinux closures
+      - name: Realize the workstation, role and Xinux closures
         id: build
         run: |
           outputs=$(nix build --no-link --no-update-lock-file --print-out-paths --print-build-logs \
             path:.#checks.x86_64-linux.home \
+            path:.#packages.x86_64-linux.role-cache \
             path:.#packages.x86_64-linux.xinux-software-center)
           mapfile -t store_paths <<< "$outputs"
-          test "${#store_paths[@]}" -eq 2
-          printf 'paths=%s %s\n' "${store_paths[@]}" >> "$GITHUB_OUTPUT"
+          test "${#store_paths[@]}" -eq 3
+          printf 'paths=%s %s %s\n' "${store_paths[@]}" >> "$GITHUB_OUTPUT"
       - name: Publish the signed closures
         uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:

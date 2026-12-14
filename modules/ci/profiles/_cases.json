@@ -1,7 +1,7 @@
 {
-  "schema3": {
+  "schema4": {
     "minimal": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "hardware": "generic-x86_64",
       "roles": [],
@@ -11,12 +11,12 @@
         "homeDirectory": "/var/home/dale"
       }
     },
-    "family": {
-      "schema": 3,
+    "productivity": {
+      "schema": 4,
       "foundation": "bluefin",
       "hardware": "generic-x86_64",
       "roles": [
-        "family"
+        "productivity"
       ],
       "packages": [],
       "identity": {
@@ -24,47 +24,50 @@
         "homeDirectory": "/var/home/dale"
       }
     },
-    "media": {
-      "schema": 3,
+    "playback": {
+      "schema": 4,
       "foundation": "bluefin",
       "hardware": "generic-x86_64",
-      "roles": [
-        "media"
-      ],
+      "roles": [],
       "packages": [],
       "identity": {
         "username": "dale",
         "homeDirectory": "/var/home/dale"
-      }
+      },
+      "capabilities": [
+        "playback"
+      ]
     },
-    "creative": {
-      "schema": 3,
+    "image-editing": {
+      "schema": 4,
       "foundation": "bluefin",
       "hardware": "generic-x86_64",
-      "roles": [
-        "creative"
-      ],
+      "roles": [],
       "packages": [],
       "identity": {
         "username": "dale",
         "homeDirectory": "/var/home/dale"
-      }
+      },
+      "capabilities": [
+        "image-editing"
+      ]
     },
-    "gaming": {
-      "schema": 3,
+    "casual-games": {
+      "schema": 4,
       "foundation": "bluefin",
       "hardware": "generic-x86_64",
-      "roles": [
-        "gaming"
-      ],
+      "roles": [],
       "packages": [],
       "identity": {
         "username": "dale",
         "homeDirectory": "/var/home/dale"
-      }
+      },
+      "capabilities": [
+        "casual-games"
+      ]
     },
     "capabilities": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "hardware": "generic-x86_64",
       "roles": [],
@@ -78,40 +81,33 @@
       "capabilities": [
         "devops",
         "support-tools",
-        "trainer-links",
-        "executive-links",
         "chromium"
       ]
     },
     "dell-mixed": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin-dx",
       "hardware": "dell-xps-9350-intel",
       "roles": [
-        "developer",
-        "creative"
+        "developer"
       ],
       "packages": [],
       "identity": {
         "username": "dale",
         "homeDirectory": "/var/home/dale"
-      }
+      },
+      "capabilities": [
+        "image-editing"
+      ]
     },
     "all": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "hardware": "generic-x86_64",
       "roles": [
         "developer",
-        "sales",
-        "trainer",
-        "support",
-        "executive",
-        "it",
-        "family",
-        "media",
-        "creative",
-        "gaming"
+        "productivity",
+        "support"
       ],
       "packages": [
         "hack-font",
@@ -141,59 +137,90 @@
         "audio-player",
         "steam",
         "heroic",
-        "lutris"
+        "lutris",
+        "remote-desktop",
+        "playback",
+        "casual-games",
+        "image-editing"
       ]
     }
   },
   "hosts": {
     "bluefin-gnomeos-desktop": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin-gnomeos",
-      "roles": ["developer"],
+      "roles": [
+        "developer"
+      ],
       "packages": [],
       "identity": {
         "username": "dale",
         "homeDirectory": "/home/dale"
       },
-      "host": {"formFactor": "desktop"}
+      "host": {
+        "formFactor": "desktop"
+      }
     },
     "silverblue-desktop": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "silverblue",
-      "roles": ["developer"],
+      "roles": [
+        "developer"
+      ],
       "packages": [],
       "identity": {
         "username": "dale",
         "homeDirectory": "/var/home/dale"
       },
-      "host": {"formFactor": "desktop"}
+      "host": {
+        "formFactor": "desktop"
+      }
     },
     "bazzite-desktop": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bazzite",
       "roles": [],
       "packages": [],
-      "capabilities": ["steam", "lutris"],
+      "capabilities": [
+        "steam",
+        "lutris"
+      ],
       "identity": {
         "username": "dale",
         "homeDirectory": "/var/home/dale"
       },
-      "host": {"formFactor": "desktop", "cpu": "amd", "gpus": ["amd-discrete"]}
+      "host": {
+        "formFactor": "desktop",
+        "cpu": "amd",
+        "gpus": [
+          "amd-discrete"
+        ]
+      }
     },
     "bazzite-hybrid": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bazzite",
       "roles": [],
       "packages": [],
-      "capabilities": ["steam", "lutris"],
+      "capabilities": [
+        "steam",
+        "lutris"
+      ],
       "identity": {
         "username": "dale",
         "homeDirectory": "/var/home/dale"
       },
-      "host": {"formFactor": "laptop", "cpu": "intel", "gpus": ["intel-integrated", "nvidia-discrete"]}
+      "host": {
+        "formFactor": "laptop",
+        "cpu": "intel",
+        "gpus": [
+          "intel-integrated",
+          "nvidia-discrete"
+        ]
+      }
     },
     "finite-reference": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "finite",
       "roles": [],
       "packages": [],
@@ -204,7 +231,7 @@
       "host": {}
     },
     "generic": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "roles": [],
       "packages": [],
@@ -215,7 +242,7 @@
       "host": {}
     },
     "amd-laptop": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "roles": [],
       "packages": [],
@@ -233,7 +260,7 @@
       }
     },
     "intel-laptop": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "roles": [],
       "packages": [],
@@ -250,7 +277,7 @@
       }
     },
     "intel-desktop-amd-discrete": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "roles": [],
       "packages": [],
@@ -268,7 +295,7 @@
       }
     },
     "amd-desktop-intel-discrete": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "roles": [],
       "packages": [],
@@ -285,7 +312,7 @@
       }
     },
     "amd-integrated-and-discrete": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "roles": [],
       "packages": [],
@@ -303,7 +330,7 @@
       }
     },
     "intel-integrated-and-discrete": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "roles": [],
       "packages": [],
@@ -321,7 +348,7 @@
       }
     },
     "dell-camera-disabled": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin",
       "roles": [],
       "packages": [],
@@ -340,7 +367,7 @@
       }
     },
     "workstation": {
-      "schema": 3,
+      "schema": 4,
       "foundation": "bluefin-dx",
       "host": {
         "system": "x86_64-linux",
@@ -361,11 +388,8 @@
       ],
       "roles": [
         "developer",
-        "sales",
-        "trainer",
-        "support",
-        "executive",
-        "it"
+        "productivity",
+        "support"
       ],
       "capabilities": [
         "team-chat",
@@ -375,7 +399,8 @@
         "chromium",
         "web-apps",
         "desktop-comforts",
-        "pdf-tools"
+        "pdf-tools",
+        "remote-desktop"
       ],
       "identity": {
         "username": "dale",
@@ -384,8 +409,8 @@
     }
   },
   "legacy": {
-    "schema3-bluefin": {
-      "schema": 3,
+    "schema4-bluefin": {
+      "schema": 4,
       "foundation": "bluefin",
       "packages": [
         "hack-font",
@@ -396,21 +421,20 @@
       ],
       "roles": [
         "developer",
-        "sales",
-        "trainer",
-        "support",
-        "executive",
-        "it"
+        "productivity",
+        "support"
       ],
-      "capabilities": [],
+      "capabilities": [
+        "remote-desktop"
+      ],
       "identity": {
         "username": "finite",
         "homeDirectory": "/var/home/finite"
       },
       "hardware": "dell-xps-9350-intel"
     },
-    "schema3-bluefin-dx": {
-      "schema": 3,
+    "schema4-bluefin-dx": {
+      "schema": 4,
       "foundation": "bluefin-dx",
       "packages": [
         "hack-font",
@@ -421,13 +445,12 @@
       ],
       "roles": [
         "developer",
-        "sales",
-        "trainer",
-        "support",
-        "executive",
-        "it"
+        "productivity",
+        "support"
       ],
-      "capabilities": [],
+      "capabilities": [
+        "remote-desktop"
+      ],
       "identity": {
         "username": "finite",
         "homeDirectory": "/var/home/finite"

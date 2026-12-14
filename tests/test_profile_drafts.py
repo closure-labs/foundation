@@ -1,4 +1,4 @@
-"""Executable schema-3 contract, isolated from production readers and writers."""
+"""Executable schema-4 contract, isolated from production readers and writers."""
 import json
 import unittest
 
@@ -8,7 +8,7 @@ from test_profile_validation import profile
 
 
 def draft(**changes):
-    return {**profile(), "schema": 3, "roles": [], "packages": [], **changes}
+    return {**profile(), "schema": 4, "roles": [], "packages": [], **changes}
 
 
 def expression(value):
@@ -25,11 +25,11 @@ class DraftContractTests(unittest.TestCase):
         cls.contract = evaluate(f'(import {ROOT}/lib/profile-drafts {{catalog = domain;}}).contract')
 
     def test_minimal_shape_and_custom_fields_survive_normalization(self):
-        value = draft(roles=["creative", "developer"], packages=["uv", "jj"],
+        value = draft(roles=["support", "developer"], packages=["uv", "jj"],
                       capabilities=["recording", "office"], custom={"literal": "${untouched}"})
         value["identity"]["custom"] = "retain"
         actual = run_draft("normalize", value)
-        self.assertEqual(actual, {**value, "roles": ["developer", "creative"],
+        self.assertEqual(actual, {**value, "roles": ["developer", "support"],
                                  "packages": ["jj", "uv"], "capabilities": ["office", "recording"],
                                  "host": evaluate(f'(import {ROOT}/lib/hosts.nix).normalize {{}}')})
         self.assertEqual(run_draft("normalize", actual), actual)
@@ -37,21 +37,21 @@ class DraftContractTests(unittest.TestCase):
         self.assertNotIn("effectiveCapabilities", actual)
         self.assertNotIn("profiles", actual)
 
-    def test_roles_are_independent_and_classifications_are_derived(self):
+    def test_roles_are_independent_without_classifications(self):
         for role, metadata in self.contract["roles"].items():
             with self.subTest(role=role):
                 actual = run_draft("resolve", draft(roles=[role]))
                 self.assertEqual(actual["profile"]["roles"], [role])
-                self.assertEqual(actual["classifications"], [metadata["classification"]])
+                self.assertNotIn("classifications", actual)
                 self.assertTrue(set(metadata["capabilities"]).issubset(actual["effectiveCapabilities"]))
-        actual = run_draft("resolve", draft(roles=["support", "media"]))
-        self.assertEqual(actual["classifications"], ["professional", "personal"])
+        actual = run_draft("resolve", draft(roles=["support"], capabilities=["playback"]))
+        self.assertNotIn("classifications", actual)
         self.assertNotIn("rustup", actual["applicationIds"])
         self.assertNotIn("libreoffice", actual["applicationIds"])
 
     def test_no_roles_means_shared_defaults_not_every_role(self):
         actual = run_draft("resolve", draft())
-        self.assertEqual(actual["classifications"], [])
+        self.assertNotIn("classifications", actual)
         self.assertEqual(actual["effectiveCapabilities"], self.contract["commonCapabilities"])
         for application in ("libreoffice", "vlc", "pinta", "devenv", "steam", "gnome-chess"):
             self.assertNotIn(application, actual["applicationIds"])
@@ -106,7 +106,7 @@ class DraftContractTests(unittest.TestCase):
             self.assertEqual(result["applications"]["flatseal"]["provider"], "flatpak")
 
     def test_shared_capabilities_and_applications_are_deduplicated(self):
-        actual = run_draft("resolve", draft(roles=["trainer", "family", "creative"], capabilities=["office", "image-editing"]))
+        actual = run_draft("resolve", draft(roles=["productivity", "support"], capabilities=["office", "image-editing"]))
         self.assertEqual(actual["applicationIds"].count("libreoffice"), 1)
         self.assertEqual(actual["applicationIds"].count("pinta"), 1)
         self.assertEqual(actual["declarations"].count("nix:nixpkgs:gradia"), 1)
@@ -124,11 +124,11 @@ class DraftContractTests(unittest.TestCase):
 
     def test_large_applications_and_launchers_are_optional(self):
         large = {"krita", "kdenlive", "blender", "obs", "steam", "heroic", "lutris", "jellyfin"}
-        actual = run_draft("resolve", draft(roles=["family", "media", "creative", "gaming"]))
+        actual = run_draft("resolve", draft(roles=["productivity"], capabilities=["playback", "image-editing", "casual-games"]))
         self.assertTrue(large.isdisjoint(actual["applicationIds"]))
         self.assertIn("gnome-chess", actual["applicationIds"])
         self.assertIn("gnuchess", actual["applicationIds"])
-        explicit = run_draft("resolve", draft(roles=["gaming"], capabilities=["steam"]))
+        explicit = run_draft("resolve", draft(capabilities=["casual-games", "steam"]))
         self.assertIn("steam", explicit["applicationIds"])
         self.assertNotIn("heroic", explicit["applicationIds"])
 
@@ -160,7 +160,7 @@ class DraftContractTests(unittest.TestCase):
         self.assertEqual(actual["applications"]["spider"]["provider"], "flatpak")
 
     def test_unknown_or_duplicate_selections_are_rejected(self):
-        for change in ({"schema": 2}, {"schema": True}, {"roles": ["unknown"]}, {"roles": ["family", "family"]},
+        for change in ({"schema": 2}, {"schema": True}, {"roles": ["unknown"]}, {"roles": ["productivity", "productivity"]},
                        {"packages": ["unknown"]}, {"capabilities": ["unknown"]}, {"capabilities": ["office", "office"]},
                        {"capabilities": [["office"]]}, {"capabilities": None}, {"identity": None}, {"hardware": "unknown"}):
             with self.subTest(change=change):
@@ -176,19 +176,19 @@ class DraftContractTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("verification", result.stderr)
 
-    def test_production_reader_catalog_and_default_writer_use_three(self):
+    def test_production_reader_catalog_and_default_writer_use_four(self):
         actual = evaluate(f'''{{
           catalog = import {ROOT}/lib/profile-catalog.nix {{ domainCatalog = domain; inherit lib; version = "fixture"; }};
           canRead = builtins.tryEval ((import {ROOT}/lib/normalize-profile.nix {{catalog = domain;}}) {expression(draft())});
         }}''')
         self.assertTrue(actual["canRead"]["success"])
-        self.assertEqual(len(actual["catalog"]["roles"]), 10)
-        self.assertIn("family", actual["catalog"]["roles"])
-        self.assertEqual(actual["catalog"]["profileCapabilities"]["normalizeSchemas"], [3])
-        self.assertEqual(actual["catalog"]["profileCapabilities"]["writeSchema"], 3)
+        self.assertEqual(len(actual["catalog"]["roles"]), 3)
+        self.assertIn("productivity", actual["catalog"]["roles"])
+        self.assertEqual(actual["catalog"]["profileCapabilities"]["normalizeSchemas"], [4])
+        self.assertEqual(actual["catalog"]["profileCapabilities"]["writeSchema"], 4)
 
-    def test_production_three_normalizer_preserves_capabilities_and_extensions(self):
-        value = draft(roles=["family", "developer"], capabilities=["recording", "office"], custom={"keep": True})
+    def test_production_four_normalizer_preserves_capabilities_and_extensions(self):
+        value = draft(roles=["productivity", "developer"], capabilities=["recording", "office"], custom={"keep": True})
         actual = evaluate(f'(import {ROOT}/lib/normalize-profile.nix {{catalog = domain;}}) {expression(value)}')
         self.assertEqual(actual, run_draft("normalize", value))
 

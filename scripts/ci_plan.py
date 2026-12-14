@@ -15,7 +15,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH_PATH = "modules/ci/_graph.json"
 CASE_PROFILES = json.loads((ROOT / "modules/ci/profiles/_cases.json").read_text())
-SCHEMA3, HOSTS, LEGACY = (list(CASE_PROFILES[group]) for group in ("schema3", "hosts", "legacy"))
+SCHEMA4, HOSTS, LEGACY = (list(CASE_PROFILES[group]) for group in ("schema4", "hosts", "legacy"))
 FULL_CHECKS = json.loads((ROOT / GRAPH_PATH).read_text())["plans"]["full"]["checks"]
 # Standard profile matrices use default policy/root values. Changes to their
 # shared owners must also exercise restrictive policies, invalid inputs and
@@ -33,8 +33,8 @@ PROOF_JOBS = {
 
 
 def closure(graph, schema, roots):
-    if type(schema) is not int or schema != 3:
-        raise ValueError("Unsupported home profile schema; expected schema 3")
+    if type(schema) is not int or schema != 4:
+        raise ValueError("Unsupported home profile schema; expected schema 4")
     visited = set()
     def visit(name, trail):
         if name in trail:
@@ -44,7 +44,7 @@ def closure(graph, schema, roots):
         if name in visited:
             return
         feature = graph["features"][name]
-        for dependency in feature["dependencies"] + feature["schemaDependencies"].get(str(schema), []):
+        for dependency in feature["dependencies"]:
             visit(dependency, trail | {name})
         visited.add(name)
     for name in roots:
@@ -71,7 +71,7 @@ def load_graph(path=None, validate_sources=False):
             if not file.startswith(directory) or ".." in PurePosixPath(file).parts or file in owners:
                 raise ValueError("Ambiguous feature ownership")
             owners.add(file)
-    closure(graph, 3, graph["features"])
+    closure(graph, 4, graph["features"])
     for group, profiles in CASE_PROFILES.items():
         if set(graph["cases"][group]) != set(profiles):
             raise ValueError("Stale profile cases")
@@ -163,7 +163,7 @@ def make_plan(paths, full=False, baseline=None, graph=None):
                 or PurePosixPath(p).is_absolute() or ".." in PurePosixPath(p).parts for p in paths)):
             raise ValueError("Invalid changed paths")
         paths = sorted(set(paths))
-    plan = {"schema": 2, "mode": "full", "paths": paths, "schema3": list(SCHEMA3),
+    plan = {"schema": 2, "mode": "full", "paths": paths, "schema4": list(SCHEMA4),
             "hosts": list(HOSTS), "legacy": list(LEGACY), "contracts": True,
             "checks": list(FULL_CHECKS), "baseline": None, "graph": None}
     if full or not paths or not isinstance(baseline, str) or not re.fullmatch(r"[a-f0-9]{40}", baseline):
@@ -174,7 +174,7 @@ def make_plan(paths, full=False, baseline=None, graph=None):
         if action_pins_only(paths, baseline):
             plan.update(mode="automation", contracts=False, baseline=baseline,
                         graph=graph_digest(graph), checks=list(graph["plans"]["automation"]["checks"]),
-                        schema3=[], hosts=[], legacy=[])
+                        schema4=[], hosts=[], legacy=[])
             return plan
         affected = set()
         for path in paths:
@@ -184,7 +184,7 @@ def make_plan(paths, full=False, baseline=None, graph=None):
                 return plan
         selections = {group: [name for name, case in graph["cases"][group].items()
                        if affected & closure(graph, case["schema"], case["roots"])]
-                      for group in ("schema3", "hosts", "legacy")}
+                      for group in ("schema4", "hosts", "legacy")}
         checks = [name for name in FULL_CHECKS if affected & closure(
             graph, graph["checks"][name]["schema"], graph["checks"][name]["roots"])]
         if affected:
@@ -411,7 +411,7 @@ def main():
             output.write(f"mode={plan['mode']}\nplan={encoded}\n")
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
-                summary.write(f"CI plan: **{plan['mode']}**. Schema-3 cases: {len(plan['schema3'])}; "
+                summary.write(f"CI plan: **{plan['mode']}**. Schema-4 cases: {len(plan['schema4'])}; "
                               f"host cases: {len(plan['hosts'])}; work-role cases: {len(plan['legacy'])}.\n")
     except (KeyError, OSError, ValueError) as error:
         parser.exit(1, f"CI plan error: {error}\n")

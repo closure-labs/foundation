@@ -28,9 +28,8 @@ class ApplicationDescriptorTests(unittest.TestCase):
                     "metadata": {"application": {"attribute": attribute, "declaration": f"nix:{source}:{attribute}",
                                 "graphical": True, "input": source, "provider": "nix"}},
                     "dependencies": [f"providers/{source}", "providers/graphics"],
-                    "schemaDependencies": {},
                 })
-                function = evaluate(f'builtins.isFunction ((import {ROOT}/modules/apps/{name}/_feature.nix).configuration 3)')
+                function = evaluate(f'builtins.isFunction ((import {ROOT}/modules/apps/{name}/_feature.nix).configuration 4)')
                 self.assertTrue(function)
 
     def test_categorized_apps_still_share_the_unstable_provider(self):

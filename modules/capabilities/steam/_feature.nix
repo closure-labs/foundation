@@ -6,8 +6,5 @@
       "order" = 290;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/steam" ];
-  };
+  dependencies = [ "apps/steam" ];
 }

@@ -10,7 +10,6 @@
     };
   };
   "dependencies" = [ "providers/nixpkgs-weekly" ];
-  "schemaDependencies" = { };
   configuration = schema:
     (import ../../profiles/composition/_application.nix {
       id = "bitwarden-cli";

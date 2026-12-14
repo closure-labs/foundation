@@ -16,7 +16,6 @@
     };
   };
   "dependencies" = [ "providers/nixpkgs-unstable" ];
-  "schemaDependencies" = { };
   configuration = schema:
     (import ../../profiles/composition/_application.nix {
       id = "herdr";

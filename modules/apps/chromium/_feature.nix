@@ -9,14 +9,11 @@
       "provider" = "nix";
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "providers/nixpkgs"
-      "providers/graphics"
-      "hosts/camera/ipu7"
-    ];
-  };
+  dependencies = [
+    "providers/nixpkgs"
+    "providers/graphics"
+    "hosts/camera/ipu7"
+  ];
   configuration = schema:
     (import ../../profiles/composition/_application.nix {
       id = "chromium";

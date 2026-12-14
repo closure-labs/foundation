@@ -10,7 +10,6 @@
     };
   };
   "dependencies" = [ "providers/nixpkgs" ];
-  "schemaDependencies" = { };
   configuration = schema:
     (import ../../profiles/composition/_application.nix {
       id = "opentofu";

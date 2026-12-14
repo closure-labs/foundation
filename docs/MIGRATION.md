@@ -6,9 +6,26 @@ Before starting, back up your personal files and application data. Run commands 
 
 ## Replace an unsupported profile
 
-Foundation accepts only schema-3 home profiles. Older profiles are rejected before building or activating; they are not silently reinterpreted. The former `--migrate-profile` conversion option is no longer available.
+Foundation accepts only schema-4 home profiles. Older profiles are rejected before building or activating; they are not silently reinterpreted. The former `--migrate-profile` conversion option is no longer available.
 
-Before updating an older consumer, back up `profile.json`, personal modules and application data. Generate a fresh schema-3 profile with `foundation home profile`, then deliberately reselect roles, packages, capabilities and host settings. Preserve custom fields only after reviewing their meaning in the new format. Do not merely change the schema number: application providers and defaults differ.
+Before updating an older consumer, back up `profile.json`, personal modules and application data. Generate a fresh schema-4 profile with `foundation home profile`, then deliberately reselect roles, packages, capabilities and host settings. Preserve custom fields only after reviewing their meaning in the new format. Do not merely change the schema number: application providers and defaults differ.
+
+### Moving from schema 3
+
+Use the schema 4 generator from the new Foundation revision. Keep your backup separate from the new profile. Update the consumer's Foundation pin and profile together before checking the result.
+
+| Old role | Schema 4 selection |
+| --- | --- |
+| `developer`, `support` | Keep the same role |
+| `family`, `sales` | Select `productivity` once |
+| `it` | Add the `remote-desktop` capability |
+| `media` | Add `playback` |
+| `creative` | Add `image-editing` |
+| `gaming` | Add `casual-games` |
+| `trainer` | For the same tools, add `office`, `presentations` and `image-editing` |
+| `executive` | For office and mail, select `productivity` |
+
+Remove `trainer-links` and `executive-links`. The Grist and Vates Notes launchers are retired. Personal modules that inspect role flags should use `FINITE_ROLE_PRODUCTIVITY` for office and mail. Catalog consumers can read the flat `roles` map and drop the old Personal and Professional classifications.
 
 Review the resulting configuration with `foundation home check` before applying it. Existing unmanaged Flatpaks and their data are retained; application data is not copied to native packages automatically. Verify exports, account sync and desktop defaults before removing an old provider yourself.
 
@@ -58,7 +75,7 @@ This manual path resolves current `main` without the staged updater's CI qualifi
 
 ## Integration API
 
-`lib.profileDrafts` resolves schema-3 selections. `lib.profileChanges.preview` accepts optional `roles`, `packages` and `capabilities` for a schema-3 source. Previewing does not write or activate a profile; the controller owns approval, building and activation. The catalog envelope version is separate from the profile schema. See [Public API](API.md).
+`lib.profileDrafts` resolves schema-4 selections. `lib.profileChanges.preview` accepts optional `roles`, `packages` and `capabilities` for a schema-4 source. Previewing does not write or activate a profile; the controller owns approval, building and activation. The catalog envelope version is separate from the profile schema. See [Public API](API.md).
 
 ### Keep personal inputs separate from Foundation-owned pins
 

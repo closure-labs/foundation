@@ -2,7 +2,7 @@
 
 Roles provide useful defaults. Capabilities add specific tools. Hardware settings describe the machine independently of either choice.
 
-New profiles use schema 3. Every schema-3 home includes browser, credential and editor essentials plus desktop utilities. Shared applications are installed once even when several selections need them. For older profiles, see [Migration](MIGRATION.md).
+New profiles use schema 4. Every schema-4 home includes browser, credential and editor essentials plus desktop utilities. Shared applications are installed once even when several selections need them. For older profiles, see [Migration](MIGRATION.md).
 
 Use `bluefin-gnomeos` on GNOME OS-based Bluefin or Finite built on it. Use
 `finite` on Fedora-based Finite, `bluefin` or `bluefin-dx` on the matching
@@ -19,20 +19,13 @@ Use `foundation home software inventory` to see the detected providers.
 
 ## Choose roles
 
-| Category | Role ID | Adds |
-| --- | --- | --- |
-| Professional | `developer` | Development operations, development tools and VSCodium |
-| Professional | `sales` | Office documents and mail |
-| Professional | `trainer` | Office, presentations, image editing and a Grist launcher |
-| Professional | `support` | Development operations, Espanso and remote-connection tools |
-| Professional | `executive` | Office, mail and a Vates Notes launcher |
-| Professional | `it` | RustDesk remote desktop |
-| Personal | `family` | LibreOffice and Thunderbird |
-| Personal | `media` | VLC playback |
-| Personal | `creative` | Pinta and Gradia image editing |
-| Personal | `gaming` | GNOME Chess and its engine |
+| Role ID | Includes |
+| --- | --- |
+| `developer` | Development operations, development tools and VSCodium |
+| `productivity` | LibreOffice and Thunderbird |
+| `support` | Development operations, Espanso and remote-connection tools |
 
-Combine roles with comma-separated IDs, such as `developer,creative` or `family,media`. Roles do not connect accounts, choose sync folders, download games or configure servers. The Support role uses host-managed keyboard access for Espanso. [Set up and diagnose Espanso](ESPANSO.md)
+Combine roles with comma-separated IDs such as `developer,support`. For a single task, select a capability such as `image-editing`, `remote-desktop`, `playback` or `casual-games`. Roles do not connect accounts, choose sync folders, download games or configure servers. The Support role uses host-managed keyboard access for Espanso. [Set up and diagnose Espanso](ESPANSO.md)
 
 The Developer role installs Devenv from Foundation's locked Nixpkgs unstable channel. Personal modules can still access the separate upstream pin through `inputs.devenv`.
 
@@ -77,14 +70,12 @@ by use. For example, **Office** includes the Mail capability (Thunderbird)
 and Presentations (Marp); **Media** includes VLC, OBS and Kdenlive; and
 **Development** includes command-line choices such as Jujutsu and uv, and
 capabilities for containers and project tooling.
-**Base** lists shared applications such as Firefox, Neovim and Bitwarden. It
+The catalog’s **Base** group lists shared applications such as Firefox, Neovim and Bitwarden. It
 also identifies desktop-specific defaults. The GNOME desktop adds Extension
-Manager and Refine.
+Manager and Refine. The capability picker hides the required base groups.
 
-The group is a browsing category, not a new install-all switch. Choose
-individual capabilities, standalone packages or roles as before. Existing
-profiles keep their selections. The catalog distinguishes
-graphical applications, binaries, launchers and other entries:
+Groups organize the list. Select individual capabilities, packages or roles. The catalog distinguishes
+graphical applications, binaries, services and fonts.
 
 ```sh
 nix eval path:.#lib.homeCatalog.packageGroups --json
@@ -97,12 +88,26 @@ in Home Manager's dependency closure or tools installed by the host OS.
 
 Use the [configuration selector](CONFIGURATION.md#change-roles-and-applications) to browse the catalog for your locked Foundation release. Contributors can inspect the complete [capability declarations](../modules/capabilities/) and [application declarations](../modules/apps/). Removing an explicit capability does not remove an application still required by a role.
 
+## Minimal profile
+
+Only the schema, foundation and identity are required. Omitted selection lists default to empty. The foundation sets the desktop default and the host defaults to generic x86-64 hardware. For example, this profile adds office applications and video playback.
+
+```json
+{
+  "schema": 4,
+  "foundation": "finite",
+  "identity": { "username": "alex", "homeDirectory": "/var/home/alex" },
+  "roles": ["productivity"],
+  "capabilities": ["playback"]
+}
+```
+
 ## Generate a profile
 
 ```sh
 nix run github:closure-labs/foundation/main#home-profile -- \
-  --foundation finite --roles developer,creative \
-  --packages jj --capabilities recording \
+  --foundation finite --roles developer \
+  --packages jj --capabilities image-editing,recording \
   --form-factor laptop --cpu intel --gpus intel-integrated --format json
 ```
 
@@ -124,7 +129,7 @@ Omitted hardware fields use generic, empty or false defaults. GNOME laptops enab
 
 The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds GNOME panel policy. The browser camera aspect detects Intel IPU6 and IPU7 controllers at launch across all host models. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults. Use `--camera` and `--fingerprint` to declare devices explicitly.
 
-Schema 3 uses nixGL Mesa for graphical Nix applications and supports verified Flathub applications. The Bazzite preset uses the host image's Steam and Lutris when selected. The operating system owns drivers, firmware, authentication and system power policy. GPU declarations describe hardware. Qualify real camera, graphics and suspend behavior on the target machine.
+Schema 4 uses nixGL Mesa for graphical Nix applications and supports verified Flathub applications. The Bazzite preset uses the host image's Steam and Lutris when selected. The operating system owns drivers, firmware, authentication and system power policy. GPU declarations describe hardware. Qualify real camera, graphics and suspend behavior on the target machine.
 
 ## IPU7 camera health
 

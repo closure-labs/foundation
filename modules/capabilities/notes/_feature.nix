@@ -6,8 +6,5 @@
       "order" = 70;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/joplin" ];
-  };
+  dependencies = [ "apps/joplin" ];
 }

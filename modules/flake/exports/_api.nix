@@ -3,6 +3,12 @@
   version = lib.removeSuffix "\n" (builtins.readFile ../../../VERSION);
   sourceMetadata = builtins.fromJSON (builtins.readFile ../../../foundation.json);
   catalog = import ../../../lib/catalog.nix;
+  hosts = import ../../../lib/hosts.nix;
+  # Share lazy imports across home evaluations, including apps and user services.
+  packageSetsFor = system: packagePolicy: import ../../providers/nixpkgs/_package-sets.nix {
+    inherit inputs system packagePolicy;
+  };
+  defaultSets = lib.genAttrs hosts.choices.systems (system: packageSetsFor system {});
   profileComposition = import ../../profiles/composition/_resolver.nix {inherit catalog;};
   normalizeProfile = profileComposition.normalize;
   sourceInfo = {
@@ -19,7 +25,7 @@
       domainCatalog = catalog;
       inherit lib version schema;
     };
-  homeCatalog = homeCatalogForSchema 3;
+  homeCatalog = homeCatalogForSchema 4;
   mkApplications = {
     pkgs,
     releaseInfo ? sourceInfo,
@@ -35,7 +41,7 @@ in {
   ciGraph = import ../../ci/_graph.nix;
   discoveredFeatures = builtins.attrNames (import ../features/_loader.nix {}).features;
   inherit catalog homeCatalog homeCatalogForSchema sourceInfo mkApplications normalizeProfile;
-  hosts = import ../../../lib/hosts.nix;
+  inherit hosts;
   inherit (homeCatalog) profileCapabilities;
   profileDrafts = builtins.removeAttrs profileComposition ["resolveNormalized"];
   resolveProfile = profileComposition.resolve;
@@ -47,7 +53,7 @@ in {
   };
   mkHomeCatalog = {
     domainCatalog ? catalog,
-    schema ? 3,
+    schema ? 4,
   }:
     import ../../../lib/profile-catalog.nix {inherit domainCatalog lib version schema;};
   compatibility = 1;
@@ -75,7 +81,9 @@ in {
         foundationProfile = normalized;
         foundationComposition = profileComposition.resolveNormalized normalized;
         foundationModules = modules;
-        foundationPackagePolicy = packagePolicy;
+        foundationPackageSets =
+          if packagePolicy == {} then defaultSets.${normalized.host.system}
+          else packageSetsFor normalized.host.system packagePolicy;
       };
       modules = [inputs.den.flakeModule inputs.den.flakeOutputs.homeConfigurations ../../home/construction/_module.nix];
     });

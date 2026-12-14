@@ -11,6 +11,5 @@ in {
   id = "apps/${name}";
   metadata = { inherit application; } // (if package == null then {} else {package = package // {inherit name;};});
   dependencies = ["providers/${input}"] ++ (if graphical then ["providers/graphics"] else []);
-  schemaDependencies = {};
   configuration = _: import ./_application.nix { id = name; inherit application; };
 }

@@ -5,7 +5,7 @@ let
   pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
   mkHome = platform: capabilities: modules: mkHomeConfiguration {
     profile = {
-      schema = 3;
+      schema = 4;
       foundation = platform;
       hardware = "generic-x86_64";
       roles = [ ];

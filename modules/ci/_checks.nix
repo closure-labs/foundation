@@ -24,7 +24,7 @@ let
     capabilities = [ ];
     packages = [ ];
   };
-  gamingProfile = profile // { foundation = "bazzite"; roles = [ "gaming" ]; };
+  gamingProfile = profile // { foundation = "bazzite"; capabilities = [ "casual-games" ]; };
 in
 {
   inherit profile;

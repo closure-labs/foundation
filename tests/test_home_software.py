@@ -20,7 +20,7 @@ class HomeSoftwareTests(unittest.TestCase):
         self.root = self.base / "home-manager"
         self.root.mkdir()
         self.profile = self.root / "profile.json"
-        self.profile.write_text(' {"schema":3,"packages":["wezterm"],"roles":["developer"],"customMeta":true}\n')
+        self.profile.write_text(' {"schema":4,"packages":["wezterm"],"roles":["developer"],"customMeta":true}\n')
         (self.root / "customize.nix").write_text("{ pkgs, ... }: { home.packages = [ pkgs.jq ]; }\n")
         (self.root / "flake.lock").write_text("consumer lock")
         self.activation = self.base / "candidate"
@@ -49,7 +49,7 @@ class HomeSoftwareTests(unittest.TestCase):
                     home.edit_software(self.root, "install", value)
             lock.assert_not_called()
         for value in (["hello", "hello"], ["hello", False], "hello"):
-            home.write_json(self.profile, {"schema": 3, "softwarePackages": value})
+            home.write_json(self.profile, {"schema": 4, "softwarePackages": value})
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "softwarePackages list"):
                 home.software_packages(self.root)
 

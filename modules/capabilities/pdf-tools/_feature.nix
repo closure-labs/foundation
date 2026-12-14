@@ -6,8 +6,5 @@
       "order" = 210;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/icebox" ];
-  };
+  dependencies = [ "apps/icebox" ];
 }
