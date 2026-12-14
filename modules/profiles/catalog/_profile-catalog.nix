@@ -3,30 +3,21 @@
   domainCatalog,
   lib,
   version,
-  schema ? 3,
+  schema ? 4,
 }: let
   contract = import ../../../lib/profile-drafts/contract.nix {catalog = domainCatalog;};
   grouping = import ./_package-groups.nix { inherit contract; };
-  roles = domainCatalog.rolesByName // contract.roles;
-  selected =
-    domainCatalog
-    // {
-      rolesByName = roles;
-      roleNames = builtins.sort (a: b:
-        if roles.${a}.order == roles.${b}.order
-        then a < b
-        else roles.${a}.order < roles.${b}.order)
-      (builtins.attrNames roles);
-    };
-  projected = import ../../../lib/home-catalog.nix { domainCatalog = selected; inherit lib version; };
+  projected = import ../../../lib/home-catalog.nix { inherit domainCatalog lib version; };
 in
-  if schema == 3
+  if schema == contract.profileSchema
   then
     projected
     // {
-      profileSchema = 3;
       packageGroups = grouping.groups;
-      inherit (contract) hostRoleCapabilities;
+      roles = builtins.mapAttrs (name: role: role // {
+        capabilities = contract.roles.${name}.capabilities or [];
+      }) projected.roles;
+      inherit (contract) profileSchema hostRoleCapabilities;
       capabilities = builtins.mapAttrs (name: cap: cap // {
         group = grouping.capabilityGroups.${name};
       }) contract.capabilities;
@@ -35,4 +26,4 @@ in
       }) projected.packages;
       hosts = (import ../../../lib/hosts.nix).choices;
     }
-  else throw "Unsupported Foundation catalog profile schema; expected schema 3. Recreate the profile with foundation home profile."
+  else throw "Unsupported Foundation catalog profile schema; expected schema 4. Recreate the profile with foundation home profile."

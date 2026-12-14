@@ -10,7 +10,6 @@
     };
   };
   "dependencies" = [ "providers/nixpkgs" ];
-  "schemaDependencies" = { };
   configuration = schema: {
     imports = [
       ./_settings.nix

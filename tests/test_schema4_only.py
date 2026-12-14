@@ -10,15 +10,15 @@ from unittest.mock import patch
 from test_home import home, ROOT, INFO, LOCK
 
 
-class SchemaThreeOnly(unittest.TestCase):
-    def test_descriptor_advertises_only_schema_three(self):
+class SchemaFourOnly(unittest.TestCase):
+    def test_descriptor_advertises_only_schema_four(self):
         capabilities = home.profile_capabilities()
         for field in ("initializeSchemas", "normalizeSchemas", "editSchemas"):
-            self.assertEqual(capabilities[field], [3])
-        self.assertEqual(capabilities["writeSchema"], 3)
+            self.assertEqual(capabilities[field], [4])
+        self.assertEqual(capabilities["writeSchema"], 4)
 
     def test_persisted_unsupported_profiles_never_query_nix_or_change_files(self):
-        for schema in (1, 2, 4, True, "3", 3.0):
+        for schema in (1, 2, 3, True, "3", 3.0):
             with self.subTest(schema=schema), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary) / "home-manager"
                 home.make_template(ROOT, INFO, root, LOCK)

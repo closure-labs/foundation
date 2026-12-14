@@ -6,8 +6,5 @@
       "order" = 190;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/spider" ];
-  };
+  dependencies = [ "apps/spider" ];
 }

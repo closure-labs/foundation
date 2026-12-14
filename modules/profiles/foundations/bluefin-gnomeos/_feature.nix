@@ -9,5 +9,4 @@
     desktop = "gnome";
   };
   dependencies = [ ];
-  schemaDependencies = { };
 }

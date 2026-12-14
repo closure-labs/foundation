@@ -22,8 +22,8 @@ let
   cases = builtins.mapAttrs (_: group: builtins.mapAttrs (_: selection) group) profiles;
   manifestCheck = check: {
     inherit (check) name;
-    value = builtins.deepSeq (loader.closure 3 check.roots) {
-      schema = 3;
+    value = builtins.deepSeq (loader.closure loader.current check.roots) {
+      schema = loader.current;
       inherit (check) roots;
     };
   };
@@ -39,7 +39,6 @@ in
     );
     files = files "modules/${id}";
     dependencies = f.dependencies;
-    schemaDependencies = f.schemaDependencies;
   }) features;
   inherit cases;
   checks = builtins.listToAttrs (map manifestCheck declarations);

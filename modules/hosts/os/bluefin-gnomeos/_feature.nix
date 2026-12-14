@@ -10,6 +10,5 @@
     roleCapabilities.developer = [ "container-development" "project-tools" ];
   };
   dependencies = [ "hosts/os/gnomeos" ];
-  schemaDependencies = { };
   configuration = _: import ./_home.nix;
 }

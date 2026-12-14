@@ -41,6 +41,7 @@ SOFTWARE_FLATPAKS = {
     "damask": "app.drey.Damask",
     "firefox": "org.mozilla.firefox",
     "flatseal": "com.github.tchx84.Flatseal",
+    "google-chrome": "com.google.Chrome",
     "heroic": "com.heroicgameslauncher.hgl",
     "lutris": "net.lutris.Lutris",
     "steam": "com.valvesoftware.Steam",
@@ -298,7 +299,7 @@ def profile_capabilities():
 def require_helper_schema(profile, field="normalizeSchemas"):
     if (not isinstance(profile, dict) or type(profile.get("schema")) is not int
             or profile["schema"] not in profile_capabilities()[field]):
-        raise ValueError("The installed Foundation helper does not support this profile schema; recreate the selection with foundation home profile (schema 3) and review it before applying")
+        raise ValueError("The installed Foundation helper does not support this profile schema; recreate the selection with foundation home profile (schema 4) and review it before applying")
 
 
 def version(value):
@@ -553,7 +554,7 @@ def validate_runtime_profile(profile, catalog):
 @timing("profile-validation")
 def validate_staged_profile(stage, data=None):
     # Read the profile from the same staged flake as its locked Foundation.
-    # Selected sources must provide the schema-3 normalizer and capabilities.
+    # Selected sources must provide the schema-4 normalizer and capabilities.
     submitted = read_json(stage / "profile.json")
     require_helper_schema(submitted)
     expression = 'let root = builtins.getFlake ' + nix_value(path_flake(stage)) + ''';
@@ -565,7 +566,7 @@ def validate_staged_profile(stage, data=None):
       inherit hasNormalizer;
       catalog = if target.lib ? homeCatalogForSchema then target.lib.homeCatalogForSchema submitted.schema else target.lib.homeCatalog;
       profile = if !hasCapabilities
-        then throw "Schema 3 requires explicit selected Foundation capabilities"
+        then throw "Schema 4 requires explicit selected Foundation capabilities"
         else if hasCapabilities && !(builtins.elem submitted.schema target.lib.profileCapabilities.normalizeSchemas)
         then throw "Selected Foundation does not support this profile schema"
         else if hasNormalizer then target.lib.normalizeProfile submitted
@@ -574,7 +575,7 @@ def validate_staged_profile(stage, data=None):
     if data is None:
         data = json.loads(capture(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression]))
     if "capabilities" not in data:
-        raise ValueError("Schema 3 requires explicit selected Foundation capabilities")
+        raise ValueError("Schema 4 requires explicit selected Foundation capabilities")
     profile = data["profile"]
     require_helper_schema(profile)
     if profile.get("schema") != submitted["schema"]:
@@ -611,13 +612,13 @@ def editor_target(stage, schema, change=None):
     in {
       inherit hasNormalizer;
       catalog = catalogFor submitted.schema;
-      profile = if !hasCapabilities then throw "Schema 3 requires explicit selected Foundation capabilities"
+      profile = if !hasCapabilities then throw "Schema 4 requires explicit selected Foundation capabilities"
         else if hasCapabilities && !(builtins.elem submitted.schema target.lib.profileCapabilities.normalizeSchemas)
         then throw "Selected Foundation does not support this profile schema"
         else if hasNormalizer then target.lib.normalizeProfile submitted
         else throw "Selected Foundation lacks a profile normalizer; update Foundation first";
       editorCatalog = if (!canEdit || !(target.lib ? homeCatalogForSchema))
-        then throw "Selected Foundation does not support schema-3 editing; update Foundation first"
+        then throw "Selected Foundation does not support schema-4 editing; update Foundation first"
         else catalogFor request.schema;
       source = { path = toString target.outPath; narHash = target.narHash or null; rev = target.rev or null; };
       editorSchema = if hasEditor then 1 else 0;
@@ -632,8 +633,8 @@ def editor_target(stage, schema, change=None):
         raise ValueError("Selected Foundation does not support this profile preview API")
     if schema not in profile_capabilities().get("editSchemas", []):
         raise ValueError("The installed Foundation helper does not support editing this profile schema")
-    if data.get("editorSchema") != 1 or 3 not in data.get("capabilities", {}).get("editSchemas", []):
-        raise ValueError("Selected Foundation does not advertise schema-3 editing")
+    if data.get("editorSchema") != 1 or schema not in data.get("capabilities", {}).get("editSchemas", []):
+        raise ValueError("Selected Foundation does not advertise schema-4 editing")
     catalog = data["editorCatalog"]
     if type(catalog.get("schema")) is not int or catalog["schema"] not in profile_capabilities()["catalogSchemas"]:
         raise ValueError("The installed Foundation helper does not support this editor catalog")
@@ -1217,7 +1218,7 @@ def initialize(root, profile_path, check=False):
     profile = json.loads(capture(["yq", "-o=json", ".", str(profile_path)]))
     if (not isinstance(profile, dict) or type(profile.get("schema")) is not int
             or profile["schema"] not in profile_capabilities()["initializeSchemas"]):
-        raise ValueError("Unsupported profile schema for this initializer; recreate the selection with foundation home profile (schema 3) and review it before applying")
+        raise ValueError("Unsupported profile schema for this initializer; recreate the selection with foundation home profile (schema 4) and review it before applying")
     import pwd
     account = pwd.getpwuid(os.getuid())
     supplied = profile.get("identity", {})
@@ -1496,7 +1497,7 @@ def generate_profile(args):
     account = pwd.getpwuid(os.getuid())
     def csv(value):
         return value.split(",") if value else []
-    submitted = {"schema": 3, "foundation": args.foundation,
+    submitted = {"schema": profile_capabilities()["writeSchema"], "foundation": args.foundation,
                  "roles": csv(args.roles), "packages": csv(args.packages), "capabilities": csv(args.capabilities),
                  "identity": {"username": account.pw_name, "homeDirectory": account.pw_dir}}
     if args.hardware is not None:
@@ -1523,7 +1524,7 @@ def generate_profile(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    item = sub.add_parser("profile", help="Generate a schema-3 Home Manager profile")
+    item = sub.add_parser("profile", help="Generate a schema-4 Home Manager profile")
     item.add_argument("--foundation", required=True)
     for name in ("roles", "packages", "capabilities"):
         item.add_argument("--" + name, default="", help="Comma-separated selections")

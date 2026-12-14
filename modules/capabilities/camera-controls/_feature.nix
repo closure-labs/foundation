@@ -6,8 +6,5 @@
       "order" = 180;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/camera-controls" ];
-  };
+  dependencies = [ "apps/camera-controls" ];
 }

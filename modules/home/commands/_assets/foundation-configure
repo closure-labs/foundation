@@ -11,14 +11,11 @@ context=$(foundation-home-apply --editor-context)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 if ! jq -e '
-  .schema == 1 and .profile.schema == 3 and
+  .schema == 1 and .profile.schema == 4 and
   (.catalog.roles | type == "object") and (.catalog.packages | type == "object") and
-  ((.catalog.classifications // {}) | type == "object") and
-  all(.catalog.roles[]; (.label | type == "string") and (.order | type == "number") and
-    (.classification == null or (.classification | type == "string"))) and
+  all(.catalog.roles[]; (.label | type == "string") and (.order | type == "number")) and
   all(.catalog.packages[]; (.label | type == "string") and (.description | type == "string") and
     (.order | type == "number") and (.category == null or (.category | type == "string"))) and
-  all((.catalog.classifications // {})[]; .label | type == "string") and
   ((.catalog.packageGroups // {}) | type == "object") and
   all((.catalog.packageGroups // {})[]; (.label | type == "string") and (.order | type == "number"))
 ' <<<"$context" >/dev/null; then
@@ -30,7 +27,7 @@ jq '.profile' <<<"$context" >"$work/profile.json"
 catalog="$work/catalog.json"
 current="$work/profile.json"
 schema=$(jq -r '.catalog.profileSchema // .profile.schema' <<<"$context")
-if [[ "$schema" != 3 ]]; then
+if [[ "$schema" != 4 ]]; then
   echo 'The locked Foundation editor format is unsupported.' >&2
   exit 2
 fi
@@ -44,11 +41,10 @@ if ! jq -e '
 fi
 
 role_rows=$(jq -ce --slurpfile profile "$current" '
-  . as $catalog |
   [.roles | to_entries | sort_by(.value.order, .key)[] |
     .key as $id | .value as $role |
     [((($profile[0].roles | index($id)) != null) | if . then "TRUE" else "FALSE" end),
-     ($catalog.classifications[($role.classification // "")].label // ""), $role.label, $id]
+     $role.label, $id]
   ] | flatten
 ' "$catalog")
 package_rows=$(jq -ce --slurpfile profile "$current" '
@@ -63,7 +59,7 @@ package_rows=$(jq -ce --slurpfile profile "$current" '
 capability_rows=$(jq -ce --slurpfile profile "$current" '
   . as $catalog |
   def group: $catalog.packageGroups[(.value.group // "")] // {};
-  [.capabilities | to_entries | sort_by((group.order // 999), .value.order, .key)[] |
+  [.capabilities | to_entries | map(select((group.common // false) | not)) | sort_by((group.order // 999), .value.order, .key)[] |
     .key as $id | .value as $capability |
     [(((($profile[0].capabilities // []) | index($id)) != null) | if . then "TRUE" else "FALSE" end),
      (group.label // ""), $capability.label, ($capability.applications | join(", ")), $id]
@@ -72,8 +68,8 @@ capability_rows=$(jq -ce --slurpfile profile "$current" '
 mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$role_rows")
 roles=$(zenity --list --checklist \
   --title='Configure Foundation' --text='Select roles for this Home Manager configuration.' \
-  --column='Use' --column='Classification' --column='Role' --column='id' \
-  --hide-column=4 --print-column=4 --separator=, "${rows[@]}") || exit 0
+  --column='Use' --column='Role' --column='id' \
+  --hide-column=3 --print-column=3 --separator=, "${rows[@]}") || exit 0
 mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$package_rows")
 packages=$(zenity --list --checklist \
   --title='Configure Foundation packages' --text='Select packages to include independently of roles and capabilities.' \
@@ -82,7 +78,7 @@ packages=$(zenity --list --checklist \
 mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$capability_rows")
 capabilities=$(zenity --list --checklist \
   --title='Additional capabilities' \
-  --text='Role and hardware defaults are included automatically. Select additional capabilities to keep independently of your roles.' \
+  --text='Base, role and hardware defaults are included automatically. Select additional capabilities to keep independently of your roles.' \
   --column='Use' --column='Category' --column='Capability' --column='Applications' --column='id' \
   --hide-column=5 --print-column=5 --separator=, "${rows[@]}") || exit 0
 change=(--roles "$roles" --packages "$packages" --capabilities "$capabilities")

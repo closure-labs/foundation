@@ -6,8 +6,5 @@
       "order" = 250;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/blender" ];
-  };
+  dependencies = [ "apps/blender" ];
 }

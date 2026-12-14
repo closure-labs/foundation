@@ -5,5 +5,4 @@
     "flake/exports"
     "flake/framework"
   ];
-  "schemaDependencies" = { };
 }

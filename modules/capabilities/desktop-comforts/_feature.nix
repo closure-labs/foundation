@@ -6,11 +6,8 @@
       "order" = 200;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "apps/damask"
-      "apps/smile"
-    ];
-  };
+  dependencies = [
+    "apps/damask"
+    "apps/smile"
+  ];
 }

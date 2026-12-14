@@ -22,6 +22,5 @@
     "providers/graphics"
     "hosts/camera/ipu7"
   ];
-  "schemaDependencies" = { };
   configuration = schema: import ./_home.nix;
 }

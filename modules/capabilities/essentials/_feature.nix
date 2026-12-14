@@ -6,13 +6,10 @@
       "order" = 10;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [
-      "apps/firefox"
-      "apps/neovim"
-      "apps/bitwarden"
-      "apps/bitwarden-cli"
-    ];
-  };
+  dependencies = [
+    "apps/firefox"
+    "apps/neovim"
+    "apps/bitwarden"
+    "apps/bitwarden-cli"
+  ];
 }

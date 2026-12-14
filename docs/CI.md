@@ -62,10 +62,16 @@ settings and works with Nix's usual substituters when they are unset.
 To publish builds, add `CACHIX_AUTH_TOKEN` with write access to the cache as
 an environment secret in `foundation-cache`. Restrict that environment to
 `main`. The separate **Publish Foundation binary cache** workflow rebuilds or
-substitutes the default workstation and optional Xinux Software Center closures
+substitutes the default workstation, the combined `role-cache` home and Xinux Software Center closures
 from an exact successful `main` push and uploads them to Cachix. The upload
 runs outside the required gate, and neither PR nor merge-queue CI receives the
 write token.
+
+The role cache builds a separate activation package with all catalog roles.
+It covers shared applications and user services such as Espanso without
+activating them or adding roles to the default profile. Nix reuses identical
+store paths across all three closures. Desktop clients can use the same
+substituter and public key through their trusted Nix daemon configuration.
 
 ## Automation dependency updates
 

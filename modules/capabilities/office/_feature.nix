@@ -6,8 +6,5 @@
       "order" = 30;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/libreoffice" ];
-  };
+  dependencies = [ "apps/libreoffice" ];
 }

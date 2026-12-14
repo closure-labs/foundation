@@ -6,8 +6,5 @@
       "order" = 60;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/nextcloud" ];
-  };
+  dependencies = [ "apps/nextcloud" ];
 }

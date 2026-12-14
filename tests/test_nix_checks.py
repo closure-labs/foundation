@@ -46,7 +46,7 @@ class NixChecksTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_focused("modules/providers/nixpkgs/_package-sets.nix", execute)
         self.assertEqual(commands[-1][1], "tests/nix_package_policy_validation.py")
-        self.assertFalse(any("tests/nix_schema3_validation.py" in command for command in commands))
+        self.assertFalse(any("tests/nix_schema4_validation.py" in command for command in commands))
 
 
 if __name__ == "__main__":

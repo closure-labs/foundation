@@ -35,7 +35,7 @@ def main():
     if plan["contracts"]:
         for script in ("nix_feature_validation.py", "nix_package_policy_validation.py", "nix_config_root_validation.py", "nix_bluefin_ownership_validation.py", "nix_profile_validation.py", "nix_editor_validation.py", "nix_helper_source_validation.py"):
             run([sys.executable, "tests/" + script])
-    matrix("nix_schema3_validation.py", plan["schema3"])
+    matrix("nix_schema4_validation.py", plan["schema4"])
     matrix("nix_host_validation.py", plan["hosts"])
     if plan["mode"] == "full":
         run(["nix", "flake", "check", "--no-update-lock-file", "--print-build-logs",

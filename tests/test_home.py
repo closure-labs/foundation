@@ -361,13 +361,13 @@ class ConsumerTests(unittest.TestCase):
         def build(stage):
             self.assertEqual((stage / "flake.nix").read_text(), declaration)
             self.assertEqual((stage / "flake.lock").read_bytes(), (self.root / "flake.lock").read_bytes())
-            self.assertEqual(home.read_json(stage / "profile.json")["roles"], ["sales"])
+            self.assertEqual(home.read_json(stage / "profile.json")["roles"], ["productivity"])
             self.assertEqual(home.read_json(stage / "foundation.json"), INFO)
             return self.activation
-        candidate = {**home.read_json(self.root / "profile.json"), "roles": ["sales"]}
+        candidate = {**home.read_json(self.root / "profile.json"), "roles": ["productivity"]}
         preview = {"preview": {"status": "preview", "candidate": candidate}}
         with patch.object(home, "prepare_profile_change", return_value=preview), patch.object(home, "capture", return_value=json.dumps(selected)), patch.object(home, "build", side_effect=build) as built, patch.object(home, "prepare_generation") as brew, patch.object(home, "commit_stage") as commit:
-            home.apply(self.root, roles="sales", check=True)
+            home.apply(self.root, roles="productivity", check=True)
             built.assert_called_once()
             brew.assert_not_called(); commit.assert_not_called()
         self.assertEqual(home.tree_digest(self.root), before)
@@ -389,7 +389,7 @@ class ConsumerTests(unittest.TestCase):
         stage = self.base / "candidate"
         home.copy_configuration(self.root, stage)
         (stage / "customize.nix").write_text("{ /* reviewed graphical bindings */ }")
-        home.write_json(stage / "profile.json", {**home.read_json(stage / "profile.json"), "schema": 3})
+        home.write_json(stage / "profile.json", {**home.read_json(stage / "profile.json"), "schema": 4})
         original = home.tree_digest(self.root)
         (self.activation / "activate").write_text("#!/bin/sh\nexit 1\n")
         with patch.object(home, "previous_generation", return_value=None):
@@ -462,9 +462,9 @@ class ConsumerTests(unittest.TestCase):
     def test_fixed_commit_update_remains_fixed(self):
         self.check_successful_update(False)
 
-    def test_update_preserves_supplied_schema_three_and_capabilities(self):
-        value = {**home.read_json(self.root / "profile.json"), "schema": 3,
-                 "roles": ["family"], "capabilities": ["recording"], "custom": {"retain": True}}
+    def test_update_preserves_supplied_schema_four_and_capabilities(self):
+        value = {**home.read_json(self.root / "profile.json"), "schema": 4,
+                 "roles": ["productivity"], "capabilities": ["recording"], "custom": {"retain": True}}
         home.write_json(self.root / "profile.json", value)
         self.check_successful_update(True)
 
@@ -605,7 +605,7 @@ class ConsumerTests(unittest.TestCase):
         validation = {
             "profile": normalized,
             "hasNormalizer": True,
-            "catalog": {"schema": 3},
+            "catalog": {"schema": 4},
             "capabilities": home.profile_capabilities(),
         }
 
@@ -677,7 +677,7 @@ class ConsumerTests(unittest.TestCase):
                 home.update(self.root)
         self.assertEqual(home.tree_digest(self.root), digest)
 
-    def test_default_build_budget_supports_full_schema_three_profiles(self):
+    def test_default_build_budget_supports_full_schema_four_profiles(self):
         (self.base / "activation").symlink_to(self.activation)
         with patch.dict(os.environ), patch.object(home, "validate_staged_profile", return_value=home.read_json(self.root / "profile.json")), patch.object(home, "capture_build", return_value=str(self.activation)) as capture:
             os.environ.pop("FOUNDATION_BUILD_MEMORY_MAX", None)

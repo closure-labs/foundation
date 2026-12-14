@@ -50,7 +50,7 @@ in
       if
         name == "flatpak-managed-install"
         && builtins.length commands == 1
-        && lib.hasPrefix "/nix/store/" (toString original)
+        && lib.hasPrefix "${builtins.storeDir}/" (toString original)
         && lib.hasSuffix "-flatpak-managed-install" (toString original)
       then
         unit

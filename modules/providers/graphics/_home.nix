@@ -4,7 +4,7 @@
   lib,
   ...
 }: {
-  imports = [ ./_nixgl.nix ];
+  imports = [ ./_nixgl.nix ./_launchers.nix ];
 
   fonts.fontconfig.enable = true;
 
