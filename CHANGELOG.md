@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Use nh 4.5.2 for staged Home Manager builds, Foundation input updates and switches. Interactive builds use nh’s built-in progress monitor.
+
 - Fix ChatGPT Desktop plugin installation and in-app browser startup on Nix by staging bundled plugins in a writable per-user cache and linking the packaged browser runtime.
 - Give laptop desktop apps and terminal sessions a shared 82% RAM ceiling, start reclaim at 75%, and enable systemd pressure monitoring while inheriting the host's swap capacity.
 - Fetch ChatGPT Desktop from OpenAI’s versioned package archive so the pinned download continues to build after a new release.
