@@ -8,5 +8,6 @@
   dependencies = [
     "capabilities/devops"
     "capabilities/support-tools"
+    "apps/lazyssh"
   ];
 }
