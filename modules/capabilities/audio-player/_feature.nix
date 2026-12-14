@@ -6,8 +6,5 @@
       "order" = 280;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/audio-player" ];
-  };
+  dependencies = [ "apps/audio-player" ];
 }

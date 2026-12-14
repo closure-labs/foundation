@@ -6,6 +6,12 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Include Nix Software Center in every base profile. Existing selections continue to work.
+- Fill in missing GNOME launchers, names and icons for graphical Nix applications using the package and Software Center catalog. Preserve existing desktop IDs and user overrides.
+- Switch to profile schema 4. Developer, Office and mail (`productivity`) and Support replace the previous ten roles. See [Migration](docs/MIGRATION.md#moving-from-schema-3) before updating.
+- Share default Nixpkgs imports across home configurations and include role applications and user services in the optional signed binary cache.
+- Replace the optional Chromium browser with Google Chrome. Existing `chromium` capability selections carry over.
+
 - Use nh 4.5.2 for staged Home Manager builds, Foundation input updates and switches. Interactive builds use nh’s built-in progress monitor.
 
 - Fix ChatGPT Desktop plugin installation and in-app browser startup on Nix by staging bundled plugins in a writable per-user cache and linking the packaged browser runtime.
@@ -14,7 +20,7 @@ series, minor releases may change configuration interfaces.
 - Add an optional **Firefox Nix** launcher alongside Dakota’s system Firefox and preserve Dakota’s stock Ghostty configuration during activation.
 - On GNOME OS-based Bluefin, use the system's Git, manual-page and MIME tools, stock desktop apps, and preinstalled Fzf. Software Center recognizes Dakota's providers and avoids installing duplicate Nix packages.
 - Use Déjà for Zsh autosuggestions in the DevOps capability.
-- Enable PipeWire camera capture in Foundation’s Nix Firefox, Chromium and Ungoogled Chromium on machines with an Intel IPU6 or IPU7. The launcher detects the controller and applies the setting to each browser profile.
+- Enable PipeWire camera capture in Foundation’s Nix Firefox, Google Chrome and Ungoogled Chromium on machines with an Intel IPU6 or IPU7. The launcher detects the controller and applies the setting to each browser profile.
 - Preview a validated release revision and its artifacts before creating its version tag.
 - Add the `bluefin-gnomeos` preset with the shared GNOME desktop integration and image-provided Ghostty. It uses the host's Nix runtime.
 - Add `podman-compose` and `uv` to the GNOME OS Developer role. Use Dakota's `just` and Chairlift's Developer Mode for the Dev Container CLI and host access.

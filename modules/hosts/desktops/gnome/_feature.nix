@@ -5,6 +5,5 @@
     "apps/extension-manager"
     "apps/refine"
   ];
-  schemaDependencies = { };
   configuration = _: import ./_home.nix;
 }

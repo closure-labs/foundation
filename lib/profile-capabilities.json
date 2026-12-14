@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "initializeSchemas": [
-    3
+    4
   ],
   "normalizeSchemas": [
-    3
+    4
   ],
-  "writeSchema": 3,
+  "writeSchema": 4,
   "editSchemas": [
-    3
+    4
   ],
   "softwarePackages": 1,
   "catalogSchemas": [
-    3
+    4
   ]
 }

@@ -6,8 +6,5 @@
       "order" = 300;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/heroic" ];
-  };
+  dependencies = [ "apps/heroic" ];
 }

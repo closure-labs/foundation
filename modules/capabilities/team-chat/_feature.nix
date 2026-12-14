@@ -6,8 +6,5 @@
       "order" = 50;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/element" ];
-  };
+  dependencies = [ "apps/element" ];
 }

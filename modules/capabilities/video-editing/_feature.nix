@@ -6,8 +6,5 @@
       "order" = 240;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/kdenlive" ];
-  };
+  dependencies = [ "apps/kdenlive" ];
 }

@@ -106,6 +106,7 @@ in
   pkgs.symlinkJoin {
     inherit (gui) name pname version meta;
     paths = [gui];
+    passthru = { inherit appstreamData; };
     nativeBuildInputs = [pkgs.makeWrapper];
 
     postBuild = ''

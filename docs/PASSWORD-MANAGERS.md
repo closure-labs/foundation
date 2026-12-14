@@ -6,8 +6,8 @@ final Home Manager package list, including nixGL wrapping. It does not install
 GUI outputs require an explicit `foundation.passwordManagers.onePassword.package`.
 Set `foundation.passwordManagers.enable = false` to disable this integration.
 
-The aspect declares Firefox and Chromium native-messaging manifests with the
-vendor extension allowlists. The Chromium manifest also goes into the separate
+The aspect declares Firefox and Google Chrome native-messaging manifests with the
+vendor extension allowlists. The Chrome manifest also goes into the separate
 user data directory used by Foundation's Ungoogled Chromium launcher. Each
 Home Manager generation can retain its versioned helper. Verify the connection
 in the browser with the vendor's trust checks enabled.
@@ -60,7 +60,7 @@ Back up the exact existing 1Password native-messaging files before adopting
 declarative ownership. Move only the reviewed conflicting files out of the way;
 do not delete browser profiles, other native hosts, extension settings or vault
 data. Obsolete files for unused browsers can be retired after the active Firefox
-and Chromium manifests pass a real desktop-to-extension connection check.
+and Chrome manifests pass a real desktop-to-extension connection check.
 
 After installation and activation, restart the desktop app and affected browsers
 when convenient. Verify connection after login, an application update and

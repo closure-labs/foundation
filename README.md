@@ -2,13 +2,13 @@
 
 **A reproducible Linux home, configured around the way you work.**
 
-Foundation manages your applications, shell and desktop settings with Nix Home Manager. Combine work and personal roles, add the tools you need, and keep your choices in a small configuration you own.
+Foundation manages your applications, shell and desktop settings with Nix Home Manager. Combine roles and capabilities, add the tools you need, and keep your choices in a small configuration you own.
 
 **Finite** is Foundation's reference x86_64 workstation. Foundation also provides presets for GNOME OS-based Bluefin, Bluefin Classic, Fedora Silverblue and Bazzite Desktop. It manages your home environment. The operating system owns drivers, firmware, host Nix and system services.
 
 ## What you get
 
-- **Composable profiles.** Mix Developer, Support, Family, Creative and other roles without installing shared applications twice.
+- **Composable profiles.** Combine Developer, Office and mail, and Support. Shared applications install once.
 - **Your own configuration.** Keep account details and selections in `profile.json`, with personal settings in `customize.nix` and `modules/local.nix`.
 - **Pinned, reviewable changes.** Build before activation, preview profile changes, and explicitly adopt reviewed `main` commits with configuration backups.
 
@@ -26,7 +26,7 @@ For a new home configuration, generate a profile, check the build, then activate
 
 ```sh
 nix run github:closure-labs/foundation/main#home-profile -- \
-  --foundation finite --roles family,media --format json > "$HOME/foundation-profile.json"
+  --foundation finite --roles productivity --capabilities playback --format json > "$HOME/foundation-profile.json"
 
 nix run github:closure-labs/foundation/main#home-init -- \
   --profile "$HOME/foundation-profile.json" --check
@@ -65,9 +65,9 @@ integration. The [password-manager guide](docs/PASSWORD-MANAGERS.md) explains
 the explicit administrator setup for the native helper and rollback behavior.
 
 ```sh
-foundation home apply --roles developer,creative --capabilities recording --preview
-foundation home check --roles developer,creative --capabilities recording
-foundation home apply --roles developer,creative --capabilities recording
+foundation home apply --roles developer --capabilities image-editing,recording --preview
+foundation home check --roles developer --capabilities image-editing,recording
+foundation home apply --roles developer --capabilities image-editing,recording
 ```
 
 These commands replace the named selections; omitted selections stay unchanged. Use [Configuration](docs/CONFIGURATION.md) for personal Nix settings and [Profiles and hardware](docs/PROFILES.md) for available choices. For older configurations, start with [Migration](docs/MIGRATION.md).
@@ -83,7 +83,7 @@ The first command checks for a newer eligible `main` commit. The second builds a
 
 ## Camera troubleshooting
 
-Foundation enables PipeWire camera capture for Nix Firefox, Chromium and Ungoogled Chromium when it detects an Intel IPU6 or IPU7. For an IPU7 camera that is missing from the desktop, run `foundation home camera`. [Camera setup and diagnosis](docs/CAMERA.md)
+Foundation enables PipeWire camera capture for Nix Firefox, Google Chrome and Ungoogled Chromium when it detects an Intel IPU6 or IPU7. For an IPU7 camera that is missing from the desktop, run `foundation home camera`. [Camera setup and diagnosis](docs/CAMERA.md)
 
 ## Documentation
 

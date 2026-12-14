@@ -1,6 +1,11 @@
 { pkgs, lib, detector }: let
   chromiumLauncher = pkgs.writeShellScript "foundation-chromium-ipu-camera"
     (builtins.readFile ./_chromium-camera.sh);
+  # Dispatch at makeWrapper's final exec so both package and caller flags are visible.
+  patchLauncher = executable: ''
+    substituteInPlace "$out/bin/${executable}" \
+      --replace-fail $'\nexec "' $'\nexec ${chromiumLauncher} ${detector} "'
+  '';
 in {
   firefox = package: (package.override (old: {
     extraPrefs = (old.extraPrefs or "") + ''
@@ -16,13 +21,12 @@ in {
   });
 
   chromium = package: package.overrideAttrs (old: {
-    # Chromium's package-level commandLineArgs precede caller arguments. Inject
-    # the dispatch at the final exec so both sets of feature switches are visible.
-    # Nixpkgs builds this launcher with buildCommand, bypassing fixup hooks.
-    buildCommand = old.buildCommand + ''
-      substituteInPlace "$out/bin/chromium" \
-        --replace-fail $'\nexec "' $'\nexec ${chromiumLauncher} ${detector} "'
-      grep -Fq 'exec ${chromiumLauncher} ${detector} "' "$out/bin/chromium"
-    '';
+    # Chromium uses runCommand, bypassing install hooks.
+    buildCommand = old.buildCommand + patchLauncher "chromium";
+  });
+
+  chrome = package: package.overrideAttrs (old: {
+    # Keep the google-chrome symlink created by the original postInstall.
+    postInstall = (old.postInstall or "") + patchLauncher "google-chrome-stable";
   });
 }

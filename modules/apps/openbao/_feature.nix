@@ -1,19 +1,4 @@
-{
-  "id" = "apps/openbao";
-  "metadata" = {
-    "application" = {
-      "attribute" = "openbao";
-      "declaration" = "nix:nixpkgs:openbao";
-      "graphical" = false;
-      "input" = "nixpkgs";
-      "provider" = "nix";
-    };
-  };
-  "dependencies" = [ "providers/nixpkgs" ];
-  "schemaDependencies" = { };
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "openbao";
-      application = (import ./_feature.nix).metadata.application;
-    });
+import ../../profiles/composition/_nix-application-feature.nix {
+  name = "openbao";
+  input = "nixpkgs";
 }

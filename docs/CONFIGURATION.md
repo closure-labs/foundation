@@ -20,14 +20,14 @@ Open the selector:
 foundation home configure
 ```
 
-Review the choices and preview, then choose **Build and apply**. Cancelling leaves the configuration unchanged. Schema 3 supports both Professional and Personal roles, plus additional capabilities.
+Review the choices and preview, then choose **Build and apply**. Cancelling leaves the configuration unchanged. Schema 4 offers three roles and a separate list of optional capabilities.
 
 For the command line:
 
 ```sh
-foundation home apply --roles developer,creative --packages jj --capabilities recording --preview
-foundation home check --roles developer,creative --packages jj --capabilities recording
-foundation home apply --roles developer,creative --packages jj --capabilities recording
+foundation home apply --roles developer --packages jj --capabilities image-editing,recording --preview
+foundation home check --roles developer --packages jj --capabilities image-editing,recording
+foundation home apply --roles developer --packages jj --capabilities image-editing,recording
 ```
 
 `--preview` shows the proposed change. `--check` builds without activation. The final command applies the selections. Supplied lists replace those selections; omitted options preserve them. `--capabilities ''` clears explicit capabilities, but applications supplied by a role remain enabled.
@@ -36,7 +36,7 @@ See [Profiles and hardware](PROFILES.md) for the available choices and [Migratio
 
 ## Browse Nixpkgs with Xinux Software Center
 
-Select **Nix Software Center** under **Desktop and browsers** in `foundation home configure`, then build and apply the selection. Open **Nix Software Center** from your desktop menu. The GTK launcher prefers Wayland when available.
+After activation, open **Nix Software Center** from your desktop menu. Every preset includes it automatically. If your profile already lists `xinux-software-center` in `packages`, Foundation drops the redundant selection during normalization and installs one copy. The GTK launcher prefers Wayland when available.
 
 Install and remove applications from the software center to update `softwarePackages` in your personal `profile.json`. Foundation resolves those Nixpkgs attributes through its locked stable package set and uses the usual build-before-activation transaction. Keep hand-written package choices, graphics and package overrides, and other settings in `customize.nix`.
 

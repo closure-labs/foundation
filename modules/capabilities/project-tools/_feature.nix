@@ -4,8 +4,7 @@
     label = "Project tools";
     order = 126;
   };
-  dependencies = [ ];
-  schemaDependencies."3" = [
+  dependencies = [
     "apps/just"
     "apps/uv"
   ];

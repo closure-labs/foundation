@@ -6,8 +6,5 @@
       "order" = 270;
     };
   };
-  "dependencies" = [ ];
-  "schemaDependencies" = {
-    "3" = [ "apps/jellyfin" ];
-  };
+  dependencies = [ "apps/jellyfin" ];
 }

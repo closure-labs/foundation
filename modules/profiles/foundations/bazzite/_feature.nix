@@ -9,5 +9,4 @@
     desktop = "kde";
   };
   dependencies = [ ];
-  schemaDependencies = { };
 }

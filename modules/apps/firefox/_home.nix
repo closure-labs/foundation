@@ -24,6 +24,12 @@ in {
         then null
         else wrappedFirefox;
     };
+    foundation.launchers.firefox = lib.mkIf
+      (config.programs.firefox.enable && config.programs.firefox.finalPackage != null) {
+        package = config.programs.firefox.finalPackage;
+        attribute = "firefox";
+        label = "Firefox";
+      };
     home.packages = lib.optional config.foundation.firefox.enableNativeCompanion
       (import ./_companion.nix { inherit pkgs; firefox = wrappedFirefox; });
   };

@@ -19,7 +19,9 @@
   packages =
     lib.mapAttrs (name: app: let
       upstream =
-        if (app.recipe or null) == "finite-ghostty"
+        if (app.recipe or null) == "foundation-xinux-software-center"
+        then foundation.packages.x86_64-linux.xinux-software-center
+        else if (app.recipe or null) == "finite-ghostty"
         then import ../modules/apps/ghostty/_package.nix {pkgs = home.pkgs;}
         else if (app.recipe or null) == "zoom-gnome-media-keys" && plan.profile.host.desktop == "gnome"
         then sources.nixpkgs-weekly.zoom-us.override {targetPkgs = p: [p.gnome-settings-daemon];}
@@ -31,8 +33,8 @@
         then import ../modules/apps/chatgpt-desktop/_package.nix {package = upstream;}
         else if (app.recipe or null) == "foundation-element"
         then import ../modules/apps/element/_package.nix {pkgs = home.pkgs; package = upstream;}
-        else if name == "chromium"
-        then c.lib.foundationIpuCamera.chromium upstream
+        else if name == "google-chrome"
+        then c.lib.foundationIpuCamera.chrome upstream
         else upstream;
       expected =
         if app.graphical
@@ -54,6 +56,9 @@
 in {
   drv = home.activationPackage.drvPath;
   inherit packages;
+  # Ungoogled Chromium supplies its own isolated launcher through xdg.desktopEntries.
+  launcherCoverage = builtins.attrNames c.foundation.launchers
+    == builtins.filter (id: id != "ungoogled-chromium") plan.wrappedApplicationIds;
   homeManagerCliInstalled = builtins.elem c.programs.home-manager.package.outPath installed;
   gpu = c.targets.genericLinux.gpu.enable;
   nixgl = c.targets.genericLinux.nixGL.packages != null;

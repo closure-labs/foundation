@@ -10,6 +10,5 @@
     };
   };
   "dependencies" = [ ];
-  "schemaDependencies" = { };
   configuration = schema: { };
 }

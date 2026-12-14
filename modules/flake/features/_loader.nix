@@ -14,16 +14,16 @@ let
     value = let descriptor = import entry.path; in
       if descriptor.id != entry.id then throw "Feature ID must match path: ${entry.id}" else descriptor;
   }) discovered);
-  dependencies = schema: id:
-    if schema != 3 then throw "Unsupported Foundation profile schema; expected schema 3. Recreate the profile with foundation home profile."
-    else features.${id}.dependencies ++ (features.${id}.schemaDependencies.${toString schema} or []);
-  visit = schema: trail: id:
+  current = (builtins.fromJSON (builtins.readFile ../../../lib/profile-capabilities.json)).writeSchema;
+  checkSchema = schema: value:
+    if schema == current then value
+    else throw "Unsupported Foundation profile schema; expected schema ${toString current}. Recreate the profile with foundation home profile.";
+  dependencies = schema: id: checkSchema schema features.${id}.dependencies;
+  visit = trail: id:
     if !(builtins.hasAttr id features) then throw "Missing feature dependency: ${id}"
     else if builtins.elem id trail then throw "Feature dependency cycle: ${builtins.concatStringsSep " -> " (trail ++ [id])}"
-    else [id] ++ builtins.concatLists (map (visit schema (trail ++ [id])) (dependencies schema id));
+    else [id] ++ builtins.concatLists (map (visit (trail ++ [id])) features.${id}.dependencies);
   unique = values: builtins.foldl' (acc: value: if builtins.elem value acc then acc else acc ++ [value]) [] values;
-  closure = schema: roots:
-    if schema != 3 then throw "Unsupported Foundation profile schema; expected schema 3. Recreate the profile with foundation home profile."
-    else unique (builtins.concatLists (map (visit schema []) roots));
-  validated = builtins.deepSeq (map (schema: closure schema (builtins.attrNames features)) [3]) features;
-in { features = validated; inherit dependencies closure; }
+  closure = schema: roots: checkSchema schema (unique (builtins.concatMap (visit []) roots));
+  validated = builtins.deepSeq (closure current (builtins.attrNames features)) features;
+in { features = validated; inherit current dependencies closure; }
