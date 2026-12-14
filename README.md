@@ -123,8 +123,9 @@ Don't run Tack updates in the Home Manager config or the Nix store.
 Use `python3 scripts/update-locks.py` for a coordinated update that keeps
 Den and gen paired. Pick optional 1Password, Zoom, or AI apps through the
 profile's package selection. Firefox and Element use community Nixpkgs
-unstable. LazyGit, LazySSH and Ungoogled Chromium are available as optional
-packages. Ungoogled Chromium uses a separate browser profile.
+unstable. Developer includes LazyGit and LazySSH. Support includes LazySSH.
+You can also select either tool individually. Optional Ungoogled Chromium
+uses a separate browser profile.
 
 Consumer flakes continue to pin Foundation with their native `flake.lock`.
 Foundation exposes its resolved dependencies through `foundation.lib.inputs`
