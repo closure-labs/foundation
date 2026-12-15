@@ -256,6 +256,30 @@ in
         '';
     }
     {
+      name = "apparmor-aspect";
+      roots = unique (builtins.concatMap profileRoots [
+        (workstation "bluefin-gnomeos" "gnome")
+        (workstation "finite" "gnome")
+      ]);
+      build = { inputs, pkgs, system, ... }:
+        let
+          verifier = pkgs.callPackage ../home/apparmor/_verifier.nix { fixtureRoot = "./fixture"; };
+          packages = inputs.self.packages.${system};
+          activation = import ../../tests/apparmor-aspect.nix { foundation = inputs.self; };
+          # Exercise the actual Den hook against fixture files, never the builder's host.
+          command = pkgs.lib.getExe packages.dakota-apparmor-verify;
+          testActivation = builtins.replaceStrings [ command ] [ (pkgs.lib.getExe verifier) ] activation;
+          hook = pkgs.writeText "activation.sh" testActivation;
+        in
+        assert testActivation != activation;
+        pkgs.runCommand "foundation-apparmor-aspect" {
+          nativeBuildInputs = [ pkgs.bash pkgs.coreutils pkgs.gnugrep pkgs.findutils ];
+        } ''
+          bash ${../../tests/apparmor-runtime.sh} ${pkgs.lib.getExe verifier} ${packages.dakota-apparmor} ${hook}
+          touch "$out"
+        '';
+    }
+    {
       name = "selinux-aspect";
       roots = unique (builtins.concatMap profileRoots [
         (workstation "finite" "gnome")
