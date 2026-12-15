@@ -23,18 +23,18 @@
     "type": "github",
     "owner": "csoftware-arigpt",
     "repo": "nixos-chatgpt",
-    "rev": "cab79f3ec5c03b0fc3864490d1467a03cb1edde3",
-    "narHash": "sha256-ik6GsfCrzdKZvYs9szJR/l+45SfVztPCUuyYpOvvzlI=",
-    "lastModified": 1797151128,
+    "rev": "1b0c449b2b810f1b5d0b6c133d3a5dcdbdba7353",
+    "narHash": "sha256-LTySzK1sqPM0Elt6QIO+K69CgYF+XUBLEH9yDC24mk0=",
+    "lastModified": 1797338615,
     "public": true
   },
   "claude-code": {
     "type": "github",
     "owner": "ryoppippi",
     "repo": "nix-claude-code",
-    "rev": "47100fe681149ae102aacfd2cb8028371627675d",
-    "narHash": "sha256-hFgLZ5DwmsBDdhL8HjTaE6Q2rJvrYmpFCCCV0RMbHac=",
-    "lastModified": 1797015657,
+    "rev": "54c523f3e84637d91e802568dbb5a32ea5c7c1e9",
+    "narHash": "sha256-63K+w/MH0TFStcPlKv4uRDtNgL2qljwXYl1DR7HAUpU=",
+    "lastModified": 1797278458,
     "public": true
   },
   "claude-desktop": {
@@ -59,9 +59,9 @@
     "type": "github",
     "owner": "denful",
     "repo": "den",
-    "rev": "485e2e42f639b2709db8ff05b7655ff686708afa",
-    "narHash": "sha256-biIUmg5CNegGSgxAizJrw/cfAP6ga3ncNAhWIxhCT7I=",
-    "lastModified": 1797216850,
+    "rev": "712c5ceefd29954a5068817c64b5ccf2c655f041",
+    "narHash": "sha256-pvkilTi/Rr8+t0QvE3GQNEQZ+p2yPoXeYan3P5R7FQY=",
+    "lastModified": 1797321931,
     "public": true
   },
   "determinate": {
@@ -150,24 +150,24 @@
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019730+rev-9aa1957a97793db1ac0df0b9f6a9d1da286a24f9/01a25424-a8b6-7621-9009-348e52fe7636/source.tar.gz?rev=9aa1957a97793db1ac0df0b9f6a9d1da286a24f9&revCount=1019730",
-    "narHash": "sha256-n1a5xx+EsopmJXtW7iCKm/ZdWxndx4FJT8ZFpGbvkXo=",
-    "lastModified": 1796708019
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019966+rev-3c1b4aef12b6d7161428c0a4caf721a9ebc69277/01a27836-09a3-7c92-802e-8d8c86c5be32/source.tar.gz?rev=3c1b4aef12b6d7161428c0a4caf721a9ebc69277&revCount=1019966",
+    "narHash": "sha256-OLXAYm7X3o5DT6GcQrD/RzZ5EzR1gPrAja/KVTvVoYI=",
+    "lastModified": 1797313139
   },
   "nixpkgs-unstable": {
     "type": "github",
     "owner": "NixOS",
     "repo": "nixpkgs",
-    "rev": "5845f98838c97f955775009bea141c8e442b692c",
-    "narHash": "sha256-9VCZAHS3oQT7vzDKhjNkBHUmtvBx/83xRaDsR0+qYyc=",
-    "lastModified": 1797024251,
+    "rev": "72a34294124e3cd4456561593ca31c92dfe2faa2",
+    "narHash": "sha256-ngcVGdmNiR216ZvosPOuNyeOrzyBwdx9WIrsmA9M+b8=",
+    "lastModified": 1797227151,
     "public": true
   },
   "nixpkgs-weekly": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-weekly/0.1.1132319+rev-e713fda5ec9fad59317d86214b1ee646a11896ea/01a25424-bb3b-70b3-8870-6976165fdc3a/source.tar.gz?rev=e713fda5ec9fad59317d86214b1ee646a11896ea&revCount=1132319",
-    "narHash": "sha256-OKvZpNQnLc24N/vuklyiHDYmFT4ZQRb5b3Rovh1/Hkg=",
-    "lastModified": 1796708024
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-weekly/0.1.1133805+rev-c555305170f8bdcc9d420912c04cdf3d6d61d08c/01a27835-f94c-7412-89df-df5aeb574603/source.tar.gz?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c&revCount=1133805",
+    "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
+    "lastModified": 1797313135
   },
   "tack-tool": {
     "type": "github",
