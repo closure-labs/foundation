@@ -9,6 +9,6 @@
     ];
     roleCapabilities.developer = [ "container-development" "project-tools" ];
   };
-  dependencies = [ "hosts/os/gnomeos" ];
+  dependencies = [ "hosts/os/gnomeos" "home/apparmor" ];
   configuration = _: import ./_home.nix;
 }

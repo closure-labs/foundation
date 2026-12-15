@@ -38,6 +38,7 @@
     };
 in {
   inputs = builtins.removeAttrs inputs ["self"];
+  dakotaAppArmor = (import ../../home/apparmor/_feature.nix).metadata.vendorPolicy;
   ciPlans = import ../../ci/_plans.nix;
   ciGraph = import ../../ci/_graph.nix;
   discoveredFeatures = builtins.attrNames (import ../features/_loader.nix {}).features;

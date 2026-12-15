@@ -68,6 +68,27 @@ On GNOME, activation checks the inherited D-Bus address before applying dconf se
 
 For Intel IPU7 cameras, see [Camera diagnosis and repair](CAMERA.md).
 
+## AppArmor on Dakota
+
+The `bluefin-gnomeos` preset includes the `home/apparmor` Den aspect. After
+linking the generation and before reloading user services, it checks whether
+the running kernel has selected AppArmor and the system loader is enabled
+and active. Stock Dakota can leave AppArmor off. The check stays quiet in
+that case. It warns if a boot requesting AppArmor did not activate it or if
+the loader status cannot be confirmed. Dry runs skip the check.
+
+A desktop account can usually read module status but cannot inspect the
+enforcement mode or list loaded profiles. An active loader alone cannot
+establish which programs are confined. Dakota supplies profiles for programs
+such as `ping` and `snap-confine`. It has no dedicated Nix daemon profile.
+Keep Nix service isolation and sandboxing in place for both providers.
+
+Set `foundation.apparmor.enable = false;` in `customize.nix` on this preset
+to skip the advisory. Neither setting changes the host's boot arguments,
+services or policy. Activation never calls `sudo` or `updatectl`. The
+[independent image check](API.md#dakota-apparmor) requires the live enforcing
+profiles. The SELinux advisory remains available on hosts using SELinux.
+
 ## SELinux hosts
 
 Foundation's `home/selinux` Den aspect checks the running kernel's SELinux mode
