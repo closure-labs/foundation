@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Check AppArmor status during activation on GNOME OS-based Bluefin. Image builders can reuse Dakota's boot argument and first-boot loader setup and verify the expected vendor profiles.
+
 - Include LazySSH in Developer and Support profiles and LazyGit in Developer profiles.
 
 - Use nh 4.5.2 for staged Home Manager builds, Foundation input updates and switches. Interactive builds use nh’s built-in progress monitor.

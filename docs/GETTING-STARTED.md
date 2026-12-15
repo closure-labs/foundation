@@ -15,11 +15,12 @@ Use an x86_64 desktop account, a graphical session, and Nix with `nix-command` a
 | `bazzite` | Bazzite KDE Desktop Mode. Provision host-visible Nix and retain the image's gaming runtime. Gaming Mode and physical GPU variants require separate validation. |
 
 The public Finite GNOME pilot installs stock Dakota. Its optional Nix kit
-provides shared command-line access in a private mount namespace. Native Home
-Manager activation needs `/nix/store` and the local Nix daemon to be reachable
-from the GNOME session and its systemd user manager. Use the
+provides either Determinate or community Nix for shared command-line access
+in a private mount namespace. Native Home Manager activation needs
+`/nix/store` and the local Nix daemon to be reachable from the GNOME
+session and its systemd user manager. Use the
 `bluefin-gnomeos` preset once the image provides that host integration.
-[Finite GNOME pilot setup](https://github.com/closure-labs/finite/blob/main/docs/dakota-physical-pilot.md#provision-determinate-nix-after-installation)
+[Finite GNOME pilot setup](https://github.com/closure-labs/finite/blob/main/docs/dakota-physical-pilot.md#choose-nix-after-installation) · [AppArmor on Dakota](ACTIVATION.md#apparmor-on-dakota)
 
 Run Foundation commands as your desktop user, not with `sudo`. If `~/.config/home-manager` already exists, use [Configuration](CONFIGURATION.md) or the [migration instructions](MIGRATION.md#adopt-foundation-in-a-legacy-configuration).
 
