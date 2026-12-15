@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Check AppArmor status during activation on GNOME OS-based Bluefin. Image builders can reuse Dakota's boot argument and first-boot loader setup and verify the expected vendor profiles.
+
 - Include LazySSH in Developer and Support profiles and LazyGit in Developer profiles.
 
 - Include Nix Software Center in every base profile. Existing selections continue to work.

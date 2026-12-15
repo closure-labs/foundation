@@ -127,4 +127,40 @@ Main-tracking consumer declarations use `github:closure-labs/foundation/main`; t
 
 `flakeModules.aspects` retains the exported aspect module and existing `features.*` aliases. `lib.ciPlans` exposes full and automation check selections. `lib.ciGraph` exposes the versioned dependency manifest, while `lib.discoveredFeatures` lists registered features. Registration alone does not activate them.
 
+### Dakota AppArmor
+
+`den.aspects.foundation."home/apparmor"` is a dependency of
+`hosts/os/bluefin-gnomeos`. Image builds can read the same policy from
+`foundation.lib.dakotaAppArmor` without constructing a home. It exports
+`kernelArgument`, `service`, `requiredProfiles`, `includeDirectory` and
+`tmpfilesRule`.
+
+```sh
+nix eval --json path:.#lib.dakotaAppArmor
+nix build path:.#dakota-apparmor
+nix build --no-link path:.#checks.x86_64-linux.apparmor-aspect
+```
+
+For a Dakota bootc image, overlay the package's `usr/` on the build root
+before sealing. It contains a kernel argument fragment and a drop-in for the
+vendor's enabled `apparmor.service`. The drop-in runs the vendor tmpfiles
+rule for the snap-confine include directory before profile loading on a
+fresh disk. Dakota supplies the parser, profiles and tmpfiles rule.
+
+Use exactly one `security=apparmor` argument. Replace equivalent local
+fragments when adopting this package, including any existing selector
+in a combined bootc fragment. This selects the same security module as the
+[GNOME OS signed add-on](https://gitlab.gnome.org/GNOME/gnome-build-meta/-/blob/ec1fa27342c4f5ae018fe2f06b20d6756ff98a13/elements/gnomeos/signed-boot.bst#L57-62).
+Verify the sealed command line and signature in the image pipeline.
+
+On the booted UKI, run the trusted
+`packages.x86_64-linux.dakota-apparmor-verify` executable
+`bin/foundation-dakota-apparmor-verify --verify` from a context with access to
+the kernel's policy state. It requires the selector, live module, enabled
+and active service, kernel enforce mode and exact enforcing entries for
+`ping` and `/usr/lib/snapd/snap-confine`. Missing evidence fails the check.
+It reads live state only and cannot attest the signature or prove that all
+profiles are enforcing. [Desktop activation](ACTIVATION.md#apparmor-on-dakota)
+uses a separate unprivileged mode.
+
 See [module ownership](MODULES.md) for implementation conventions and [CI](CI.md) for graph validation.
