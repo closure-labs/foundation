@@ -11,6 +11,10 @@
       inherit name;
       runtimeInputs = [nh] ++ (with pkgs; [python3 coreutils git jq yq-go util-linux libnotify zenity]);
       text = ''
+        ${pkgs.lib.optionalString (operation == "apply") ''
+          export FOUNDATION_DIALOG_ZENITY=${pkgs.zenity}/bin/zenity
+          export FOUNDATION_DIALOG_TERMINAL=${pkgs.foot}/bin/foot
+        ''}
         export FINITE_FOUNDATION_SOURCE=${helperSource}
         export FINITE_FOUNDATION_METADATA=${metadata}
         export FINITE_FOUNDATION_CATALOG=${homeCatalog}

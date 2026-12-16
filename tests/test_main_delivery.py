@@ -44,6 +44,22 @@ class MainDeliveryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'changed while checking jobs'):
                     home.require_main_ci(INFO['rev'])
 
+    def test_release_branch_requires_its_own_push_and_current_attempt(self):
+        branch = 'release-0.6'
+        data = self.evidence()
+        with patch.object(home, 'github_api', side_effect=data):
+            with self.assertRaisesRegex(ValueError, 'canonical push for release-0.6'):
+                home.require_ci(INFO['rev'], branch=branch)
+        data[2]['head_branch'] = data[4]['head_branch'] = branch
+        with patch.object(home, 'github_api', side_effect=data) as api:
+            proof = home.require_ci(INFO['rev'], branch=branch)
+            self.assertIn(f"branch={branch}&event=push&head_sha={INFO['rev']}", api.call_args_list[1].args[0])
+        info = {**INFO, 'version': '0.6.0', 'upstreamBranch': branch, 'upstreamCI': proof}
+        data[2]['run_attempt'] = data[4]['run_attempt'] = 2
+        with patch.object(home, 'github_api', side_effect=data):
+            with self.assertRaisesRegex(ValueError, 'changed during preparation'):
+                home.revalidate_candidate(info)
+
     def test_candidate_requires_same_current_successful_proof(self):
         evidence={'runId':1,'runAttempt':1}
         info={**INFO,'upstreamCI':evidence}

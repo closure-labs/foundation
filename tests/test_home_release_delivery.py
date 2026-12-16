@@ -2,12 +2,148 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from test_home import INFO, LOCK, ROOT, home
+
+
+class ReleaseBranchDelivery(unittest.TestCase):
+    branch = "release-0.6"
+
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = Path(directory) / "home-manager"
+        self.installed = {**INFO, "version": "0.6.0", "upstreamBranch": self.branch}
+        self.candidate = {**self.installed, "rev": "b" * 40, "upstreamCI": {"runId": 5, "runAttempt": 1}}
+        self.ahead = {"status": "ahead", "merge_base_commit": {"sha": INFO["rev"]}}
+        home.make_template(ROOT, self.installed, self.root, LOCK)
+        self.main = self.enterContext(patch.object(home, "main_data", side_effect=AssertionError("checked main")))
+
+    def legacy_template(self):
+        # The original Finite receipt included upstreamBranch but both flake
+        # declarations pointed at main, with the correct release commit locked.
+        (self.root / "flake.nix").write_text(home.consumer_flake(INFO))
+        home.write_json(self.root / "flake.lock", home.consumer_lock(LOCK, INFO))
+
+    def test_template_tracks_the_release_line_and_holds_the_exact_revision(self):
+        node = home.foundation_node(self.root)
+        self.assertIn(f"/{self.branch}\"", (self.root / "flake.nix").read_text())
+        self.assertEqual(node["original"], home.foundation_reference(self.branch))
+        for field in ("rev", "narHash", "lastModified"):
+            self.assertEqual(node["locked"][field], self.installed[field])
+        for changes in ({"upstreamBranch": "main"}, {"upstreamBranch": "release-0.7"},
+                        {"upstreamBranch": "release-00.6"}, {"upstreamBranch": None},
+                        {"releaseTag": "v0.6.0"}, {"upstreamRelease": {}}):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "release branch"):
+                home.make_template(ROOT, {**self.installed, **changes}, self.root, LOCK)
+
+    def test_legacy_preview_status_and_notification_select_the_same_release_branch(self):
+        self.legacy_template()
+        before = home.tree_digest(self.root)
+        output = io.StringIO()
+        with (
+            patch.object(home, "branch_data", return_value=(self.candidate, LOCK)) as resolve,
+            patch.object(home, "github_api", return_value=self.ahead) as compare,
+            patch.object(home, "capture", return_value="") as notify,
+            patch.object(home, "build") as build,
+            patch.dict(os.environ, XDG_STATE_HOME=str(self.root.parent / "state")),
+            contextlib.redirect_stdout(output),
+        ):
+            home.update(self.root, check=True)
+            self.assertIn(self.branch, output.getvalue())
+            output.seek(0)
+            output.truncate()
+            home.status(self.root, machine=True, notify=True)
+        status = json.loads(output.getvalue())
+        self.assertTrue(status["update_available"])
+        self.assertEqual(status["upstream_branch"], self.branch)
+        self.assertIn(self.branch, notify.call_args.args[0][-1])
+        self.assertEqual([call.args for call in resolve.call_args_list], [(self.branch,), (self.branch,)])
+        compare.assert_called_with(f"compare/{INFO['rev']}...{self.candidate['rev']}")
+        build.assert_not_called()
+        self.assertEqual(home.tree_digest(self.root), before)
+
+    def test_staged_update_preserves_or_repairs_release_branch_and_rechecks_ci(self):
+        for legacy in (False, True):
+            if legacy:
+                self.legacy_template()
+            before = home.tree_digest(self.root)
+
+            def resolve(command):
+                stage = Path(command[-1].removeprefix("path:"))
+                self.assertIn(f"/{self.branch}\"", (stage / "flake.nix").read_text())
+                home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, self.candidate, self.branch))
+
+            def build(stage, *, update_foundation):
+                self.assertTrue(update_foundation)
+                self.assertEqual(home.read_json(stage / "foundation.json"), self.candidate)
+                self.assertEqual(home.foundation_node(stage)["original"], home.foundation_reference(self.branch))
+                return "activation"
+
+            with (
+                self.subTest(legacy=legacy),
+                patch.object(home, "branch_data", return_value=(self.candidate, LOCK)) as source,
+                patch.object(home, "github_api", return_value=self.ahead),
+                patch.object(home, "require_ci", return_value=self.candidate["upstreamCI"]) as ci,
+                patch.object(home, "run", side_effect=resolve), patch.object(home, "build", side_effect=build),
+                patch.object(home, "prepare_generation"), patch.object(home, "commit_stage") as commit,
+            ):
+                home.update(self.root)
+            source.assert_called_once_with(self.branch)
+            self.assertEqual(ci.call_count, 2)
+            for call in ci.call_args_list:
+                self.assertEqual((call.args, call.kwargs), ((self.candidate["rev"],), {"branch": self.branch}))
+            commit.assert_called_once()
+            self.assertEqual(home.tree_digest(self.root), before)
+
+    def test_release_branch_lock_survives_stale_receipt_and_rejects_a_different_series(self):
+        home.write_json(self.root / "flake.lock", home.consumer_lock(LOCK, self.candidate, self.branch))
+        metadata = {"schema": 1, "compatibility": 1, "version": "0.6.1"}
+        with patch.object(home, "capture", return_value=json.dumps(metadata)):
+            self.assertEqual(home.installed_info(self.root)["upstreamBranch"], self.branch)
+        with patch.object(home, "capture", return_value=json.dumps({**metadata, "version": "0.7.0"})):
+            with self.assertRaisesRegex(ValueError, "release branch"):
+                home.available(self.root)
+
+    def test_legacy_declaration_repair_at_same_revision_and_explicit_version_opt_in(self):
+        with patch.object(home, "branch_data", return_value=(self.installed, LOCK)):
+            self.assertIsNone(home.available(self.root)[1])
+            self.legacy_template()
+            self.assertEqual(home.available(self.root)[1], self.installed)
+        tag = "v0.6.0"
+        candidate = {**INFO, "version": "0.6.0", "releaseTag": tag}
+        with patch.object(home, "release_data", return_value=(candidate, LOCK)) as release:
+            self.assertEqual(home.available(self.root, tag)[1], candidate)
+        release.assert_called_once_with(tag)
+
+    def test_branch_source_requires_matching_version_line_and_qualified_forward_history(self):
+        resolved = {**home.foundation_reference(self.branch), "rev": self.candidate["rev"]}
+        selected = {**self.candidate, "lock": LOCK, "metadata": {
+            "schema": 1, "compatibility": 1, "version": "0.7.0"}}
+        with (
+            patch.object(home, "capture", side_effect=[json.dumps({"locked": resolved}), json.dumps(selected)]) as capture,
+            patch.object(home, "require_ci", return_value=self.candidate["upstreamCI"]) as ci,
+        ):
+            with self.assertRaisesRegex(ValueError, "release branch"):
+                home.available(self.root)
+        self.assertEqual(capture.call_args_list[0].args[0][-1], f"github:{home.REPOSITORY}/{self.branch}")
+        self.assertIn("/" + self.candidate["rev"], capture.call_args_list[1].args[0][-1])
+        ci.assert_called_once_with(self.candidate["rev"], branch=self.branch)
+        with patch.object(home, "branch_data", return_value=(self.candidate, LOCK)):
+            for wrong in ({"status": "diverged"}, {"status": "ahead", "merge_base_commit": {"sha": "c" * 40}}):
+                with self.subTest(wrong=wrong), patch.object(home, "github_api", return_value=wrong):
+                    with self.assertRaisesRegex(ValueError, "release-0.6 is not a forward update"):
+                        home.available(self.root)
+
+    def test_migration_follows_the_image_receipt(self):
+        with patch.dict(os.environ, FINITE_FOUNDATION_METADATA=str(self.root / "foundation.json")), \
+             patch.object(home, "branch_data", return_value=(self.candidate, LOCK)) as resolve:
+            self.assertEqual(home.migration_data(), (self.candidate, LOCK))
+        resolve.assert_called_once_with(self.branch)
 
 
 class HomeReleaseDelivery(unittest.TestCase):

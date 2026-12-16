@@ -22,9 +22,25 @@ foundation home update --check
 foundation home update
 ```
 
-For a configuration that follows `main`, the first command checks the latest branch revision. The second stages, builds and activates an eligible revision while preserving personal modules and additional inputs. The staged updater requires successful canonical CI for that exact commit. Pending or failed CI is not permission to adopt a different, older candidate. Updates are identified by commit, so two commits with the same version number can still be distinct updates. A version downgrade or non-forward history requires manual review rather than automatic adoption.
+Standalone configurations follow `main` by default. Finite can select a maintenance branch such as `release-0.6` in the image's Foundation metadata. The generated `flake.nix` and `flake.lock` record that branch. `foundation home status`, desktop notifications and both update commands check the same branch. Exact [release tags](#select-a-published-release) and [local Git pins](CONFIGURATION.md#pin-a-source-checkout) have separate update policies.
 
-Consumer flakes normally declare `github:closure-labs/foundation/main`. Their `flake.lock` retains `original.ref = "main"` but pins the selected `locked.rev` and `locked.narHash`, together with Foundation's own dependency graph. A build or activation does not silently follow later changes to `main`. The staged updater qualifies a resolved branch revision, then updates only the staged Foundation input. If the branch moves during resolution, it rejects the mismatch rather than building an unreviewed revision. It builds only the verified immutable lock. After building, and again after generation preparation, it requalifies the same commit and CI run/attempt before activation. A rerun or changed CI proof aborts without committing the staged configuration. Once the lock is verified, a later main advance does not substitute a new candidate; the frozen candidate must still retain its original successful CI proof. It does not replace Foundation-owned dependency pins with consumer `follows` overrides.
+`--check` reports the candidate without building or writing your configuration. The second command resolves the branch again, then stages, builds and activates an eligible revision while preserving personal modules and additional inputs. Two commits can share a version number. Branch updates require a forward commit and a successful CI run for that exact push on that branch. A failed or pending run stops the update. The updater rejects version downgrades and changes outside the selected maintenance line.
+
+The lock records the branch in `original.ref`, the immutable source in `locked.rev` and `locked.narHash`, and Foundation's dependency pins. Builds use that lock until you update. The staged updater checks the resolved input against the reviewed revision and its dependency graph before building. It rejects a changed revision or consumer `follows` overrides of Foundation-owned inputs. After the build and again after generation preparation, it verifies the same CI run and attempt. A changed CI result aborts the update and leaves your configuration intact.
+
+### Repair an older Finite declaration
+
+Some older Finite configurations record `"upstreamBranch": "release-0.6"` in `~/.config/home-manager/foundation.json` but declare `main` in both `flake.nix` and `flake.lock`. When the receipt matches the locked source, the updated helper uses the recorded branch and repairs the declaration during an explicit update. The repair can appear as an update even when the commit is unchanged.
+
+If the installed helper still checks `main`, first verify that the [release-0.6 branch](https://github.com/closure-labs/foundation/tree/release-0.6) includes the branch-aware helper and its exact commit has [passed CI](https://github.com/closure-labs/foundation/actions/workflows/check.yml?query=branch%3Arelease-0.6+event%3Apush). For a home with that matching receipt, preview the repair as your desktop user.
+
+```sh
+nix run github:closure-labs/foundation/release-0.6#home-update -- --check
+```
+
+Confirm the preview names `release-0.6`. Repeat without the trailing `--check` to apply it. Verify that both the Foundation URL and the lock's `original.ref` now select `release-0.6`. If your image still supplies the older command, continue using the updated helper until the image provides it.
+
+### Update a manually maintained flake
 
 You can update a manually maintained flake directly with nh.
 
@@ -34,7 +50,7 @@ nh home build . --update-input foundation
 foundation home apply
 ```
 
-Review the lock diff before applying. This direct nh command does not perform the staged updater's CI qualification, backups or personal-input preservation checks. Commit your reviewed `flake.nix` and `flake.lock` together. An exact commit remains valid for manual pinning. If you run the staged updater on a supported exact-commit pin, the next qualified `main` revision is also recorded as an exact commit.
+Review the lock diff before applying. This direct nh command does not perform the staged updater's CI qualification, backups or personal-input preservation checks. Commit your reviewed `flake.nix` and `flake.lock` together. An exact commit remains valid for manual pinning. If you run the staged updater on a supported exact-commit pin, it records the next qualified revision from the selected branch as another exact commit.
 
 ### Select a published release
 
