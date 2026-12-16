@@ -1,7 +1,8 @@
-"""Host requirements are validated before preparation, without privilege changes."""
+"""Verify the activation boundary without invoking sudo or changing host state."""
 import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import stat
@@ -9,7 +10,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("requirements", ROOT / "scripts/password_manager_requirements.py")
@@ -63,6 +64,7 @@ class HostRequirements(unittest.TestCase):
         def link(path):
             return self.alias_target if path == self.alias else original_link(path)
         with patch.object(requirements.grp, 'getgrnam', return_value=Mock(gr_gid=gid)), \
+             patch.object(requirements.os, 'statvfs', return_value=SimpleNamespace(f_flag=0)), \
              patch.object(Path, 'lstat', info), patch.object(Path, 'read_bytes', contents), \
              patch.object(Path, 'readlink', link):
             yield
@@ -82,27 +84,25 @@ class HostRequirements(unittest.TestCase):
                     requirements.check_host_requirements(self.generation)
                 self.value[key] = original
 
-    def test_missing_host_helper_reports_exact_review_command_without_running_it(self):
+    def test_unattended_activation_never_elevates_or_skips_an_unmet_requirement(self):
         self.write()
-        installer = self.generation / "password-manager-setup"
-        installer.touch()
-        installer.chmod(0o755)
-        with patch.object(requirements, "HOST_INSTALLER", installer), \
+        with patch.object(requirements.sys, "stdin", io.StringIO("y\n")), \
+             patch.object(requirements.subprocess, "run") as run, \
              patch.object(requirements.grp, "getgrnam", side_effect=KeyError("onepassword")):
-            with self.assertRaisesRegex(ValueError, "--approve-wrapper-sha256") as error:
-                requirements.check_host_requirements(self.generation)
-        self.assertIn(self.value["helperSha256"], str(error.exception))
-        self.assertIn(str(self.generation), str(error.exception))
+            selected = requirements.select_browser_helper(self.generation)
+            self.assertEqual(selected, self.generation)
+            with self.assertRaisesRegex(ValueError, "foundation.passwordManagers.enable = false"):
+                requirements.check_host_requirements(selected)
+            run.assert_not_called()
 
-    def test_stock_host_without_finite_installer_reports_available_choices(self):
-        self.write()
-        installer = self.generation / "missing-password-manager-setup"
-        with patch.object(requirements, "HOST_INSTALLER", installer), \
-             patch.object(requirements.grp, "getgrnam", side_effect=KeyError("onepassword")):
-            with self.assertRaisesRegex(ValueError, "foundation.passwordManagers.enable = false") as error:
-                requirements.check_host_requirements(self.generation)
-        self.assertIn("foundation-password-managers.json", str(error.exception))
-        self.assertNotIn("sudo", str(error.exception))
+    def test_no_gui_package_or_existing_helper_skips_prompt_and_sudo(self):
+        with patch.object(requirements, "_confirm") as prompt, patch.object(requirements.subprocess, "run") as run:
+            self.assertEqual(requirements.select_browser_helper(self.generation), self.generation)
+            self.write()
+            with patch.object(Path, "exists", return_value=True):
+                self.assertEqual(requirements.select_browser_helper(self.generation), self.generation)
+            prompt.assert_not_called()
+            run.assert_not_called()
 
     def test_only_matching_root_owned_setgid_helper_satisfies_requirement(self):
         self.write()
@@ -110,6 +110,14 @@ class HostRequirements(unittest.TestCase):
             requirements.check_host_requirements(self.generation)
             self.contents[self.value['hostPath']] = b'changed'
             with self.assertRaisesRegex(ValueError, "content differs"):
+                requirements.check_host_requirements(self.generation)
+
+    def test_existing_helper_rejects_an_incompatible_mount(self):
+        self.write()
+        for flag in (requirements.os.ST_NOSUID, requirements.os.ST_NOEXEC):
+            with self.subTest(flag=flag), self.installed(), \
+                 patch.object(requirements.os, 'statvfs', return_value=SimpleNamespace(f_flag=flag)), \
+                 self.assertRaisesRegex(ValueError, 'supports setgid'):
                 requirements.check_host_requirements(self.generation)
 
     def test_identity_group_requires_gid_larger_than_1000(self):
@@ -184,13 +192,118 @@ class HostRequirements(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     requirements.check_host_requirements(self.generation)
 
-    def test_approval_command_resolves_generation_symlink_to_real_requirement(self):
-        target = self.generation / 'immutable-requirement.json'
-        target.write_text(json.dumps(self.value))
-        (self.generation / 'foundation-password-managers.json').symlink_to(target)
-        command = requirements.approval_command(self.generation, self.value)
-        self.assertIn(str(target), command)
-        self.assertNotIn(str(self.generation / 'foundation-password-managers.json'), command)
+    def test_review_uses_only_the_packaged_installer_and_literal_arguments(self):
+        bundle = Path("/nix/store/" + "d" * 32 + "-foundation-helper-source/scripts/password-manager-setup")
+        request = Path("/nix/store/" + "e" * 32 + "-foundation-password-managers.json")
+        with patch.object(requirements, "INSTALLER", bundle), patch.object(requirements, "_trusted"), \
+             patch.object(Path, "resolve", return_value=request), \
+             patch.object(requirements.subprocess, "run", return_value=Mock(stdout=json.dumps(self.value))) as run:
+            command = requirements._review(self.generation, self.value)
+            run.assert_called_once_with(["/usr/bin/python3", "-I", str(bundle), "inspect",
+                                         "--requirement", str(request)], check=True, text=True,
+                                        stdout=requirements.subprocess.PIPE)
+            self.assertEqual(command, ["/usr/bin/sudo", "--", "/usr/bin/python3", "-I", str(bundle),
+                "install", "--requirement", str(request), "--approve-package", self.value["package"],
+                "--approve-helper-sha256", self.value["helperSha256"],
+                "--approve-wrapper-sha256", self.value["wrapperSha256"]])
+            run.return_value.stdout = "{}"
+            with self.assertRaisesRegex(ValueError, "changed"):
+                requirements._review(self.generation, self.value)
+
+    def test_user_writable_installer_and_requirement_rejected_before_review(self):
+        with patch.object(requirements.subprocess, "run") as run:
+            with patch.object(requirements, "INSTALLER", self.generation / "password-manager-setup"), \
+                    self.assertRaisesRegex(ValueError, "immutable"):
+                requirements._review(self.generation, self.value)
+            bundle = Path("/nix/store/" + "d" * 32 + "-foundation-helper-source/scripts/password-manager-setup")
+            self.write()
+            with patch.object(requirements, "INSTALLER", bundle), patch.object(requirements, "_trusted"), \
+                    self.assertRaisesRegex(ValueError, "immutable"):
+                requirements._review(self.generation, self.value)
+            run.assert_not_called()
+
+    @contextlib.contextmanager
+    def choice(self, response, *, graphical=False):
+        self.write()
+        command = ["/usr/bin/sudo", "--", "/usr/bin/python3", "-I", "/nix/store/fixture", "install"]
+        stdin, stderr = io.StringIO(response), io.StringIO()
+        stdin.isatty = stderr.isatty = lambda: not graphical
+        with patch.object(requirements, "_immutable"), patch.object(requirements.sys, "stdin", stdin), \
+             patch.object(requirements.sys, "stderr", stderr), \
+             patch.object(requirements, "_review", return_value=command), \
+             patch.object(requirements.subprocess, "run") as run, \
+             patch.object(requirements, "check_host_requirements") as verify, \
+             patch.dict(requirements.os.environ, FOUNDATION_CONFIGURE_DIALOG="1", WAYLAND_DISPLAY="wayland-0",
+                        FOUNDATION_DIALOG_ZENITY="/pinned/zenity", FOUNDATION_DIALOG_TERMINAL="/pinned/foot"):
+            yield command, run, verify, stderr
+
+    def variant(self):
+        variant = self.generation / "standalone"
+        variant.mkdir()
+        (variant / "activate").touch()
+        link = self.generation / "specialisation" / requirements.WITHOUT_BROWSER
+        link.parent.mkdir()
+        link.symlink_to(variant)
+        return variant
+
+    def test_yes_shows_purpose_then_elevates_once_and_verifies(self):
+        with self.choice("maybe\ny\n") as (command, run, verify, output):
+            def execute(*args, **kwargs):
+                self.assertIn("Yes requires sudo", output.getvalue())
+                self.assertIn("browser extensions", output.getvalue())
+            run.side_effect = execute
+            self.assertEqual(requirements.select_browser_helper(self.generation), self.generation)
+            run.assert_called_once_with(command, check=True, cwd="/")
+            verify.assert_called_once_with(self.generation)
+
+    def test_no_or_default_selects_only_the_standalone_generation(self):
+        variant = self.variant()
+        for answer in ("N\n", "no\n", "\n"):
+            with self.choice(answer) as (_, run, verify, output):
+                self.assertEqual(requirements.select_browser_helper(self.generation), variant)
+                run.assert_not_called()
+                verify.assert_not_called()
+        (variant / "foundation-password-managers.json").write_text(json.dumps(self.value))
+        with self.choice("n\n"), self.assertRaisesRegex(ValueError, "Invalid standalone"):
+            requirements.select_browser_helper(self.generation)
+
+    def test_eof_failed_sudo_or_failed_recheck_cannot_activate(self):
+        with self.choice("") as (_, run, _, _), self.assertRaisesRegex(ValueError, "cancelled"):
+            requirements.select_browser_helper(self.generation)
+        run.assert_not_called()
+        with self.choice("Y\n") as (command, run, verify, _):
+            run.side_effect = requirements.subprocess.CalledProcessError(1, command)
+            with self.assertRaises(requirements.subprocess.CalledProcessError):
+                requirements.select_browser_helper(self.generation)
+            verify.assert_not_called()
+        with self.choice("yes\n") as (_, _, verify, _):
+            verify.side_effect = ValueError("mismatch")
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                requirements.select_browser_helper(self.generation)
+
+    def test_explicit_graphical_apply_lets_sudo_handle_authentication(self):
+        variant = self.variant()
+        for code in (0, 1, 2):
+            with self.choice("", graphical=True) as (command, run, verify, _):
+                run.return_value.returncode = code
+                if code == 2:
+                    with self.assertRaisesRegex(ValueError, "Unable to confirm"):
+                        requirements.select_browser_helper(self.generation, configure=True)
+                else:
+                    selected = requirements.select_browser_helper(self.generation, configure=True)
+                    self.assertEqual(selected, variant if code else self.generation)
+                prompt = run.call_args_list[0].args[0]
+                self.assertEqual(prompt[0], "/pinned/zenity")
+                self.assertIn("--default-cancel", prompt)
+                self.assertIn("Yes requires sudo", " ".join(prompt))
+                if code:
+                    self.assertEqual(run.call_count, 1)
+                    verify.assert_not_called()
+                else:
+                    self.assertEqual(run.call_args_list[1], call(
+                        ["/pinned/foot", "--config=/dev/null", "--title=1Password browser helper — sudo",
+                         "--", *command], check=True, cwd="/"))
+                    verify.assert_called_once()
 
     def test_duplicate_fields_and_non_regular_or_oversized_requirement_are_rejected(self):
         path = self.generation / 'foundation-password-managers.json'

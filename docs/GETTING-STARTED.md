@@ -63,7 +63,7 @@ nix run github:closure-labs/foundation/main#home-init -- \
   --profile "$HOME/foundation-profile.json"
 ```
 
-Initialization creates the personal flake, runs any image-specific generation preparation, and activates the built generation. Its `flake.nix` tracks `main`, while `flake.lock` records the exact Foundation revision, content hash and dependency pins. Later commits are adopted through an explicit update.
+Initialization creates the personal flake, runs any image-specific generation preparation, and activates the built generation. The standalone commands above track `main`. If Finite already initialized your home, keep its existing configuration. The image can select a maintenance branch such as `release-0.6` in `flake.nix`. In both cases, `flake.lock` records the exact Foundation revision, content hash and dependency pins. Use [the staged updater](ACTIVATION.md#update-foundation) to adopt later commits.
 
 After activation, open a new terminal and follow [Configuration](CONFIGURATION.md) to change selections and add personal settings.
 

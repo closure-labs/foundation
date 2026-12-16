@@ -9,6 +9,7 @@ Start with a profile, add your own settings, then build and activate your home.
 | Choose roles, extra applications, hardware and laptop memory settings | [Profiles and hardware](PROFILES.md) |
 | Build, activate, update or recover | [Activation, updates and recovery](ACTIVATION.md) |
 | Check AppArmor on Dakota | [Activation status](ACTIVATION.md#apparmor-on-dakota) and [image integration](API.md#dakota-apparmor) |
+| Connect the 1Password desktop app to a browser | [Password managers](PASSWORD-MANAGERS.md) |
 | Inspect Btrfs layout and Nix store usage | [Btrfs and the Nix store](STORAGE.md) |
 | Restore missing file dialogs or screen sharing | [Desktop portals](DESKTOP-PORTALS.md) |
 | Use an Intel IPU6 or IPU7 webcam in Firefox or Google Chrome | [Browser capture and IPU7 diagnosis](CAMERA.md) |

@@ -15,6 +15,7 @@ let
     "modules/local.nix"
     "scripts/home.py"
     "scripts/password_manager_requirements.py"
+    "scripts/password-manager-setup"
     "scripts/foundation_observations.py"
     "LICENSE"
     "NOTICE"

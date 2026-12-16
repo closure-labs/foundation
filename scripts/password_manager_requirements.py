@@ -1,8 +1,4 @@
-"""Verify administrator-installed password-manager helpers before activation.
-
-This module never elevates or writes host state. A generation describes the exact
-native wrapper it needs; only a root-owned installation can satisfy that request.
-"""
+"""Offer the packaged 1Password bridge before activating a reviewed generation."""
 import grp
 import hashlib
 import json
@@ -10,13 +6,18 @@ import os
 import re
 import shlex
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 
 STORE = re.compile(r"/nix/store/[a-z0-9]{32}-[A-Za-z0-9+._?=-]+")
 HEX = re.compile(r"[a-f0-9]{64}")
 HOST_ROOT = Path("/var/lib/finite/password-managers/1password")
-HOST_INSTALLER = Path("/usr/libexec/finite/password-manager-setup")
+INSTALLER = Path(__file__).resolve().with_name("password-manager-setup")
+PYTHON = "/usr/bin/python3"
+SUDO = "/usr/bin/sudo"
+WITHOUT_BROWSER = "foundation-no-1password-browser"
 
 
 def read_requirement(activation):
@@ -54,15 +55,6 @@ def read_requirement(activation):
     if value["hostPath"] != str(HOST_ROOT / wrapper_output / "1Password-BrowserSupport"):
         raise ValueError("Invalid password-manager host destination")
     return value
-
-
-def approval_command(activation, value):
-    args = ["sudo", str(HOST_INSTALLER), "install",
-            "--requirement", str((Path(activation) / "foundation-password-managers.json").resolve(strict=True)),
-            "--approve-package", value["package"],
-            "--approve-helper-sha256", value["helperSha256"],
-            "--approve-wrapper-sha256", value["wrapperSha256"]]
-    return shlex.join(args)
 
 
 def _trusted(path, *, directory=False):
@@ -133,26 +125,132 @@ def check_host_requirements(activation):
     if value is None:
         return
     destination = Path(value["hostPath"])
-    reason = None
     try:
         group = grp.getgrnam("onepassword").gr_gid
         if group <= 1000:
             raise ValueError("The onepassword identity group GID must be larger than 1000")
         _check_sources(value)
-        # Every containing directory is privileged state, never a user-owned link.
         _parents(destination)
         info = _trusted(destination)
+        if os.statvfs(destination).f_flag & (os.ST_NOSUID | os.ST_NOEXEC):
+            raise ValueError("The browser helper requires an executable mount that supports setgid")
         if info.st_gid != group or stat.S_IMODE(info.st_mode) != 0o2755:
             raise ValueError("Host helper ownership or permissions differ from the approved requirement")
         if hashlib.sha256(destination.read_bytes()).hexdigest() != value["wrapperSha256"]:
             raise ValueError("Host helper content differs from this generation")
     except (OSError, KeyError, ValueError) as error:
-        reason = str(error)
-    if reason is not None:
-        if HOST_INSTALLER.is_file():
-            remedy = "Review the exact package and hashes, then run: " + approval_command(activation, value)
-        else:
-            remedy = (f"The Finite installer at {HOST_INSTALLER} is unavailable on this host. "
-                      "Ask your administrator to provision the generation's foundation-password-managers.json requirement, "
-                      "or set foundation.passwordManagers.enable = false to use 1Password without Foundation's browser integration.")
-        raise ValueError(f"1Password needs its administrator-installed browser helper before activation. {reason}. {remedy}")
+        raise ValueError(
+            f"1Password needs a verified browser helper. {error}. "
+            "Run foundation home apply in a terminal to review the installation, or set "
+            "foundation.passwordManagers.enable = false to use 1Password without browser integration."
+        ) from error
+
+
+def _immutable(path):
+    if not STORE.fullmatch(str(path)):
+        raise ValueError("Expected an immutable Nix store output")
+    _parents(path)
+    _trusted(path, directory=True)
+
+
+def _review(activation, value):
+    # The trusted program comes from the running Foundation command's store
+    # closure. A generation supplies data only, never a program for sudo.
+    bundle = INSTALLER.parents[1]
+    _immutable(bundle)
+    if not bundle.name.endswith("-foundation-helper-source") or INSTALLER.parent.name != "scripts":
+        raise ValueError("Install using the packaged Foundation command")
+    _parents(INSTALLER)
+    _trusted(INSTALLER)
+    request = (activation / "foundation-password-managers.json").resolve(strict=True)
+    if not STORE.fullmatch(str(request)) or not request.name.endswith("-foundation-password-managers.json"):
+        raise ValueError("Expected an immutable 1Password requirement from the Foundation flake")
+    _parents(request)
+    _trusted(request)
+    # Validate the package, both digests, ELF targets and fixed destination
+    # without privileges. The installer repeats those checks as root.
+    program = [PYTHON, "-I", str(INSTALLER)]
+    args = ["--requirement", str(request)]
+    inspected = subprocess.run([*program, "inspect", *args], check=True, text=True, stdout=subprocess.PIPE)
+    if json.loads(inspected.stdout) != value:
+        raise ValueError("The reviewed 1Password requirement changed")
+    return [SUDO, "--", *program, "install", *args,
+            "--approve-package", value["package"],
+            "--approve-helper-sha256", value["helperSha256"],
+            "--approve-wrapper-sha256", value["wrapperSha256"]]
+
+
+def _confirm(command, graphical):
+    message = (
+        "The 1Password browser helper lets supported browser extensions connect to the desktop app "
+        "to unlock and fill passwords. Yes requires sudo to install a versioned system wrapper "
+        "with the dedicated onepassword group. No keeps the app without browser integration "
+        "for this activation. "
+        + ("Yes opens a terminal for sudo. " if graphical else "")
+        + "\n\nReview the package and hashes before approving this command.\n"
+        + shlex.join(command)
+    )
+    if graphical:
+        result = subprocess.run([os.environ["FOUNDATION_DIALOG_ZENITY"], "--question", "--no-markup",
+                                 "--default-cancel", "--title=Install 1Password browser helper?",
+                                 "--ok-label=Yes, use sudo", "--cancel-label=No", "--width=620",
+                                 "--text=" + message])
+        if result.returncode not in (0, 1):
+            raise ValueError("Unable to confirm 1Password setup. Run foundation home apply in a terminal.")
+        return result.returncode == 0
+    print(message, file=sys.stderr)
+    while True:
+        print("Install the 1Password browser helper? [y/N] ", file=sys.stderr, end="", flush=True)
+        response = sys.stdin.readline()
+        if not response:
+            raise ValueError("1Password setup cancelled before activation")
+        answer = response.strip().lower()
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("", "n", "no"):
+            return False
+        print("Enter y or n.", file=sys.stderr)
+
+
+def _without_browser(activation):
+    variant = activation / "specialisation" / WITHOUT_BROWSER
+    if not variant.is_symlink():
+        raise ValueError("This generation lacks the standalone app option. "
+                         "Set foundation.passwordManagers.enable = false and apply again.")
+    selected = variant.resolve(strict=True)
+    _immutable(selected)
+    if not (selected / "activate").is_file() or read_requirement(selected) is not None:
+        raise ValueError("Invalid standalone 1Password generation")
+    return selected
+
+
+def select_browser_helper(activation, *, configure=False):
+    """Return the exact generation to prepare and switch to, before any profile writes."""
+    generation = Path(activation)
+    value = read_requirement(generation)
+    if value is None:
+        return activation
+    destination = Path(value["hostPath"])
+    # Existing versions, including damaged ones, are checked by the normal
+    # preflight. Never ask sudo to repair or overwrite an existing object.
+    if destination.exists() or destination.is_symlink():
+        return activation
+    terminal = sys.stdin.isatty() and sys.stderr.isatty()
+    graphical = (not terminal and configure and os.environ.get("FOUNDATION_CONFIGURE_DIALOG") == "1"
+                 and bool(os.environ.get("WAYLAND_DISPLAY")))
+    if not terminal and not graphical:
+        return activation  # Unattended preparation keeps the original fail-closed check.
+    _immutable(generation)
+    command = _review(generation, value)
+    if not _confirm(command, graphical):
+        return _without_browser(generation)
+    # Sudo owns the authentication conversation. The graphical configurator
+    # has no TTY, so open one only for this command and wait for it to exit.
+    if graphical:
+        command = [os.environ["FOUNDATION_DIALOG_TERMINAL"], "--config=/dev/null",
+                   "--title=1Password browser helper — sudo", "--", *command]
+    subprocess.run(command, check=True, cwd="/")
+    if read_requirement(generation) != value:
+        raise ValueError("1Password requirement changed during installation")
+    check_host_requirements(generation)
+    return activation

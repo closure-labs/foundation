@@ -74,6 +74,10 @@ in
       ];
     }
     (lib.mkIf enabled {
+      # A declined prompt can activate the same package selection without
+      # linking browser manifests to a helper that was never installed.
+      specialisation.foundation-no-1password-browser.configuration.foundation.passwordManagers.enable =
+        lib.mkForce false;
       home.file.".mozilla/native-messaging-hosts/com.1password.1password.json".text =
         builtins.toJSON firefoxManifest;
       xdg.configFile = lib.genAttrs [

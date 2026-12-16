@@ -38,7 +38,7 @@ foundation home migrate --check
 foundation home migrate
 ```
 
-If the helpers are not installed, run `nix run github:closure-labs/foundation/main#home-migrate -- --check` first, then repeat without `--check` to migrate.
+Use the helper bundled with Finite to inherit the image's selected maintenance branch or release tag. For a standalone migration without an installed helper, run `nix run github:closure-labs/foundation/main#home-migrate -- --check` first, then repeat without `--check` to migrate to `main`.
 
 Migration adopts Foundation's dependency pins while preserving your profile, personal modules and unrelated additional inputs. Modified upstream modules, custom output functions, Git checkouts, symlink roots and conflicting personal `nixGL` inputs may require manual migration. Other retained input names that collide with Foundation's inputs (for example `flake-parts` or `import-tree`) also require the rename described below; migration does not rewrite personal module references.
 Personal native inputs that follow a Foundation dependency need an explicit
@@ -54,7 +54,9 @@ ownership or permissions in `/nix/store`.
 
 ## Move an older consumer onto main
 
-New consumers use `github:closure-labs/foundation/main`. The former `latest-release` branch is no longer advanced by this repository's publishing workflow. Existing lock files still identify immutable sources; retiring the publisher does not change those builds. A current Foundation staged updater migrates a supported `latest-release` declaration to `main` when you explicitly apply an eligible update. Older installed helpers may still use the old release-only discovery, so use the manual route below to adopt this behavior.
+Standalone consumers default to `github:closure-labs/foundation/main`. If your Finite configuration already imports Foundation and its `foundation.json` specifies `upstreamBranch`, follow [Repair an older Finite declaration](ACTIVATION.md#repair-an-older-finite-declaration) to stay on that maintenance branch. You do not need to run `home migrate`.
+
+The former `latest-release` branch is no longer advanced by this repository's publishing workflow. Existing lock files still identify immutable sources. The staged updater migrates a supported standalone `latest-release` declaration to `main` when you explicitly apply an eligible update. Older installed helpers may still use the old release-only discovery, so use the manual route below to adopt this behavior.
 
 To deliberately opt an existing tag or fixed-commit consumer into main tracking, change its Foundation URL in `flake.nix` to:
 
