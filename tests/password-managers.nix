@@ -27,8 +27,10 @@ let
       specialArgs = {
         inherit pkgs;
         inputs = foundation.lib.inputs;
+        name = "fixture";
       };
       modules = [
+        (foundation.lib.inputs.home-manager.outPath + "/modules/misc/specialisation.nix")
         {
           options = {
             home.packages = lib.mkOption {
@@ -42,6 +44,12 @@ let
             home.extraBuilderCommands = lib.mkOption {
               type = lib.types.lines;
               default = "";
+            };
+            # The real specialisation module needs a link target when
+            # composing the generation's builder commands.
+            home.activationPackage = lib.mkOption {
+              type = lib.types.package;
+              default = pkgs.hello;
             };
             xdg.configFile = lib.mkOption {
               type = lib.types.attrs;
@@ -67,6 +75,7 @@ let
     foundation.passwordManagers.onePassword.package = wrapped;
   };
   disabled = evaluate [ gui ] { foundation.passwordManagers.enable = false; };
+  standalone = selected.specialisation.foundation-no-1password-browser.configuration;
   allValid = c: builtins.all (a: a.assertion) c.assertions;
   fx =
     builtins.fromJSON
@@ -81,6 +90,16 @@ let
     absentNoManifests = absent.home.file == { } && absent.xdg.configFile == { };
     cliNoRequirement = cliOnly.foundation.passwordManagers.onePassword.requirement == null;
     disabledNoRequirement = disabled.foundation.passwordManagers.onePassword.requirement == null;
+    noUnusedVariant = builtins.all (c: c.specialisation == { }) [ absent cliOnly disabled ];
+    standaloneLinked =
+      lib.hasInfix "$out/specialisation/foundation-no-1password-browser"
+        selected.home.extraBuilderCommands;
+    standaloneRetainsApps = standalone.home.packages == selected.home.packages;
+    standaloneNoRequirement =
+      standalone.foundation.passwordManagers.onePassword.requirement == null
+      && !lib.hasInfix "foundation-password-managers.json" standalone.home.extraBuilderCommands;
+    standaloneNoManifests = standalone.home.file == { } && standalone.xdg.configFile == { };
+    standaloneNoRecursion = standalone.specialisation == { };
     plainDetected = plain.foundation.passwordManagers.onePassword.requirement != null;
     wrappedDetected = selected.foundation.passwordManagers.onePassword.requirement != null;
     ambiguousRejected = !allValid ambiguous;

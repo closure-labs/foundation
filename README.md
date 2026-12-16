@@ -10,7 +10,7 @@ Foundation manages your applications, shell and desktop settings with Nix Home M
 
 - **Composable profiles.** Combine Developer, Office and mail, and Support. Shared applications install once.
 - **Your own configuration.** Keep account details and selections in `profile.json`, with personal settings in `customize.nix` and `modules/local.nix`.
-- **Pinned, reviewable changes.** Build before activation, preview profile changes, and explicitly adopt reviewed `main` commits with configuration backups.
+- **Pinned, reviewable changes.** Preview profile changes, build before activation and back up your configuration when adopting an update.
 
 ## Start here
 
@@ -60,9 +60,9 @@ Use `foundation home --help` to list actions. Native apps such as `#home-update`
 
 ## Make it yours
 
-Nix 1Password GUI selections automatically declare provider-aware browser
-integration. The [password-manager guide](docs/PASSWORD-MANAGERS.md) explains
-the explicit administrator setup for the native helper and rollback behavior.
+When activating the 1Password desktop app, Foundation asks whether to
+[connect browser extensions](docs/PASSWORD-MANAGERS.md). **Yes** uses sudo
+to install the reviewed helper. **No** activates the app without it.
 
 ```sh
 foundation home apply --roles developer --capabilities image-editing,recording --preview
@@ -79,7 +79,9 @@ foundation home update --check
 foundation home update
 ```
 
-The first command checks for a newer eligible `main` commit. The second builds and activates that exact revision while preserving personal configuration. A new version tag is not required; the lock keeps builds reproducible until you explicitly update. See [Activation, updates and recovery](docs/ACTIVATION.md) for build limits, backups and direct Home Manager commands.
+Standalone installations follow `main` by default. A Finite image can select a maintenance branch such as `release-0.6`. The first command checks that branch without changing your files. The second resolves the branch again and builds and activates a revision that passed CI. Your lock keeps builds reproducible between updates. Explicit version tags stay pinned.
+
+See [Activation, updates and recovery](docs/ACTIVATION.md#update-foundation) for branch checks, older Finite installations and version selection.
 
 ## Camera troubleshooting
 
