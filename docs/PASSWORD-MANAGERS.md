@@ -12,47 +12,64 @@ user data directory used by Foundation's Ungoogled Chromium launcher. Each
 Home Manager generation can retain its versioned helper. Verify the connection
 in the browser with the vendor's trust checks enabled.
 
-## Host setup
+## Choose browser integration
 
-A Nix store executable cannot acquire setgid permissions through Home Manager.
-Foundation builds the pinned Nixpkgs native security wrapper, with its exact
-helper target compiled in, and emits `foundation-password-managers.json` beside
-the generation's activation entry. The requirement records the selected output,
-the real helper and wrapper paths, and their SHA-256 digests. The generation
-retains references to their closures. No privilege bits are set in the store.
+Select the desktop app in `foundation home configure` and choose **Build and
+apply**, or run `foundation home apply` for an existing selection. After the
+build, Foundation asks whether to install the browser helper when the exact
+version is missing. It shows the command, package and both SHA-256 hashes.
+Review these against the package and Foundation source you trust.
 
-Resolve the generation link with `readlink -f` first. On Finite, inspect that
-canonical immutable store JSON file with the OS-owned
-`/usr/libexec/finite/password-manager-setup inspect --requirement FILE`.
-After reviewing those exact artifacts, an administrator installs them using
-`install` with the requirement and the literal `--approve-package`,
-`--approve-helper-sha256`, and `--approve-wrapper-sha256` values printed by
-inspection. The requirement is a request, not authorization. Each changed
-helper/version needs another explicit privileged invocation.
+- **Yes** lets supported browser extensions use the desktop app to unlock
+  and fill passwords. This requires sudo. Foundation runs the displayed
+  command, checks the installed wrapper and continues the same activation.
+  In the Wayland configurator, a terminal opens for sudo. Enter your
+  administrator password only at the sudo prompt. Foundation never reads it.
+- **No** or pressing Enter selects a Home Manager specialisation with the
+  same apps and no Foundation 1Password browser manifests. It makes no
+  privileged changes. This decision applies to this activation. To skip
+  future prompts, set `foundation.passwordManagers.enable = false;` in
+  `customize.nix`. Remove that line to opt back in.
 
-Installation uses a root-owned versioned destination, group `onepassword`, and
-mode `2755`, with no setuid permission or user membership in that group. It
-retains Nix GC roots and the normal SELinux label. Home Manager leaves privileged
-installation and refresh to the host administrator.
+If authentication or verification fails, Foundation stops before switching
+the home generation. Retry in a terminal. Reselect any unsaved choices made
+in Configure. A later failure in Home Manager does not uninstall an already
+approved system helper. Activating again reuses a matching installation.
 
-Stock Silverblue, Bluefin and Bazzite need an equivalent administrator-owned
-helper at the versioned `hostPath` under `/var/lib/finite/password-managers/1password`
-recorded in the generation's requirement. The Finite installer at
-`/usr/libexec/finite/password-manager-setup` belongs to the Finite image.
-Without a host helper, use `foundation.passwordManagers.enable = false` in your
-personal configuration to keep the GUI package with Foundation's browser
-integration disabled. You can also select only `1password-cli`.
+A CLI-only selection, a disabled integration and an already verified helper
+need no prompt. Previews and build checks never install a helper. Unattended
+activation cannot request sudo. If it needs a missing helper, run an
+interactive apply first or disable the integration explicitly.
 
-The `onepassword` GID must be greater than 1000. The desktop app rejects lower
-identity groups even when the wrapper has correct ownership and setgid mode.
-Preparation rejects these groups before activation.
+On GNOME OS, use a supported native browser with its normal trust checks.
+For Firefox Nix, see [browser configuration](CONFIGURATION.md). Restart the
+app and browser after activation and confirm the extension can connect.
 
-Build-only checks do not install helpers. Preparation rejects an unmet or
-inconsistent requirement before running generation preparation or activation.
-Keep old helpers and their roots while any retained generation needs them.
-Use the installer's status and conservative removal checks when retiring one.
-Run removal while Home Manager operations are quiescent; concurrent activation
-and removal are not supported.
+## Administrator checks and rollback
+
+The Foundation command includes its own installer in the immutable Nix
+store. Use the packaged command from a trusted Foundation revision. A
+writable checkout cannot supply the privileged script. The home generation
+provides only the data in `foundation-password-managers.json`. Foundation
+checks this requirement before prompting, then sudo runs the installer with
+isolated Python imports and the exact package, helper hash and wrapper hash.
+Each new version requires fresh approval. There is no automatic upgrade
+of a privileged executable.
+
+The installer places the native wrapper at the versioned `hostPath` below
+`/var/lib/finite/password-managers/1password`. The file is owned by root
+with group `onepassword` and mode `2755`. The group must have a GID greater
+than 1000 and no users. Keep the Nix store permissions intact. On Dakota,
+the destination must support execution and setgid. The installer uses the
+installed daemon client and preserves the host's SELinux labeling requirements.
+
+For a manual check, use the exact immutable installer and requirement paths
+from the reviewed command. Replace `install` and the approval arguments
+with `status --requirement FILE`. Status requires no sudo. Keep older
+helpers and their garbage collection roots for rollback. When Home Manager
+is idle, an administrator can retire an unused version with the same installer,
+`remove --requirement FILE --approve-wrapper-sha256 HASH`. Removal refuses
+to invalidate retained generations or external roots.
 
 ## Adopting existing browser manifests
 

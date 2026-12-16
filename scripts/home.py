@@ -30,11 +30,15 @@ BUILD_TIMEOUT_SECONDS = 60 * 60
 MAIN_BRANCH = "main"
 MAIN_WORKFLOW = ".github/workflows/check.yml"
 RELEASE_WORKFLOW = ".github/workflows/release.yml"
-VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+NUMBER = r"(?:0|[1-9][0-9]*)"
+SERIES = rf"{NUMBER}\.{NUMBER}"
+VERSION = rf"{SERIES}\.{NUMBER}"
+RELEASE_BRANCH = re.compile("release-" + SERIES)
 RELEASE_TAG = re.compile(r"v" + VERSION)
 CORE = {"den", "gen", "devenv", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "home-manager", "determinate", "nix-flatpak", "nixGL"}
 EXCLUDED = {".git", ".jj", ".agents", ".aws", ".codex", ".direnv", ".devenv", "result"}
-REFERENCE = re.compile(r'^(\s*(?:inputs\.)?foundation\.url = ")github:closure-labs/foundation/(main|latest-release|[a-f0-9]{40}|v[0-9]+\.[0-9]+\.[0-9]+)(";)$', re.MULTILINE)
+REFERENCE = re.compile(r'^(\s*(?:inputs\.)?foundation\.url = ")github:closure-labs/foundation/'
+                       rf'(main|latest-release|{RELEASE_BRANCH.pattern}|[a-f0-9]{{40}}|{RELEASE_TAG.pattern})(";)$', re.MULTILINE)
 SOFTWARE_ATTRIBUTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_+'-]*(?:\.[A-Za-z0-9_][A-Za-z0-9_+'-]*)*")
 # Cross-provider matches require a known application ID, not a package display name.
 SOFTWARE_FLATPAKS = {
@@ -59,7 +63,7 @@ SOFTWARE_HOST_BINARIES = {
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from foundation_observations import timing, NixActivities, Resources, activation_observations
-from password_manager_requirements import check_host_requirements
+from password_manager_requirements import check_host_requirements, select_browser_helper
 
 
 def run(command, **kwargs):
@@ -312,6 +316,10 @@ def validate_metadata(info):
     if info.get("schema") != 1 or info.get("compatibility") != COMPATIBILITY:
         raise ValueError("Unsupported Foundation consumer compatibility version")
     version(info["version"])
+    if "upstreamBranch" in info and (
+            "releaseTag" in info or "upstreamRelease" in info
+            or info["upstreamBranch"] != "release-" + info["version"].rsplit(".", 1)[0]):
+        raise ValueError("Foundation release branch differs from its source version or conflicts with a tag")
     if not re.fullmatch(r"[a-f0-9]{40}", info.get("rev") or ""):
         raise ValueError("Foundation must be pinned to an immutable Git commit")
     if not re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", info.get("narHash") or ""):
@@ -422,7 +430,7 @@ EXTRAS
 
 def make_template(source, info, output, lock=None, extras=None, *, seed_state_version=True):
     validate_metadata(info)
-    reference = info.get("releaseTag", MAIN_BRANCH)
+    reference = info.get("releaseTag", info.get("upstreamBranch", MAIN_BRANCH))
     if "releaseTag" in info and reference != "v" + info["version"]:
         raise ValueError("Foundation release tag differs from its source version")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -756,7 +764,7 @@ def build(stage, *, normalize=True, update_foundation=False):
         command.insert(-1, "internal-json")
     if update_foundation:
         # nh refreshes the input before building. Pin evaluation to the reviewed
-        # lock even if main advances between qualification and that refresh.
+        # lock even if the branch advances between qualification and that refresh.
         reviewed = out_link.parent / "reviewed.lock"
         shutil.copyfile(stage / "flake.lock", reviewed)
         command.extend(["--update-input", "foundation", "--", "--reference-lock-file", str(reviewed)])
@@ -881,11 +889,11 @@ def require_main_ci(rev):
     return require_ci(rev)
 
 
-def require_ci(rev, tag=None):
+def require_ci(rev, tag=None, *, branch=MAIN_BRANCH):
     """No stale-success fallback: the latest canonical run/attempt must pass."""
     path, ref, gate = ((RELEASE_WORKFLOW, tag, "Release validation / CI gate")
-                       if tag else (MAIN_WORKFLOW, MAIN_BRANCH, "CI gate"))
-    selected_source = f"Foundation {tag}" if tag else "Latest Foundation main commit"
+                       if tag else (MAIN_WORKFLOW, branch, "CI gate"))
+    selected_source = f"Foundation {tag}" if tag else f"Latest Foundation {branch} commit"
     workflow = github_api("actions/workflows/" + path.rsplit("/", 1)[-1])
     if (type(workflow.get("id")) is not int or workflow["id"] <= 0
             or workflow.get("path") != path or workflow.get("state") != "active"):
@@ -929,20 +937,29 @@ def require_ci(rev, tag=None):
 
 
 def main_data():
-    # Resolve once; never evaluate/build a moving ref or accept cached main metadata.
-    ref = f"github:{REPOSITORY}/main"
+    return branch_data(MAIN_BRANCH)
+
+
+def branch_data(branch):
+    # Resolve once; never evaluate/build a moving ref or accept cached branch metadata.
+    if branch != MAIN_BRANCH and not RELEASE_BRANCH.fullmatch(branch):
+        raise ValueError("Invalid Foundation release branch")
+    ref = f"github:{REPOSITORY}/{branch}"
     resolved = json.loads(capture(["nix", "flake", "metadata", "--refresh", "--json", ref]))["locked"]
     if (resolved.get("type") != "github" or resolved.get("owner") != "closure-labs"
-            or resolved.get("repo") != "foundation"
+            or resolved.get("repo") != "foundation" or resolved.get("ref", branch) != branch
             or not re.fullmatch(r"[a-f0-9]{40}", resolved.get("rev") or "")
             or ("narHash" in resolved and (not isinstance(resolved["narHash"], str)
                 or not re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", resolved["narHash"])))
             or ("lastModified" in resolved and (type(resolved["lastModified"]) is not int
                 or resolved["lastModified"] < 0))):
-        raise ValueError("Main did not resolve to an immutable Foundation source")
+        raise ValueError(f"{branch} did not resolve to an immutable Foundation source")
     rev = resolved["rev"]
-    evidence = require_main_ci(rev)
-    info, lock = immutable_data(rev, resolved, MAIN_BRANCH)
+    evidence = require_main_ci(rev) if branch == MAIN_BRANCH else require_ci(rev, branch=branch)
+    info, lock = immutable_data(rev, resolved, branch)
+    if branch != MAIN_BRANCH:
+        info = {**info, "upstreamBranch": branch}
+        validate_metadata(info)
     return {**info, "upstreamCI": evidence}, lock
 
 
@@ -962,6 +979,9 @@ def immutable_data(rev, expected, reference):
             or any(key in expected and data.get(key) != expected[key]
                    for key in ("narHash", "lastModified"))):
         raise ValueError(f"Selected Foundation differs from the resolved {reference} source")
+    if (not isinstance(data.get("metadata"), dict)
+            or {"releaseTag", "upstreamRelease", "upstreamBranch", "upstreamCI"} & data["metadata"].keys()):
+        raise ValueError("Foundation source metadata cannot select its own update channel or CI evidence")
     info = {**data["metadata"], **{key: data[key] for key in ("rev", "narHash", "lastModified")}}
     validate_metadata(info)
     return info, data["lock"]
@@ -1013,6 +1033,8 @@ def revalidate_candidate(info):
         if release_selection(tag) != (info["rev"], info["upstreamRelease"]):
             raise ValueError("Foundation release changed during preparation; retry the update")
         current = require_ci(info["rev"], tag)
+    elif branch := info.get("upstreamBranch"):
+        current = require_ci(info["rev"], branch=branch)
     else:
         current = require_main_ci(info["rev"])
     if current != evidence:
@@ -1078,8 +1100,34 @@ def installed_info(root):
         expression = 'let f = builtins.getFlake ' + json.dumps(f"github:{REPOSITORY}/{source['rev']}") + '; in builtins.fromJSON (builtins.readFile (f.outPath + "/foundation.json"))'
         installed = json.loads(capture(["nix", "eval", "--json", "--expr", expression]))
     installed = {**installed, **provenance}
+    # Older Finite templates kept the delivery branch only in the exact
+    # source receipt while declaring main. New locks retain it independently
+    # even if a subsequent nh refresh invalidates that cached receipt.
+    original = foundation_node(root).get("original", {})
+    ref = original.get("ref")
+    if isinstance(ref, str) and ref.startswith("release-"):
+        if original != foundation_reference(ref) or installed.get("upstreamBranch", ref) != ref:
+            raise ValueError("Locked Foundation release branch disagrees with the source receipt")
+        installed["upstreamBranch"] = ref
     validate_metadata(installed)
     return installed
+
+
+def delivery_data(info):
+    if "upstreamBranch" in info:
+        return branch_data(info["upstreamBranch"])
+    return main_data()
+
+
+def migration_data():
+    # Before a personal lock exists, use the image's template policy.
+    metadata = os.environ.get("FINITE_FOUNDATION_METADATA")
+    info = read_json(metadata) if metadata else {}
+    if "upstreamBranch" in info or "releaseTag" in info:
+        validate_metadata(info)
+    if "releaseTag" in info:
+        return release_data(info["releaseTag"])
+    return delivery_data(info)
 
 
 def available(root, selected_release=None):
@@ -1091,22 +1139,26 @@ def available(root, selected_release=None):
     current_tag = locked_release_tag(root)
     if current_tag and selected_release is None:
         return installed, None, None
-    info, lock = release_data(selected_release) if selected_release is not None else main_data()
+    info, lock = release_data(selected_release) if selected_release is not None else delivery_data(installed)
     if current_tag and current_tag == selected_release and info["rev"] != installed["rev"]:
         raise ValueError(f"Locked Foundation {current_tag} differs from its published release revision")
     if info["rev"] == installed["rev"]:
         if info["narHash"] != installed["narHash"]:
             raise ValueError("Foundation content hash changed for the installed revision")
-        if selected_release is None or selected_release == current_tag:
+        # An explicit update can repair the legacy main declaration even
+        # when the release branch still points at the shipped commit.
+        repair = ("upstreamBranch" in installed
+                  and foundation_node(root).get("original") == foundation_reference(MAIN_BRANCH))
+        if (selected_release is None and not repair) or (current_tag and selected_release == current_tag):
             return installed, None, None
         return installed, info, lock
-    candidate = selected_release or "main"
+    candidate = selected_release or installed.get("upstreamBranch", MAIN_BRANCH)
     if version(info["version"]) < version(installed["version"]):
         raise ValueError(f"Foundation {candidate} would downgrade the installed version")
     if selected_release is None:
         comparison = github_api(f"compare/{installed['rev']}...{info['rev']}")
         if comparison.get("status") != "ahead" or comparison.get("merge_base_commit", {}).get("sha") != installed["rev"]:
-            raise ValueError("Foundation main is not a forward update of the installed revision; review manually")
+            raise ValueError(f"Foundation {candidate} is not a forward update of the installed revision; review manually")
     return installed, info, lock
 
 
@@ -1122,9 +1174,12 @@ def update(root, check=False, selected_release=None):
                 print(f"Foundation is pinned to {tag} ({installed['rev'][:12]}). "
                       "Use foundation home update --version vX.Y.Z to select a release.")
             else:
-                print(f"Foundation {installed['version']} is current")
+                channel = f" on {installed['upstreamBranch']}" if "upstreamBranch" in installed else ""
+                print(f"Foundation {installed['version']} is current{channel}")
             return
         target = info.get("releaseTag", info["version"])
+        if "upstreamBranch" in info:
+            target += " on " + info["upstreamBranch"]
         print(f"Foundation {installed['version']} ({installed['rev'][:12]}) -> {target} ({info['rev'][:12]})")
         if check:
             return
@@ -1135,10 +1190,13 @@ def update(root, check=False, selected_release=None):
             text = (stage / "flake.nix").read_text()
             matches = list(REFERENCE.finditer(text))
             current_tag = locked_release_tag(root)
-            if len(matches) != 1 or matches[0][2] not in (MAIN_BRANCH, "latest-release", installed["rev"], current_tag):
+            current_branch = installed.get("upstreamBranch")
+            if len(matches) != 1 or matches[0][2] not in (MAIN_BRANCH, "latest-release", installed["rev"], current_tag, current_branch):
                 raise ValueError("The Foundation input was customized; update it manually")
-            tracking = matches[0][2] in (MAIN_BRANCH, "latest-release")
-            reference = info.get("releaseTag", MAIN_BRANCH if tracking else info["rev"])
+            if current_branch and foundation_node(root).get("original") != foundation_reference(matches[0][2]):
+                raise ValueError("The Foundation input differs from its locked release branch; review manually")
+            tracking = matches[0][2] in (MAIN_BRANCH, "latest-release", current_branch)
+            reference = info.get("releaseTag", info.get("upstreamBranch", MAIN_BRANCH) if tracking else info["rev"])
             text = REFERENCE.sub(lambda m: m[1] + f"github:{REPOSITORY}/{reference}" + m[3], text)
             (stage / "flake.nix").write_text(text)
             # Resolve only Foundation for validation before nh can build.
@@ -1158,6 +1216,7 @@ def update(root, check=False, selected_release=None):
             write_json(stage / "finite-template.json", {"schema": 1, "generator": "finite-home-init", "version": info["version"]})
             activation = build(stage, update_foundation=True)
             revalidate_candidate(info)
+            activation = select_browser_helper(activation)
             prepare_generation(activation)
             revalidate_candidate(info)
             commit_stage(root, stage, original, activation)
@@ -1204,6 +1263,7 @@ def migrate(root, info, lock, check=False):
             activation = build(stage)
             if not check:
                 revalidate_candidate(info)
+                activation = select_browser_helper(activation)
                 prepare_generation(activation)
                 revalidate_candidate(info)
                 commit_stage(root, stage, original, activation, replace_tree=True)
@@ -1235,6 +1295,7 @@ def initialize(root, profile_path, check=False):
             write_staged_profile(stage, profile)
             activation = build(stage)
             if not check:
+                activation = select_browser_helper(activation)
                 prepare_generation(activation)
                 commit_stage(root, stage, None, activation)
 
@@ -1275,6 +1336,7 @@ def apply(root, roles=None, packages=None, check=False, capabilities=None, previ
             if tree_digest(root) != original or profile_hash(root) != raw_hash:
                 raise ValueError("Configuration changed during the build; nothing installed")
             if not check:
+                activation = select_browser_helper(activation, configure=approve_preview is not None)
                 prepare_generation(activation)
                 commit_stage(root, stage, original, activation, expected_profile_hash=raw_hash)
 
@@ -1451,6 +1513,7 @@ def edit_software(root, action, name, *, check=False, catalog_source=None):
             if tree_digest(root) != original or profile_hash(root) != raw_hash:
                 raise ValueError("Configuration changed during the build; nothing installed")
             if not check:
+                activation = select_browser_helper(activation)
                 prepare_generation(activation)
                 commit_stage(root, stage, original, activation, expected_profile_hash=raw_hash, profile_only=True)
 
@@ -1465,7 +1528,12 @@ def status(root, machine=False, notify=False, review=False):
     result = {"migration_required": False, "installed_version": installed["version"], "installed_rev": installed["rev"],
               "update_available": candidate is not None, "available_version": candidate["version"] if candidate else None,
               "available_rev": candidate["rev"] if candidate else None}
-    text = f"Installed Foundation: {installed['version']}\n" + (f"Available Foundation: {candidate['version']} ({candidate['rev'][:12]})\nRun ujust update or foundation home update to build and apply it." if candidate else "No newer qualified Foundation main revision is available.")
+    branch = installed.get("upstreamBranch", MAIN_BRANCH)
+    channel = f" on {branch}" if branch != MAIN_BRANCH else ""
+    text = f"Installed Foundation: {installed['version']}\n" + (
+        f"Available Foundation: {candidate['version']} ({candidate['rev'][:12]}){channel}\n"
+        "Run ujust update or foundation home update to build and apply it." if candidate
+        else f"No newer qualified Foundation {branch} revision is available.")
     if local_foundation_source(foundation_source(root)):
         result.update(source="local-git", update_policy="manual-pin")
         text = (f"Installed Foundation: {installed['version']} ({installed['rev'][:12]})\n"
@@ -1475,6 +1543,8 @@ def status(root, machine=False, notify=False, review=False):
         result.update(source="github-release", update_policy="explicit-release", release_tag=tag)
         text = (f"Installed Foundation: {tag} ({installed['rev'][:12]})\n"
                 "Use foundation home update --version vX.Y.Z to select a release.")
+    elif branch != MAIN_BRANCH:
+        result.update(source="github-branch", update_policy="release-branch", upstream_branch=branch)
     print(json.dumps(result) if machine else text)
     if notify and candidate:
         state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "foundation"
@@ -1588,7 +1658,7 @@ def main():
             update(root, args.check, args.version)
         elif args.command == "migrate":
             require_helper_schema(read_json(root / "profile.json"))
-            info, lock = main_data()
+            info, lock = migration_data()
             migrate(root, info, lock, args.check)
         elif args.command == "init":
             initialize(root, args.profile, args.check)

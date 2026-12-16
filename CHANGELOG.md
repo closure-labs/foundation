@@ -6,6 +6,9 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Offer optional 1Password browser integration before activation. Approve the exact helper with sudo or keep the desktop app without its browser integration. The installer now comes from the Foundation flake.
+- Follow the maintenance branch in Finite's delivery metadata, including `release-0.6`, for update checks and activation. Repair older generated `main` references on explicit update.
+
 - Check AppArmor status during activation on GNOME OS-based Bluefin. Image builders can reuse Dakota's boot argument and first-boot loader setup and verify the expected vendor profiles.
 
 - Include LazySSH in Developer and Support profiles and LazyGit in Developer profiles.

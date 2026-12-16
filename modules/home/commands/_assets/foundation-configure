@@ -91,4 +91,4 @@ fi
 jq -r '.summary' <<<"$preview" >"$work/preview.txt"
 zenity --text-info --title='Review profile changes' --filename="$work/preview.txt" \
   --width=760 --height=560 --ok-label='Build and apply' --cancel-label='Cancel' || exit 0
-foundation-home-apply "${change[@]}" --approve-preview "$(jq -r '.approvalToken' <<<"$preview")"
+FOUNDATION_CONFIGURE_DIALOG=1 foundation-home-apply "${change[@]}" --approve-preview "$(jq -r '.approvalToken' <<<"$preview")"
