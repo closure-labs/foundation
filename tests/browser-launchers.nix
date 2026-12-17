@@ -10,7 +10,11 @@ let
   companion = config: config.foundation.firefox.enableNativeCompanion;
   id = "ungoogled-chromium";
   entry = selected.xdg.desktopEntries.${id};
-  wrapper = pkgs.lib.findFirst (p: (p.name or "") == id) null selected.home.packages;
+  wrapperFor = config: pkgs.lib.findFirst (p: (p.name or "") == id) null config.home.packages;
+  wrapper = wrapperFor selected;
+  chromium = enabled: wrapperFor (dakota [ id ] [ {
+    foundation.ungoogledChromium.useXWayland = enabled;
+  } ]);
 in
 assert companion selected;
 assert selected.programs.firefox.package == null;
@@ -18,6 +22,8 @@ assert builtins.any (p: (p.name or "") == "firefox-nix") selected.home.packages;
 assert !(companion (dakota [ ] [ ]));
 assert !(companion (dakota [ "firefox" ] [ { foundation.firefox.enableNativeCompanion = false; } ]));
 assert !(companion (configFor "finite" [ "firefox" ] [ ]));
+assert pkgs.lib.hasInfix "--ozone-platform=x11" (chromium true).text;
+assert !(pkgs.lib.hasInfix "--ozone-platform=x11" (chromium false).text);
 assert entry.settings.StartupWMClass == id;
 assert entry.exec == "${pkgs.lib.getExe wrapper} %U";
 assert pkgs.lib.hasInfix "--class=${id} " wrapper.text;
