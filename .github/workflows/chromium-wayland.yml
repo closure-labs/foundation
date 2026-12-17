@@ -1,0 +1,78 @@
+name: Check 1Password clipboard fix for Chromium
+on:
+  schedule:
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: chromium-wayland-review
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'closure-labs/foundation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check whether arboard has merged the clipboard fix
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=modules/apps/ungoogled-chromium/_home.nix
+          grep -Fq 'default = true; # 1Password/arboard#261' "$file" || exit 0
+          merged=$(gh api repos/1Password/arboard/pulls/261 --jq '.merged')
+          case "$merged" in
+            false) echo 'Waiting for 1Password/arboard#261 to merge'; exit 0 ;;
+            true) ;;
+            *) echo 'Unexpected upstream response' >&2; exit 1 ;;
+          esac
+          # Respect a maintainer closing the proposal without merging it.
+          prior=$(gh pr list --state all --base main --head decider/chromium-wayland-261 --limit 1 --json number --jq 'length')
+          if [[ "$prior" != 0 ]]; then exit 0; fi
+          sed -i 's/default = true; # 1Password\/arboard#261/default = false; # 1Password\/arboard#261/' "$file"
+          git diff --exit-code --quiet -- "$file" && exit 1
+          echo 'propose=true' >> "$GITHUB_OUTPUT"
+      - name: Create repository-scoped Decider token
+        if: steps.check.outputs.propose == 'true'
+        id: decider
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DECIDER_CLIENT }}
+          private-key: ${{ secrets.DECIDER_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Verify Decider identity
+        if: steps.check.outputs.propose == 'true'
+        env:
+          APP_SLUG: ${{ steps.decider.outputs.app-slug }}
+          EXPECTED_BOT: ${{ vars.DECIDER_BOT_LOGIN }}
+        run: |
+          test -n "$EXPECTED_BOT"
+          test "${APP_SLUG}[bot]" = "$EXPECTED_BOT"
+      - name: Propose a native Wayland retest
+        if: steps.check.outputs.propose == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
+        with:
+          token: ${{ steps.decider.outputs.token }}
+          base: main
+          branch: decider/chromium-wayland-261
+          add-paths: modules/apps/ungoogled-chromium/_home.nix
+          draft: true
+          title: Restore native Wayland for Ungoogled Chromium
+          commit-message: Restore native Wayland for Ungoogled Chromium
+          body: |
+            [The clipboard fix](https://github.com/1Password/arboard/pull/261) merged upstream.
+            Confirm the pinned 1Password release includes the fix before merging.
+            Fully restart Ungoogled Chromium on GNOME Wayland, verify its native backend,
+            paste a harmless item title from 1Password and check cursor size.
+            Update the configuration guide and changelog after validation.
