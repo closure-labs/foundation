@@ -110,6 +110,15 @@ native Wayland when a Wayland socket is available. An explicit
 `--ozone-platform=x11` selects X11 for a particular launch. An empty
 `NIXOS_OZONE_WL` disables Foundation's Wayland preference for ChatGPT as well.
 
+## Ungoogled Chromium and 1Password
+
+Foundation uses XWayland for Ungoogled Chromium when `DISPLAY` is available.
+This works around a [clipboard format mismatch](https://github.com/1Password/arboard/pull/261).
+To try native Wayland again, set `foundation.ungoogledChromium.useXWayland = false;`
+in `customize.nix`, apply the profile, then fully quit and reopen the browser.
+Test paste with a harmless item title. An upstream library merge can precede
+the 1Password desktop release that ships the fix.
+
 ## Firefox Nix alongside Dakota’s Firefox
 
 On Dakota, select **Firefox** in Foundation Configure and apply the profile to
