@@ -46,6 +46,17 @@ The [shared helper](../modules/profiles/composition/_application.nix) registers 
 
 During the profile build, [the launcher check](../modules/providers/graphics/_launchers.nix) preserves existing desktop IDs, user overrides and separate suite applications. It repairs missing fields or generates a missing launcher using the installed package and Xinux's pinned AppStream catalog. The last resort is GNOME's generic application icon. Software Center selections need a desktop entry or a matching desktop component. Host and Flatpak applications supply their own entries.
 
+For a custom launcher, derive the desktop filename and toolkit-specific window identity from one ID. For example, Ungoogled Chromium uses that ID for both `--class` and `StartupWMClass`. Keep upstream IDs for other toolkits. An X11 class can legitimately differ from a Wayland ID.
+
+Check the actual Wayland ID in a graphical session after changing a wrapper or updating a package. Start a fresh instance with its desktop command and close it after the main window appears. For example, from the repository root run
+
+```sh
+WAYLAND_DEBUG=client ungoogled-chromium --user-data-dir="$(mktemp -d)" about:blank 2>&1 |
+  python3 tests/check-wayland-id.py ~/.nix-profile/share/applications/ungoogled-chromium.desktop
+```
+
+The check compares every reported ID with the filename and fails if none appear. Inspect multiple IDs individually for suites or helper windows. An existing process, D-Bus activation or XWayland can bypass the trace. The profile build cannot observe window IDs.
+
 ## Change an input
 
 Declare source pins in `.tack/pins.toml`. Run
