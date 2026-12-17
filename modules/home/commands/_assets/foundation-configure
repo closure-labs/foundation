@@ -6,8 +6,19 @@ case "${1:-}" in
   *) echo 'usage: foundation home configure' >&2; exit 2 ;;
 esac
 
+editor() {
+  FOUNDATION_CONFIGURE_DIALOG=1 foundation-home-apply "$@"
+}
+
 # The helper resolves the consumer's locked source; packaged catalogs can be stale.
-context=$(foundation-home-apply --editor-context)
+context=$(editor --editor-context) || {
+  status=$?
+  if [[ $status == 75 ]]; then
+    zenity --info --title='Foundation is busy' \
+      --text='Another operation is setting up or updating your profile. On first sign-in, downloading and building apps can take several minutes. Keep this session open. When setup finishes, use the configuration window if it opens, or run foundation home configure again.' || :
+  fi
+  exit "$status"
+}
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 if ! jq -e '
@@ -82,13 +93,37 @@ capabilities=$(zenity --list --checklist \
   --column='Use' --column='Category' --column='Capability' --column='Applications' --column='id' \
   --hide-column=5 --print-column=5 --separator=, "${rows[@]}") || exit 0
 change=(--roles "$roles" --packages "$packages" --capabilities "$capabilities")
-preview=$(foundation-home-apply "${change[@]}" --preview)
-if ! jq -e '.schema == 1 and .preview.status == "preview" and .preview.activationAllowed == false and
-  (.summary | type == "string") and (.approvalToken | type == "string" and test("^[a-f0-9]{64}$"))' <<<"$preview" >/dev/null; then
-  jq -r '.preview.reason // "Unable to preview this profile change."' <<<"$preview" >&2
-  exit 2
-fi
-jq -r '.summary' <<<"$preview" >"$work/preview.txt"
-zenity --text-info --title='Review profile changes' --filename="$work/preview.txt" \
-  --width=760 --height=560 --ok-label='Build and apply' --cancel-label='Cancel' || exit 0
-FOUNDATION_CONFIGURE_DIALOG=1 foundation-home-apply "${change[@]}" --approve-preview "$(jq -r '.approvalToken' <<<"$preview")"
+while true; do
+  if preview=$(editor "${change[@]}" --preview); then
+    if ! jq -e '.schema == 1 and .preview.status == "preview" and .preview.activationAllowed == false and
+      (.summary | type == "string") and (.approvalToken | type == "string" and test("^[a-f0-9]{64}$"))' <<<"$preview" >/dev/null; then
+      jq -r '.preview.reason // "Unable to preview this profile change."' <<<"$preview" >&2
+      exit 2
+    fi
+    jq -r '.summary' <<<"$preview" >"$work/preview.txt"
+    zenity --text-info --title='Review profile changes' --filename="$work/preview.txt" \
+      --width=760 --height=560 --ok-label='Build and apply' --cancel-label='Cancel' || exit 0
+    if editor "${change[@]}" --approve-preview "$(jq -r '.approvalToken' <<<"$preview")"; then
+      zenity --info --title='Foundation is ready' \
+        --text='Your profile is active. If new applications are missing, sign out and back in.' || :
+      exit 0
+    else
+      status=$?
+    fi
+  else
+    status=$?
+  fi
+  # Only offer another review before activation. Never reuse a previous approval.
+  case "$status" in
+    75) reason='Your profile changed or another operation is still running. Wait for setup to finish before reviewing again.' ;;
+    69) reason='A download failed while building your profile. Nothing was activated. Check your connection and the download error in your terminal or user journal before reviewing again.' ;;
+    *)
+      zenity --error --title='Foundation could not finish setup' \
+        --text='Check the terminal where you started Foundation. If the window opened automatically, check the user journal with journalctl --user -b.' || :
+      exit "$status"
+      ;;
+  esac
+  zenity --question --default-cancel --title='Review your choices again' \
+    --text="$reason Your choices are waiting in this window. Cancelling discards them." \
+    --ok-label='Review again' --cancel-label='Discard choices' || exit "$status"
+done

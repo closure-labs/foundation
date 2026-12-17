@@ -150,26 +150,38 @@ class SelectorTests(unittest.TestCase):
             mock.write_text(f"#!{sys.executable}\n" + '''import json, os, sys
 from pathlib import Path
 name = Path(sys.argv[0]).name
+if name == "foundation-home-apply" and os.environ.get("FOUNDATION_CONFIGURE_DIALOG") != "1":
+    sys.exit(3)
 if name == "foundation-home-apply" and "--editor-context" in sys.argv:
+    if os.environ.get("SELECTOR_BUSY") == "context":
+        sys.exit(75)
     value = json.loads(Path(os.environ["FINITE_HOME_PROFILE_PATH"]).read_text())
     catalog = json.loads(Path(os.environ["FINITE_FOUNDATION_CATALOG"]).read_text())
     print(json.dumps({"schema": 1, "profile": value, "catalog": catalog}))
     sys.exit(0)
 with Path(os.environ["SELECTOR_LOG"]).open("a") as stream:
     stream.write(json.dumps([name, *sys.argv[1:]]) + "\\n")
+retry = Path(os.environ["SELECTOR_LOG"]).with_suffix(".retried")
+if name == "zenity" and "--question" in sys.argv:
+    sys.exit(0 if os.environ.get("SELECTOR_RETRY") == "yes" else 1)
 if name == "zenity":
     stage = ("packages" if "--title=Configure Foundation packages" in sys.argv else
              "capabilities" if "--title=Additional capabilities" in sys.argv else
              "review" if "--text-info" in sys.argv else "roles")
-    if os.environ.get("SELECTOR_CANCEL") == stage:
+    if os.environ.get("SELECTOR_CANCEL") == stage or (
+            stage == "review" and retry.exists() and os.environ.get("SELECTOR_CANCEL") == "second-review"):
         sys.exit(1)
     if stage != "review":
         print(os.environ.get("SELECTOR_PACKAGES", "jj,uv") if stage == "packages" else
               os.environ.get("SELECTOR_CAPABILITIES", "recording") if stage == "capabilities" else
               os.environ.get("SELECTOR_ROLES", "developer,support"))
+elif not retry.exists() and os.environ.get("SELECTOR_BUSY") == ("preview" if "--preview" in sys.argv else "approve"):
+    retry.touch()
+    sys.exit(75)
 elif "--preview" in sys.argv:
     print(json.dumps({"schema": 1, "preview": {"status": "preview", "activationAllowed": False},
-                      "summary": "Review app and provider changes. Existing Flatpaks and data are kept.", "approvalToken": "a" * 64}))
+                      "summary": "Review app and provider changes. Existing Flatpaks and data are kept.",
+                      "approvalToken": ("b" if retry.exists() else "a") * 64}))
 else:
     sys.exit(int(os.environ.get("SELECTOR_APPLY_STATUS", "0")))
 ''')
@@ -181,7 +193,7 @@ else:
     def run_selector(self, *arguments, **overrides):
         before = self.profile.read_bytes()
         result = subprocess.run(["bash", str(ROOT / "modules/home/commands/_assets/foundation-configure"), *arguments],
-                                env={**self.env, **overrides}, text=True, capture_output=True)
+                                env={**self.env, **overrides}, text=True, capture_output=True, timeout=20)
         self.assertEqual(self.profile.read_bytes(), before)
         events = [json.loads(x) for x in self.log.read_text().splitlines()] if self.log.exists() else []
         return result, events
@@ -189,7 +201,7 @@ else:
     def test_accept_preserves_ids_checked_state_and_single_apply(self):
         result, events = self.run_selector(SELECTOR_PACKAGES="firefox,jj,uv")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([x[0] for x in events], ["zenity", "zenity", "zenity", "foundation-home-apply", "zenity", "foundation-home-apply"])
+        self.assertEqual([x[0] for x in events], ["zenity", "zenity", "zenity", "foundation-home-apply", "zenity", "foundation-home-apply", "zenity"])
         roles = events[0]
         self.assertIn("--hide-column=3", roles)
         self.assertIn("--print-column=3", roles)
@@ -214,7 +226,8 @@ else:
                          + ["Desktop and browsers"] * 2 + ["Communication"] * 2
                          + ["Security"] * 2 + ["AI"] * 5)
         self.assertEqual(rows[0::5], ["TRUE" if package == "uv" else "FALSE" for package in ids])
-        self.assertEqual(events[-1], ["foundation-home-apply", "--roles", "developer,support", "--packages", "firefox,jj,uv", "--capabilities", "recording", "--approve-preview", "a" * 64])
+        self.assertIn("--info", events[-1])
+        self.assertEqual(events[-2], ["foundation-home-apply", "--roles", "developer,support", "--packages", "firefox,jj,uv", "--capabilities", "recording", "--approve-preview", "a" * 64])
 
     def test_cancel_either_dialog_never_applies(self):
         for stage, count in (("roles", 1), ("packages", 2)):
@@ -227,12 +240,50 @@ else:
     def test_empty_selections_are_passed_as_empty_arguments(self):
         result, events = self.run_selector(SELECTOR_ROLES="", SELECTOR_PACKAGES="")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(events[-1], ["foundation-home-apply", "--roles", "", "--packages", "", "--capabilities", "recording", "--approve-preview", "a" * 64])
+        self.assertIn("--info", events[-1])
+        self.assertEqual(events[-2], ["foundation-home-apply", "--roles", "", "--packages", "", "--capabilities", "recording", "--approve-preview", "a" * 64])
 
     def test_apply_failure_propagates(self):
         result, events = self.run_selector(SELECTOR_APPLY_STATUS="7")
         self.assertEqual(result.returncode, 7)
+        self.assertIn("--error", events[-1])
         self.assertEqual(sum(x[0] == "foundation-home-apply" for x in events), 2)
+
+    def test_busy_at_start_explains_first_login_before_any_picker(self):
+        result, events = self.run_selector(SELECTOR_BUSY="context")
+        self.assertEqual(result.returncode, 75)
+        self.assertEqual(len(events), 1)
+        self.assertIn("--info", events[0])
+        self.assertIn("first sign-in", " ".join(events[0]))
+
+    def test_busy_at_apply_keeps_choices_but_demands_new_review(self):
+        result, events = self.run_selector(SELECTOR_BUSY="approve", SELECTOR_RETRY="yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sum("--list" in x for x in events), 3)
+        self.assertIn("--question", events[6])
+        self.assertEqual(events[3], events[7])
+        self.assertIn("--text-info", events[8])
+        self.assertEqual(events[5][-1], "a" * 64)
+        self.assertEqual(events[9], events[5][:-1] + ["b" * 64])
+
+    def test_discard_after_busy_preview_never_applies(self):
+        result, events = self.run_selector(SELECTOR_BUSY="preview")
+        self.assertEqual(result.returncode, 75, result.stderr)
+        self.assertIn("--question", events[-1])
+        self.assertFalse(any("--approve-preview" in event for event in events))
+
+    def test_download_failure_offers_review_without_retrying(self):
+        result, events = self.run_selector(SELECTOR_APPLY_STATUS="69")
+        self.assertEqual(result.returncode, 69)
+        self.assertIn("--question", events[-1])
+        self.assertIn("download failed", " ".join(events[-1]))
+        self.assertEqual(sum("--approve-preview" in event for event in events), 1)
+
+    def test_cancel_new_review_never_retries_apply(self):
+        result, events = self.run_selector(SELECTOR_BUSY="approve", SELECTOR_RETRY="yes", SELECTOR_CANCEL="second-review")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--text-info", events[-1])
+        self.assertEqual(sum("--approve-preview" in event for event in events), 1)
 
     def test_rows_come_from_catalog_including_unclassified_custom_roles(self):
         catalog = copy.deepcopy(self.catalog)
@@ -303,7 +354,7 @@ else:
         self.assertEqual(checked["office"], "FALSE")
         self.assertNotIn("desktop-tools", checked)
         self.assertEqual(checked["recording"], "TRUE")
-        preview, review, applied = events[3:]
+        preview, review, applied = events[3:-1]
         expected = ["foundation-home-apply", "--roles", "productivity,support", "--packages", "jj,uv", "--capabilities", "recording,notes"]
         self.assertEqual(preview, expected + ["--preview"])
         self.assertIn("--text-info", review)
