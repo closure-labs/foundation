@@ -466,14 +466,39 @@ def tree_digest(root):
     return digest.hexdigest()
 
 
+class EditorConflict(ValueError):
+    """The editor can offer a new review without repeating a build or activation."""
+
+
+class EditorDownloadFailure(ValueError):
+    """A reviewed build failed before any activation or helper installation."""
+
+
+def lock_now(fd, mode):
+    try:
+        fcntl.flock(fd, mode | fcntl.LOCK_NB)
+    except BlockingIOError as error:
+        raise EditorConflict("Another Foundation configuration operation is running") from error
+
+
+def check_editor_available(root):
+    # Admission hint only. Never create a file for a preview or hold a lock
+    # across a dialog. Apply still takes the exclusive lock and verifies the token.
+    try:
+        fd = os.open(root.parent / ".foundation.lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return
+    try:
+        lock_now(fd, fcntl.LOCK_SH)
+    finally:
+        os.close(fd)
+
+
 @contextlib.contextmanager
 def locked(root):
     root.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (root.parent / ".foundation.lock").open("a") as stream:
-        try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise ValueError("Another Foundation configuration operation is running") from error
+        lock_now(stream, fcntl.LOCK_EX)
         yield
 
 
@@ -737,7 +762,7 @@ def read_editor(root, *, preview=False, roles=None, packages=None, capabilities=
             data = editor_target(stage, schema)
             result = {"schema": 1, "profile": data["profile"], "catalog": data["editorCatalog"]}
         if tree_digest(root) != original or profile_hash(root) != raw_hash:
-            raise ValueError("Configuration changed while reading the editor; try again")
+            raise EditorConflict("Configuration changed while reading the editor; try again")
         return result
 
 
@@ -1300,6 +1325,34 @@ def initialize(root, profile_path, check=False):
                 commit_stage(root, stage, None, activation)
 
 
+@contextlib.contextmanager
+def configure_progress(enabled, message):
+    """Report a phase without piping build output or tying the transaction to a window."""
+    zenity = os.environ.get("FOUNDATION_DIALOG_ZENITY")
+    if not (enabled and zenity and os.environ.get("FOUNDATION_CONFIGURE_DIALOG") == "1"):
+        yield
+        return
+    try:
+        progress = subprocess.Popen(
+            [zenity, "--progress", "--pulsate", "--auto-close", "--no-cancel", "--no-markup",
+             "--title=Configure Foundation", "--text=" + message],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+    except OSError:
+        yield
+        return
+    try:
+        yield
+    finally:
+        # EOF ends pulsate mode. A closed or unresponsive dialog must not
+        # cancel an activation, hide a build error or keep the lock forever.
+        progress.stdin.close()
+        try:
+            progress.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            progress.kill()
+            progress.wait()
+
+
 def apply(root, roles=None, packages=None, check=False, capabilities=None, preview=False, approve_preview=None):
     require_helper_schema(read_json(root / "profile.json"))
     if preview:
@@ -1327,18 +1380,28 @@ def apply(root, roles=None, packages=None, check=False, capabilities=None, previ
                 if result["preview"]["status"] == "blocked":
                     raise ValueError(result["preview"]["reason"])
                 if approve_preview is not None and approve_preview != result["approvalToken"]:
-                    raise ValueError("Preview is stale or selections changed; request a fresh --preview")
+                    raise EditorConflict("Preview is stale or selections changed; request a fresh --preview")
                 profile = result["preview"]["candidate"]
             if tree_digest(root) != original or profile_hash(root) != raw_hash:
-                raise ValueError("Configuration changed while preparing the profile; nothing built")
+                raise EditorConflict("Configuration changed while preparing the profile; nothing built")
             write_staged_profile(stage, profile)
-            activation = build(stage)
+            configure = approve_preview is not None
+            with configure_progress(configure, "Building your profile. Downloading and compiling apps can take several minutes. "
+                                    "Keep this session open. If you started in a terminal, check it for any 1Password prompt."):
+                try:
+                    activation = build(stage)
+                except subprocess.CalledProcessError as error:
+                    if (configure and os.environ.get("FOUNDATION_CONFIGURE_DIALOG") == "1"
+                            and isinstance(error.stderr, str) and re.search(r"error:\s+unable to download\b", error.stderr, re.I)):
+                        raise EditorDownloadFailure("Download failed during the build. Nothing was activated.") from error
+                    raise
             if tree_digest(root) != original or profile_hash(root) != raw_hash:
                 raise ValueError("Configuration changed during the build; nothing installed")
             if not check:
-                activation = select_browser_helper(activation, configure=approve_preview is not None)
-                prepare_generation(activation)
-                commit_stage(root, stage, original, activation, expected_profile_hash=raw_hash)
+                activation = select_browser_helper(activation, configure=configure)
+                with configure_progress(configure, "Activating your profile. Keep this session open until setup finishes."):
+                    prepare_generation(activation)
+                    commit_stage(root, stage, original, activation, expected_profile_hash=raw_hash)
 
 
 def valid_software_attribute(name):
@@ -1638,6 +1701,7 @@ def main():
         operation.add_argument("--catalog-source", help="Require a specific locked Nixpkgs source path")
         operation.add_argument("--check", action="store_true", help="Build the candidate generation without activating")
     args = parser.parse_args()
+    dialog = args.command == "apply" and os.environ.get("FOUNDATION_CONFIGURE_DIALOG") == "1"
     try:
         if args.command == "profile":
             payload = json.dumps(generate_profile(args), indent=2, sort_keys=True) + "\n"
@@ -1663,6 +1727,8 @@ def main():
         elif args.command == "init":
             initialize(root, args.profile, args.check)
         elif args.command == "apply":
+            if dialog and (args.editor_context or args.preview):
+                check_editor_available(root)
             if args.editor_context:
                 if args.roles is not None or args.packages is not None or args.capabilities is not None or args.approve_preview or args.check:
                     raise ValueError("--editor-context cannot be combined with selection or apply options")
@@ -1687,6 +1753,10 @@ def main():
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f"Foundation: {error}", file=sys.stderr)
+        if dialog and isinstance(error, EditorConflict):
+            return os.EX_TEMPFAIL
+        if dialog and isinstance(error, EditorDownloadFailure):
+            return os.EX_UNAVAILABLE
         return 2
 
 

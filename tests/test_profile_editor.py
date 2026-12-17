@@ -1,4 +1,6 @@
 """Profile changes, stale preview guards and transactional recovery."""
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -67,6 +69,93 @@ class ProfileEditor(unittest.TestCase):
 
     def preview(self, **changes):
         return home.apply(self.root, preview=True, roles="productivity", **changes)
+
+    def run_dialog(self, *args, dialog="1"):
+        with patch.dict(os.environ, FINITE_HOME_FLAKE_PATH=str(self.root), FOUNDATION_CONFIGURE_DIALOG=dialog), \
+                patch.object(home.os, "geteuid", return_value=1000), \
+                patch.object(home.sys, "argv", ["home", "apply", *args]), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return home.main()
+
+    def test_first_login_blocks_picker_until_unlock_even_with_pending_marker(self):
+        marker = self.root / ".finite-activation-pending"
+        marker.touch()
+        with patch.object(home, "read_editor", return_value={}) as read:
+            self.assertEqual(self.run_dialog("--editor-context"), 0)
+            self.assertFalse((self.base / ".foundation.lock").exists())
+            read.reset_mock()
+            with home.locked(self.root):
+                for mode in ("--editor-context", "--preview"):
+                    self.assertEqual(self.run_dialog(mode), os.EX_TEMPFAIL)
+                read.assert_not_called()
+                self.assertEqual(self.run_dialog("--editor-context", dialog=""), 0)
+            self.assertEqual(self.run_dialog("--editor-context"), 0)
+            self.assertTrue(marker.exists())
+
+    def test_approval_conflict_and_marker_removal_require_new_review(self):
+        marker = self.root / ".finite-activation-pending"
+        marker.touch()
+        token = self.preview()["approvalToken"]
+        args = ["--roles", "productivity", "--approve-preview", token]
+        with patch.object(home, "build") as build:
+            with home.locked(self.root):
+                self.assertEqual(self.run_dialog(*args), os.EX_TEMPFAIL)
+                self.assertEqual(self.run_dialog(*args, dialog=""), 2)
+                marker.unlink()
+            self.assertEqual(self.run_dialog(*args), os.EX_TEMPFAIL)
+            self.assertEqual(self.run_dialog("--approve-preview", "invalid"), 2)
+            build.assert_not_called()
+        self.assertNotEqual(self.preview()["approvalToken"], token)
+
+    def test_graphical_progress_ends_before_helper_and_cannot_cancel_activation(self):
+        review = self.preview()
+        token = review["approvalToken"]
+        with patch.dict(os.environ, FOUNDATION_CONFIGURE_DIALOG="1", FOUNDATION_DIALOG_ZENITY="/fake/zenity"), \
+                patch.object(home.subprocess, "Popen") as popen, patch.object(home, "build", return_value=self.activation), \
+                patch.object(home, "prepare_generation"), patch.object(home, "commit_stage") as commit, \
+                patch.object(home, "select_browser_helper") as helper, \
+                patch.object(home, "prepare_profile_change", return_value=review):
+            def confirm(generation, **kwargs):
+                popen.return_value.stdin.close.assert_called_once()
+                popen.return_value.wait.assert_called_once()
+                return generation
+            helper.side_effect = confirm
+            popen.return_value.wait.return_value = 1
+            home.apply(self.root, roles="productivity", approve_preview=token)
+            self.assertEqual(popen.call_count, 2)
+            for args, kwargs in popen.call_args_list:
+                self.assertIn("--no-cancel", args[0])
+                self.assertNotIn("--auto-kill", args[0])
+                self.assertEqual(kwargs["stdin"], subprocess.PIPE)
+            commit.assert_called_once()
+
+    def test_first_login_finishing_mid_preview_requires_new_review(self):
+        marker = self.root / ".finite-activation-pending"
+        def finish(*args):
+            marker.unlink()
+            return {"preview": {"status": "preview"}}
+        with patch.object(home, "prepare_profile_change", side_effect=finish):
+            for dialog, status in [("1", os.EX_TEMPFAIL), ("", 2)]:
+                marker.touch()
+                self.assertEqual(self.run_dialog("--preview", dialog=dialog), status)
+
+    def test_only_pre_activation_download_errors_offer_another_review(self):
+        review = self.preview()
+        args = ["--roles", "productivity", "--approve-preview", review["approvalToken"]]
+        failure = subprocess.CalledProcessError(1, ["nh"], stderr="error: unable to download 'fixture'")
+        with patch.object(home, "prepare_profile_change", return_value=review), \
+                patch.object(home, "build", side_effect=failure) as build, \
+                patch.object(home, "select_browser_helper", return_value=self.activation), \
+                patch.object(home, "prepare_generation"), patch.object(home, "commit_stage", side_effect=failure) as commit:
+            self.assertEqual(self.run_dialog(*args), os.EX_UNAVAILABLE)
+            self.assertEqual(self.run_dialog(*args, dialog=""), 2)
+            failure.stderr = "warning: unable to download 'fixture'\nerror: hash mismatch"
+            self.assertEqual(self.run_dialog(*args), 2)
+            commit.assert_not_called()
+            build.side_effect = None
+            failure.stderr = "error: unable to download 'fixture'"
+            self.assertEqual(self.run_dialog(*args), 2)
+            commit.assert_called_once()
 
     def test_preview_is_deterministic_and_has_no_live_writes_or_external_effects(self):
         before = home.tree_digest(self.root)
