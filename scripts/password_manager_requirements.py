@@ -142,7 +142,7 @@ def check_host_requirements(activation):
         raise ValueError(
             f"1Password needs a verified browser helper. {error}. "
             "Run foundation home apply in a terminal to review the installation, or set "
-            "foundation.passwordManagers.enable = false to use 1Password without browser integration."
+            "foundation.passwordManagers.onePassword.enable = false to use 1Password without browser integration."
         ) from error
 
 
@@ -216,7 +216,7 @@ def _without_browser(activation):
     variant = activation / "specialisation" / WITHOUT_BROWSER
     if not variant.is_symlink():
         raise ValueError("This generation lacks the standalone app option. "
-                         "Set foundation.passwordManagers.enable = false and apply again.")
+                         "Set foundation.passwordManagers.onePassword.enable = false and apply again.")
     selected = variant.resolve(strict=True)
     _immutable(selected)
     if not (selected / "activate").is_file() or read_requirement(selected) is not None:
