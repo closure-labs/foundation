@@ -24,8 +24,10 @@ in {
 
   # GIO watches the old store directory across a profile symlink switch.
   # Keep desktop IDs stable and let Home Manager own the generation pointer.
-  config.xdg.dataFile."foundation/gnome-profile".source =
-    lib.mkIf (foundationHost.desktop == "gnome") config.home.path;
+  config.xdg.dataFile = lib.mkIf (foundationHost.desktop == "gnome") {
+    "foundation/gnome-profile".source = config.home.path;
+  };
+  # Also run on other desktops to remove links left by an earlier GNOME generation.
   config.home.activation.foundationRefreshLaunchers = lib.hm.dag.entryAfter [ "installPackages" "linkGeneration" ] ''
     run ${pkgs.python3}/bin/python3 ${./_refresh-launchers.py} \
       ${lib.escapeShellArg config.xdg.dataHome} ${lib.escapeShellArg foundationHost.desktop}
