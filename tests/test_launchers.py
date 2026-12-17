@@ -203,3 +203,56 @@ class WaylandIdentity(unittest.TestCase):
                         [sys.executable, Path(__file__).with_name("check-wayland-id.py"), path],
                         input=trace, text=True, capture_output=True)
                     self.assertEqual(result.returncode == 0, success, result.stderr)
+
+
+class SessionLaunchers(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.data = Path(temporary.name) / "user data"
+        self.apps = self.data / "applications"
+        self.alias = self.data / "foundation/gnome-profile"
+        self.alias.parent.mkdir(parents=True)
+
+    def switch(self, generation, names):
+        profile = self.data / generation
+        directory = profile / "share/applications"
+        directory.mkdir(parents=True)
+        for name in names:
+            (directory / name).write_text(generation)
+        self.alias.unlink(missing_ok=True)
+        self.alias.symlink_to(profile)
+        self.refresh()
+
+    def refresh(self, desktop="gnome"):
+        subprocess.run([sys.executable, SCRIPT.with_name("_refresh-launchers.py"),
+                        self.data, desktop], check=True)
+
+    def test_install_upgrade_remove_and_leave_gnome(self):
+        self.switch("first", ["Firefox Nix.desktop", "old.desktop", "mimeinfo.cache"])
+        browser = self.apps / "Firefox Nix.desktop"
+        self.assertEqual(browser.read_text(), "first")
+        self.assertFalse((self.apps / "mimeinfo.cache").exists())
+        self.switch("second", ["Firefox Nix.desktop", "custom.desktop"])
+        self.refresh()
+        self.assertEqual(browser.read_text(), "second")
+        self.assertEqual((self.apps / "custom.desktop").read_text(), "second")
+        self.assertFalse((self.apps / "old.desktop").is_symlink())
+        self.alias.unlink()
+        self.refresh("kde")
+        self.assertEqual(list(self.apps.iterdir()), [])
+
+    def test_preserve_local_overrides_and_unrelated_links(self):
+        self.apps.mkdir()
+        local = self.apps / "custom.desktop"
+        local.write_text("Hidden=true")
+        broken = self.apps / "missing.desktop"
+        broken.symlink_to(self.data / "missing")
+        self.switch("first", [local.name, broken.name, "replace.desktop"])
+        replacement = self.apps / "replace.desktop"
+        replacement.unlink()
+        replacement.write_text("personal")
+        self.switch("empty", [])
+        self.assertEqual(local.read_text(), "Hidden=true")
+        self.assertEqual(replacement.read_text(), "personal")
+        self.assertEqual(broken.readlink(), self.data / "missing")
