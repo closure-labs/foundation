@@ -33,6 +33,10 @@ let
         (foundation.lib.inputs.home-manager.outPath + "/modules/misc/specialisation.nix")
         {
           options = {
+            home.activation = lib.mkOption {
+              type = lib.types.attrs;
+              default = { };
+            };
             home.packages = lib.mkOption {
               type = lib.types.listOf lib.types.package;
               default = [ ];
@@ -85,7 +89,28 @@ let
       selected.xdg.configFile."google-chrome/NativeMessagingHosts/com.1password.1password.json".text;
   ungoogledChromium = builtins.fromJSON
     selected.xdg.configFile."ungoogled-chromium/NativeMessagingHosts/com.1password.1password.json".text;
+  bitwarden = pkgs.runCommand "bitwarden-desktop-1" { } "mkdir -p $out";
+  bw = evaluate [ bitwarden ] { };
+  both = evaluate [ bitwarden gui ] { };
+  declined = both.specialisation.foundation-no-1password-browser.configuration;
+  bwCli = evaluate [ (pkgs.runCommand "bitwarden-cli-1" { } "mkdir -p $out") ] { };
+  noPrompt = evaluate [ bitwarden ] { foundation.passwordManagers.bitwarden.biometrics = false; };
+  noBrowser = evaluate [ bitwarden ] { foundation.passwordManagers.bitwarden.browserIntegration = false; };
+  noBw = evaluate [ bitwarden ] { foundation.passwordManagers.enable = false; };
+  bwHost = "ungoogled-chromium/NativeMessagingHosts/com.8bit.bitwarden.json";
+  bwManifest = builtins.fromJSON (builtins.unsafeDiscardStringContext bw.xdg.configFile.${bwHost}.text);
   contract = {
+    bitwardenDesktop = bw.home.activation.foundationBitwarden.after == [ "linkGeneration" ]
+      && lib.hasInfix "com.bitwarden.Bitwarden.policy" bw.home.activation.foundationBitwarden.data
+      && bwManifest.path == "${bitwarden}/libexec/desktop_proxy"
+      && bwManifest.type == "stdio" && builtins.length bwManifest.allowed_origins == 4;
+    bitwardenPreservesVendorManifests = bw.home.file == { } && builtins.attrNames bw.xdg.configFile == [ bwHost ];
+    bitwardenIndependent = declined.home.activation ? foundationBitwarden
+      && builtins.attrNames declined.xdg.configFile == [ bwHost ];
+    bitwardenOptOuts = noPrompt.home.activation == { } && noPrompt.xdg.configFile ? ${bwHost}
+      && noBrowser.xdg.configFile == { } && noBrowser.home.activation ? foundationBitwarden;
+    bitwardenOptional = builtins.all (c: c.home.activation == { } && c.xdg.configFile == { }) [ bwCli noBw ];
+
     absentNoRequirement = absent.foundation.passwordManagers.onePassword.requirement == null;
     absentNoManifests = absent.home.file == { } && absent.xdg.configFile == { };
     cliNoRequirement = cliOnly.foundation.passwordManagers.onePassword.requirement == null;

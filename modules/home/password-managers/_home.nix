@@ -17,7 +17,7 @@ let
       null
     else
       builtins.head candidates;
-  enabled = cfg.enable && selected != null;
+  enabled = cfg.enable && cfg.onePassword.enable && selected != null;
   integration = import ./_package.nix {
     inherit pkgs lib;
     nixpkgsSource = inputs.nixpkgs.outPath;
@@ -48,8 +48,12 @@ let
   };
 in
 {
+  imports = [ ./_bitwarden.nix ];
   options.foundation.passwordManagers = {
     enable = lib.mkEnableOption "provider-aware password-manager integration" // {
+      default = true;
+    };
+    onePassword.enable = lib.mkEnableOption "1Password browser integration" // {
       default = true;
     };
     onePassword.package = lib.mkOption {
@@ -68,7 +72,7 @@ in
     {
       assertions = [
         {
-          assertion = !cfg.enable || cfg.onePassword.package != null || builtins.length candidates <= 1;
+          assertion = !cfg.enable || !cfg.onePassword.enable || cfg.onePassword.package != null || builtins.length candidates <= 1;
           message = "Multiple Nix 1Password GUI packages detected; select foundation.passwordManagers.onePassword.package explicitly.";
         }
       ];
@@ -76,7 +80,7 @@ in
     (lib.mkIf enabled {
       # A declined prompt can activate the same package selection without
       # linking browser manifests to a helper that was never installed.
-      specialisation.foundation-no-1password-browser.configuration.foundation.passwordManagers.enable =
+      specialisation.foundation-no-1password-browser.configuration.foundation.passwordManagers.onePassword.enable =
         lib.mkForce false;
       home.file.".mozilla/native-messaging-hosts/com.1password.1password.json".text =
         builtins.toJSON firefoxManifest;
