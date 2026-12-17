@@ -188,3 +188,18 @@ class Launchers(unittest.TestCase):
         self.assertIn("NoDisplay=true", (self.apps / legacy.name).read_text())
         self.assertNotIn("NoDisplay", legacy.read_text())
         self.assertEqual(len(list(self.apps.iterdir())), 2)
+
+
+class WaylandIdentity(unittest.TestCase):
+    def test_window_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / DESKTOP
+            path.touch()
+            for ids, success in [([], False), (["other"], False),
+                                 ([path.stem, "other"], False), ([path.stem], True)]:
+                with self.subTest(ids=ids):
+                    trace = "".join(f' -> xdg_toplevel#53.set_app_id("{name}")\n' for name in ids)
+                    result = subprocess.run(
+                        [sys.executable, Path(__file__).with_name("check-wayland-id.py"), path],
+                        input=trace, text=True, capture_output=True)
+                    self.assertEqual(result.returncode == 0, success, result.stderr)
