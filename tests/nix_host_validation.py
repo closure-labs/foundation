@@ -47,6 +47,8 @@ def main():
                                        if laptop and gnome else None)
         assert ("finite-dell-xps-9350-panel" in actual["services"]) == (is_dell and gnome)
         assert (GNOME_PORTAL in actual["files"]) == gnome
+        assert actual["launcherProfile"] is (True if gnome else None)
+        assert {"linkGeneration", "installPackages"}.issubset(actual["refreshAfter"])
         extension_manager = "host" if value["foundation"] == "bluefin-gnomeos" else "nix"
         assert actual["desktopProviders"]["extension-manager"] == (extension_manager if gnome else None)
         assert actual["desktopProviders"]["refine"] == ("nix" if gnome else None)

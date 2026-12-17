@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Refresh GNOME launchers after Home Manager switches so newly installed apps appear without logging out. Personal desktop entries take precedence.
+
 - Install Firefox Nix when you select Firefox on Dakota. Match Ungoogled Chromium windows to their GNOME launcher so the dock shows the correct name and icon.
 
 - Connect Bitwarden Desktop to Ungoogled Chromium by default and offer system authentication setup during interactive switches.
