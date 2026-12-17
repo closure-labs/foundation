@@ -112,13 +112,12 @@ native Wayland when a Wayland socket is available. An explicit
 
 ## Firefox Nix alongside Dakota’s Firefox
 
-Dakota supplies Firefox through a system Flatpak. To add a native browser for
-extensions such as 1Password, set this option in `customize.nix` and run
-`foundation home apply`.
+On Dakota, select **Firefox** in Foundation Configure and apply the profile to
+install **Firefox Nix** alongside the host browser. The base profile alone leaves
+Firefox to Dakota. Selecting Firefox keeps the host's MIME associations intact.
 
-```nix
-foundation.firefox.enableNativeCompanion = true;
-```
+To override the selection, set `foundation.firefox.enableNativeCompanion` in
+`customize.nix` to `true` to always add the launcher or `false` to skip it.
 
 Open **Firefox Nix** from GNOME or run `firefox-nix`. It uses the native Firefox
 profile directories. The system Flatpak keeps its own launcher and profile.
