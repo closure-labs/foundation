@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Refresh GNOME launchers after Home Manager switches so newly installed apps appear without logging out. Personal desktop entries take precedence.
+
 - Install Firefox Nix when you select Firefox on Dakota. Match Ungoogled Chromium windows to their GNOME launcher so the dock shows the correct name and icon.
 
 - Use XWayland when available for Ungoogled Chromium to work around failed pastes from 1Password. Other apps keep their existing display settings.

@@ -43,6 +43,10 @@ in {
   dellGrubOptInAfter = if isDell then adminOptIn.foundationDellGrub.after else [ ];
   ipu7OptIn = if host.camera then adminOptIn.foundationIpu7.data else null;
   files = builtins.attrNames c.xdg.configFile;
+  launcherProfile = if c.xdg.dataFile ? "foundation/gnome-profile"
+    then toString c.xdg.dataFile."foundation/gnome-profile".source == toString c.home.path
+    else null;
+  refreshAfter = c.home.activation.foundationRefreshLaunchers.after;
   appMemoryPolicy = c.xdg.configFile."systemd/user/app.slice.d/60-memory-budget.conf".text or null;
   batteryPercentage = c.dconf.settings."org/gnome/desktop/interface".show-battery-percentage or null;
   dconfBus = if c.home.activation ? foundationGnomeDconfBus then {
