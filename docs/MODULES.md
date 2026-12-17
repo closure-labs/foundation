@@ -46,6 +46,8 @@ The [shared helper](../modules/profiles/composition/_application.nix) registers 
 
 During the profile build, [the launcher check](../modules/providers/graphics/_launchers.nix) preserves existing desktop IDs, user overrides and separate suite applications. It repairs missing fields or generates a missing launcher using the installed package and Xinux's pinned AppStream catalog. The last resort is GNOME's generic application icon. Software Center selections need a desktop entry or a matching desktop component. Host and Flatpak applications supply their own entries.
 
+After linking the generation, Foundation links the merged profile’s desktop entries into `$XDG_DATA_HOME/applications`. GNOME watches this directory even when a Nix profile switch leaves its old directory monitor behind. The links use a Home Manager-owned profile alias under `foundation/gnome-profile`. Activation removes obsolete Foundation links, including on a switch away from GNOME. Personal launchers with the same desktop ID take precedence.
+
 For a custom launcher, derive the desktop filename and toolkit-specific window identity from one ID. For example, Ungoogled Chromium uses that ID for both `--class` and `StartupWMClass`. Keep upstream IDs for other toolkits. An X11 class can legitimately differ from a Wayland ID.
 
 Check the actual Wayland ID in a graphical session after changing a wrapper or updating a package. Start a fresh instance with its desktop command and close it after the main window appears. For example, from the repository root run
