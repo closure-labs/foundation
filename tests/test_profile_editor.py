@@ -129,6 +129,34 @@ class ProfileEditor(unittest.TestCase):
                 self.assertEqual(kwargs["stdin"], subprocess.PIPE)
             commit.assert_called_once()
 
+    def test_first_login_finishing_mid_preview_requires_new_review(self):
+        marker = self.root / ".finite-activation-pending"
+        def finish(*args):
+            marker.unlink()
+            return {"preview": {"status": "preview"}}
+        with patch.object(home, "prepare_profile_change", side_effect=finish):
+            for dialog, status in [("1", os.EX_TEMPFAIL), ("", 2)]:
+                marker.touch()
+                self.assertEqual(self.run_dialog("--preview", dialog=dialog), status)
+
+    def test_only_pre_activation_download_errors_offer_another_review(self):
+        review = self.preview()
+        args = ["--roles", "productivity", "--approve-preview", review["approvalToken"]]
+        failure = subprocess.CalledProcessError(1, ["nh"], stderr="error: unable to download 'fixture'")
+        with patch.object(home, "prepare_profile_change", return_value=review), \
+                patch.object(home, "build", side_effect=failure) as build, \
+                patch.object(home, "select_browser_helper", return_value=self.activation), \
+                patch.object(home, "prepare_generation"), patch.object(home, "commit_stage", side_effect=failure) as commit:
+            self.assertEqual(self.run_dialog(*args), os.EX_UNAVAILABLE)
+            self.assertEqual(self.run_dialog(*args, dialog=""), 2)
+            failure.stderr = "warning: unable to download 'fixture'\nerror: hash mismatch"
+            self.assertEqual(self.run_dialog(*args), 2)
+            commit.assert_not_called()
+            build.side_effect = None
+            failure.stderr = "error: unable to download 'fixture'"
+            self.assertEqual(self.run_dialog(*args), 2)
+            commit.assert_called_once()
+
     def test_preview_is_deterministic_and_has_no_live_writes_or_external_effects(self):
         before = home.tree_digest(self.root)
         with patch.object(home, "build") as build, patch.object(home, "prepare_generation") as brew, patch.object(home, "commit_stage") as commit:

@@ -24,7 +24,7 @@ Review the choices and preview, then choose **Build and apply**. Cancelling leav
 
 On first sign-in, Finite can spend several minutes downloading and compiling the default desktop. Stay signed in. If Foundation reports that it is busy, use the picker that opens when setup finishes, or run `foundation home configure` again. Leave `.foundation.lock` in place. The file can remain after the operation finishes.
 
-If another operation starts while you are choosing apps, leave the dialog open to keep your choices. Choose **Review again** when that operation finishes. Check the new summary before approving. **Discard choices** closes the picker without saving.
+If another operation starts while you are choosing apps, leave the dialog open to keep your choices. Choose **Review again** when that operation finishes. The picker also offers another review if the build fails on a download before activation. Resolve the download issue first. Check the new summary before approving. **Discard choices** closes the picker without saving.
 
 The picker shows progress while it builds and activates your profile. Closing a progress window does not cancel the operation. If you selected 1Password, check for a separate [browser helper prompt](PASSWORD-MANAGERS.md) between those steps. If setup fails, inspect the launching terminal or the local user journal (`journalctl --user -b`). Avoid sharing the full journal.
 

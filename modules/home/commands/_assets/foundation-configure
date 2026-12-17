@@ -113,13 +113,17 @@ while true; do
   else
     status=$?
   fi
-  # Only pre-build conflicts are retryable. Never reuse a previous approval.
-  if [[ $status != 75 ]]; then
-    zenity --error --title='Foundation could not finish setup' \
-      --text='Check the terminal where you started Foundation. If the window opened automatically, check the user journal with journalctl --user -b.' || :
-    exit "$status"
-  fi
+  # Only offer another review before activation. Never reuse a previous approval.
+  case "$status" in
+    75) reason='Your profile changed or another operation is still running. Wait for setup to finish before reviewing again.' ;;
+    69) reason='A download failed while building your profile. Nothing was activated. Check your connection and the download error in your terminal or user journal before reviewing again.' ;;
+    *)
+      zenity --error --title='Foundation could not finish setup' \
+        --text='Check the terminal where you started Foundation. If the window opened automatically, check the user journal with journalctl --user -b.' || :
+      exit "$status"
+      ;;
+  esac
   zenity --question --default-cancel --title='Review your choices again' \
-    --text='Your profile changed or another operation is still running. Your choices are waiting in this window. Once setup finishes, review them against the current profile. Cancelling discards these choices.' \
-    --ok-label='Review again' --cancel-label='Discard choices' || exit 0
+    --text="$reason Your choices are waiting in this window. Cancelling discards them." \
+    --ok-label='Review again' --cancel-label='Discard choices' || exit "$status"
 done
