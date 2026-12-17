@@ -91,7 +91,7 @@ class HostRequirements(unittest.TestCase):
              patch.object(requirements.grp, "getgrnam", side_effect=KeyError("onepassword")):
             selected = requirements.select_browser_helper(self.generation)
             self.assertEqual(selected, self.generation)
-            with self.assertRaisesRegex(ValueError, "foundation.passwordManagers.enable = false"):
+            with self.assertRaisesRegex(ValueError, "foundation.passwordManagers.onePassword.enable = false"):
                 requirements.check_host_requirements(selected)
             run.assert_not_called()
 
