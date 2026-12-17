@@ -65,6 +65,14 @@ in
       build = { inputs, ... }: import ../../tests/nixgl-wrapper.nix { foundation = inputs.self; };
     }
     {
+      name = "browser-launchers";
+      roots = unique (defaultRoots ++ profileRoots (profile // {
+        foundation = "bluefin-gnomeos";
+        packages = [ "firefox" "ungoogled-chromium" ];
+      }));
+      build = args: import ../../tests/browser-launchers.nix (args // { inherit profile; });
+    }
+    {
       name = "desktop-icons";
       roots = profileRoots desktopIconsProfile;
       build = { inputs, ... }: import ../../tests/icon-packages.nix {
