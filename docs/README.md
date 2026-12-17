@@ -18,6 +18,7 @@ Start with a profile, add your own settings, then build and activate your home.
 | Add or change a Foundation feature | [Module architecture](MODULES.md) |
 | Integrate Foundation into another flake | [Public API](API.md) |
 | Understand validation and affected checks | [CI](CI.md) |
+| Check whether a backport can reuse main CI | [Maintenance backports](CI.md#reuse-full-checks-for-maintenance-backports) |
 | Cut, validate, and publish a versioned release branch | [Releasing](RELEASING.md) |
 
 The [generated dependency diagram](ARCHITECTURE.md) describes how catalogs, home composition and CI share feature declarations. See the [changelog](../CHANGELOG.md) for release history and [contributing guide](../CONTRIBUTING.md) for local checks.

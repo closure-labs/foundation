@@ -50,6 +50,30 @@ configuration roots; an unchanged dependency graph must retain those cases.
 Bluefin aspect changes also retain contracts, covering both stock CLI ownership
 and explicitly selected personal packages for Bluefin and Bluefin DX.
 
+## Reuse full checks for maintenance backports
+
+Let the `main` push finish before opening a backport to `release-X.Y`. A
+same-repository PR checks its proposed merge commit. The branch push checks
+the actual merged commit again. Both can skip the fixture suite and Nix build
+when full validation already passed on `main`.
+
+CI looks for the exact commit on the first-parent history of `main`. For a
+cherry-pick, it takes the newest matching tree among the last 100 first parents.
+Every file, directory and mode must match. Only the contents of a regular
+`CHANGELOG.md` may differ. The release checkout must pass its own version,
+branch and changelog checks. It retains its own source hash and artifacts.
+
+The latest canonical `main` push attempt must have passed fixtures, full Nix
+validation and the gate. If that push reused the merge queue, CI also verifies
+the full build on that exact queue commit. Focused checks alone cannot qualify
+a backport. Missing evidence or different inputs use normal CI. The workflow
+summary links to the runs it reused. The release gate rechecks that evidence
+and fails if it changed.
+
+The updater still waits for a successful `CI gate` on the exact release push.
+GitHub runner scheduling can add a short delay. Manual runs, explicit checkout
+overrides, merge groups and release validation calls retain their full checks.
+
 ## Binary cache
 
 The required `CI gate` uses Nix substituters for pulls, merge groups and delivery branches.
