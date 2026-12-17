@@ -8,6 +8,8 @@ series, minor releases may change configuration interfaces.
 
 - Install Firefox Nix when you select Firefox on Dakota. Match Ungoogled Chromium windows to their GNOME launcher so the dock shows the correct name and icon.
 
+- Use XWayland when available for Ungoogled Chromium to work around failed pastes from 1Password. Other apps keep their existing display settings.
+
 - Show build and activation progress in Foundation Configure. Warn before editing a busy profile and keep choices available for a fresh review if another operation intervenes.
 
 - Offer optional 1Password browser integration before activation. Approve the exact helper with sudo or keep the desktop app without its browser integration. The installer now comes from the Foundation flake.
