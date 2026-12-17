@@ -14,6 +14,8 @@ If a maintenance base predates this process, bring the current release and CI wo
 
 For a patch, use a PR against the existing `release-X.Y` branch. Backport the changes needed for the patch. Dependabot's GitHub Actions updates and automatic Tack proposals target `main`. Carry needed dependency updates to the release line in a reviewed backport.
 
+To [reuse full checks from main](CI.md#reuse-full-checks-for-maintenance-backports), wait for the successful `main` push before opening a matching backport. A separate version bump or any other change to build inputs requires fresh validation.
+
 1. Update `VERSION` and `foundation.json.version` together for the patch.
 2. Move the relevant `Unreleased` entries to a dated `## [X.Y.Z] - YYYY-MM-DD` changelog section. Keep an empty `Unreleased` section and update comparison links.
 3. Review dependency changes, licenses and setup instructions. Run the release checks.
