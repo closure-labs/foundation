@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Make matching maintenance backports available sooner by reusing full checks from `main`. Each branch still verifies its own release metadata and publishes a CI result for its exact commit.
+
 - Show build and activation progress in Foundation Configure. Warn before editing a busy profile and keep choices available for a fresh review if another operation intervenes.
 
 - Offer optional 1Password browser integration before activation. Approve the exact helper with sudo or keep the desktop app without its browser integration. The installer now comes from the Foundation flake.

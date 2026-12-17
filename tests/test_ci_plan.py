@@ -361,5 +361,178 @@ class QueueProofTests(unittest.TestCase):
             self.assertIn("/actions/runs/40/attempts/2", summary.read_text())
 
 
+    def main_responses(self, build="success"):
+        main = {**self.latest, "id": 51, "run_number": 97}
+        jobs = copy.deepcopy(self.jobs)
+        for job in jobs:
+            job["run_id"] = 51
+        jobs[1]["steps"][0]["conclusion"] = build
+        jobs[1]["steps"].append({"name": "Reuse full validation from the main merge queue",
+                                 "status": "completed", "conclusion": "success"})
+        return {
+            **self.responses(),
+            f"workflows/30/runs?event=push&branch=main&head_sha={BASE}&per_page=10":
+                {"total_count": 1, "workflow_runs": [main]},
+            "runs/51": {**self.run, **main, "event": "push", "head_branch": "main"},
+            "runs/51/attempts/2/jobs?per_page=100": {"total_count": 3, "jobs": jobs},
+        }
+
+    def test_full_main_build_or_rechecked_queue_proof(self):
+        for outcome in ("success", "skipped"):
+            data = self.main_responses(outcome)
+            expected = {"runId": 51, "runAttempt": 2}
+            if outcome == "skipped":
+                expected["queue"] = {"runId": 40, "runAttempt": 2}
+            self.assertEqual(ci.full_ci_proof(BASE, data.__getitem__, main=True), expected)
+        data["runs/40"]["conclusion"] = "failure"
+        with self.assertRaises(ValueError):
+            ci.full_ci_proof(BASE, data.__getitem__, main=True)
+
+    def test_focused_main_or_missing_build_is_insufficient(self):
+        for build, full in (("success", "skipped"), ("skipped", "skipped"), ("failure", "success")):
+            data = self.main_responses(build)
+            steps = data["runs/51/attempts/2/jobs?per_page=100"]["jobs"][1]["steps"]
+            steps[1]["conclusion"] = full
+            with self.assertRaises(ValueError):
+                ci.full_ci_proof(BASE, data.__getitem__, main=True)
+        for changed in ({"head_branch": "release-0.6"}, {"event": "pull_request"}, {"run_attempt": 3},
+                        {"head_repository": {"full_name": "fork/foundation"}}, {"conclusion": "failure"}):
+            data = self.main_responses()
+            data["runs/51"].update(changed)
+            with self.assertRaises(ValueError):
+                ci.full_ci_proof(BASE, data.__getitem__, main=True)
+
+
+class BackportTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.git("init")
+        (self.root / "CHANGELOG.md").write_text("Main notes")
+        (self.root / "flake.lock").write_text("{}")
+        self.main = self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", self.main)
+        self.env = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/release-0.6",
+                    "GITHUB_SHA": self.main, "GITHUB_REPOSITORY": ci.REPOSITORY,
+                    "GH_TOKEN": "fixture", "CI_FULL": "false"}
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-c", "user.name=CI", "-c", "user.email=ci@example.invalid",
+                                        "-c", "commit.gpgsign=false", *args], cwd=self.root,
+                                       stderr=subprocess.PIPE, text=True).strip()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "--allow-empty", "-m", "fixture")
+        return self.git("rev-parse", "HEAD")
+
+    def test_exact_commit_cherry_pick_and_only_regular_changelog_can_match(self):
+        self.assertEqual(ci.matching_main(self.main, self.root), self.main)
+        self.assertEqual(ci.matching_main(self.commit(), self.root), self.main)
+        log = self.root / "CHANGELOG.md"
+        log.write_text("Maintenance notes")
+        self.assertEqual(ci.matching_main(self.commit(), self.root), self.main)
+        log.chmod(0o755)
+        with self.assertRaises(ValueError):
+            ci.matching_main(self.commit(), self.root)
+        log.unlink()
+        log.symlink_to("flake.lock")
+        with self.assertRaises(ValueError):
+            ci.matching_main(self.commit(), self.root)
+
+    def test_changed_files_and_wrong_checkout_cannot_reuse(self):
+        for name in ("flake.lock", "README.md", ".tack/pins.lock.json", ".github/workflows/check.yml",
+                     "modules/nested/test.nix", "tests/ci.sh"):
+            with self.subTest(name=name):
+                path = self.root / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_text("changed")
+                with self.assertRaises(ValueError):
+                    ci.matching_main(self.commit(), self.root)
+                with self.assertRaises(ValueError):
+                    ci.matching_main(self.main, self.root)
+                self.git("restore", "--source", self.main, "--staged", "--worktree", "--", name)
+
+    def test_newest_equivalent_main_only_no_older_green_fallback(self):
+        newest = self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", newest)
+        self.env["GITHUB_SHA"] = self.commit()
+        with patch.object(ci, "full_ci_proof", side_effect=ValueError) as lookup, self.assertRaises(ValueError):
+            ci.backport_proof(self.environment(), None, self.root)
+        lookup.assert_called_once_with(newest, None, main=True)
+
+    def environment(self, **updates):
+        env = {**self.env, **updates}
+        env["GITHUB_WORKFLOW_REF"] = f"{ci.REPOSITORY}/{ci.WORKFLOW_PATH}@{env['GITHUB_REF']}"
+        return env
+
+    def test_release_push_and_same_repository_pr_only(self):
+        pr = dict(GITHUB_EVENT_NAME="pull_request", GITHUB_BASE_REF="release-0.6",
+                  GITHUB_REF="refs/pull/3/merge", CI_HEAD_REPO=ci.REPOSITORY)
+        with patch.object(ci, "full_ci_proof", return_value={"runId": 2, "runAttempt": 1}) as lookup:
+            for env in (self.environment(), self.environment(**pr)):
+                self.assertEqual(ci.backport_proof(env, None, self.root)["branch"], "release-0.6")
+            lookup.reset_mock()
+            for changes in ({"CI_FULL": "true"}, {"GITHUB_REF": "refs/heads/main"},
+                            {"GITHUB_REF": "refs/heads/release-01.2"}, {"GITHUB_REF": "refs/tags/v0.6.1"},
+                            {"GITHUB_EVENT_NAME": "workflow_dispatch"}, {"GITHUB_EVENT_NAME": "merge_group"},
+                            {"GITHUB_REPOSITORY": "fork/foundation"}, {**pr, "CI_HEAD_REPO": "fork/foundation"},
+                            {**pr, "GITHUB_BASE_REF": "main"}):
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    ci.backport_proof(self.environment(**changes), None, self.root)
+            with self.assertRaises(ValueError):
+                ci.backport_proof({**self.environment(), "GITHUB_WORKFLOW_REF": "other"}, None, self.root)
+            lookup.assert_not_called()
+
+    def test_no_reuse_on_outage_or_failed_release_metadata(self):
+        path = self.root / "output"
+        env = self.environment(GITHUB_OUTPUT=str(path))
+        with patch.object(ci, "backport_proof", side_effect=OSError):
+            ci.report_backport(env)
+        self.assertFalse(path.exists())
+        with patch.object(ci, "verified_backport", return_value={"branch": "release-9.9"}), \
+                patch.object(ci.subprocess, "run", side_effect=subprocess.CalledProcessError(1, [])) as run, \
+                self.assertRaises(subprocess.CalledProcessError):
+            ci.report_backport(env)
+        self.assertEqual(run.call_args.args[0][1:], ["scripts/release.py", "--check", "--branch", "release-9.9"])
+        self.assertNotIn("GH_TOKEN", run.call_args.kwargs["env"])
+        self.assertFalse(path.exists())
+
+    def test_release_receipt_links_both_producers_and_reaches_gate(self):
+        proof = {"branch": "release-0.6", "target": self.main, "main": self.main,
+                 "runId": 51, "runAttempt": 2, "queue": {"runId": 40, "runAttempt": 1}}
+        output, summary = self.root / "output", self.root / "summary"
+        env = self.environment(GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+        with patch.object(ci, "verified_backport", return_value=proof), \
+                patch.object(ci.subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()):
+            ci.report_backport(env)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][1:], ["scripts/release.py", "--check", "--branch", "release-0.6"])
+            key, receipt = output.read_text().strip().split("=", 1)
+            self.assertEqual(key, "proof")
+            self.assertEqual(json.loads(receipt), proof)
+            self.assertIn("/runs/51/attempts/2", summary.read_text())
+            self.assertIn("/runs/40/attempts/1", summary.read_text())
+            ci.check_gate(ci.make_plan(None), "success", "skipped", full=True, backport=receipt)
+
+    def test_gate_requires_same_attempt_and_successful_release_checks(self):
+        plan = ci.make_plan(None)
+        proof = {"branch": "release-0.6", "target": self.main, "main": self.main, "runId": 1, "runAttempt": 2}
+        receipt = json.dumps(proof, separators=(",", ":"))
+        with patch.object(ci, "verified_backport", return_value=proof) as check:
+            ci.check_gate(plan, "success", "skipped", full=True, backport=receipt)
+            for fixtures, nix in (("failure", "skipped"), ("skipped", "skipped"), ("success", "failure"),
+                                  ("success", "cancelled")):
+                with self.assertRaises(ValueError):
+                    ci.check_gate(plan, fixtures, nix, backport=receipt)
+            for other in (None, {**proof, "runAttempt": 3}, {**proof, "target": BASE}):
+                check.return_value = other
+                with self.assertRaises(ValueError):
+                    ci.check_gate(plan, "success", "skipped", backport=receipt)
+        with self.assertRaises(ValueError):
+            ci.check_gate(plan, "success", "skipped", full=True)
+
+
 if __name__ == "__main__":
     unittest.main()

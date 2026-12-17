@@ -275,6 +275,18 @@ def completed_success(value):
 
 
 def merge_queue_proof(sha, api):
+    return full_ci_proof(sha, api, main=False)
+
+
+def proof_step(steps, name):
+    matches = [step for step in steps if isinstance(step, dict) and step.get("name") == name]
+    if len(matches) != 1 or matches[0].get("status") != "completed":
+        raise ValueError("Missing, unfinished or ambiguous CI step")
+    return matches[0].get("conclusion")
+
+
+def full_ci_proof(sha, api, *, main):
+    """Validate the latest exact producer, including any delegated queue build."""
     if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{40}", sha) or sha == "0" * 40:
         raise ValueError("Invalid checkout revision")
     workflow = api("workflows/check.yml")
@@ -282,14 +294,15 @@ def merge_queue_proof(sha, api):
             or workflow.get("path") != WORKFLOW_PATH or workflow.get("state") != "active"):
         raise ValueError("Canonical CI workflow is unavailable")
 
-    query = f"workflows/{workflow['id']}/runs?event=merge_group&head_sha={sha}&per_page=10"
+    producer = "event=push&branch=main" if main else "event=merge_group"
+    query = f"workflows/{workflow['id']}/runs?{producer}&head_sha={sha}&per_page=10"
     runs = complete_inventory(api(query), "workflow_runs")
     if not runs:
-        raise ValueError("No exact merge-queue CI run")
+        raise ValueError("No matching CI run")
     for key in ("id", "run_number"):
         values = [run.get(key) for run in runs]
         if any(type(value) is not int or value < 1 for value in values) or len(set(values)) != len(runs):
-            raise ValueError("Ambiguous merge-queue CI run inventory")
+            raise ValueError("Ambiguous CI run inventory")
     latest = max(runs, key=lambda run: run["run_number"])
     run_id = latest["id"]
     endpoint = f"runs/{run_id}"
@@ -299,26 +312,36 @@ def merge_queue_proof(sha, api):
             or run.get("id") != run_id or run.get("run_number") != latest["run_number"]
             or type(run.get("run_attempt")) is not int or run["run_attempt"] != attempt
             or run.get("workflow_id") != workflow["id"] or run.get("path") != WORKFLOW_PATH
-            or run.get("event") != "merge_group" or run.get("head_sha") != sha
-            or not isinstance(run.get("head_branch"), str) or not QUEUE_BRANCH.fullmatch(run["head_branch"])
+            or run.get("event") != ("push" if main else "merge_group") or run.get("head_sha") != sha
+            or not isinstance(run.get("head_branch"), str)
+            or not (run["head_branch"] == "main" if main else QUEUE_BRANCH.fullmatch(run["head_branch"]))
             or any(not isinstance(run.get(key), dict) or run[key].get("full_name") != REPOSITORY
                    for key in ("repository", "head_repository")) or not completed_success(run)):
-        raise ValueError("Latest merge-queue CI attempt cannot be reused")
+        raise ValueError("Latest CI attempt cannot be reused")
 
     jobs = complete_inventory(api(f"{endpoint}/attempts/{attempt}/jobs?per_page=100"), "jobs")
+    proof = {"runId": run_id, "runAttempt": attempt}
     for name, step_name in PROOF_JOBS.items():
         matches = [job for job in jobs if job.get("name") == name]
         if len(matches) != 1:
-            raise ValueError("Missing or ambiguous merge-queue CI job")
+            raise ValueError("Missing or ambiguous CI job")
         job = matches[0]
         steps = job.get("steps")
-        matching_steps = ([step for step in steps if isinstance(step, dict) and step.get("name") == step_name]
-                          if isinstance(steps, list) else [])
         if (not completed_success(job) or job.get("head_sha") != sha
                 or job.get("run_id") != run_id or type(job.get("run_attempt")) is not int
-                or job["run_attempt"] != attempt or len(matching_steps) != 1
-                or not completed_success(matching_steps[0])):
-            raise ValueError("A required merge-queue CI job did not validate this attempt")
+                or job["run_attempt"] != attempt or not isinstance(steps, list)):
+            raise ValueError("A required CI job did not validate this attempt")
+        result = proof_step(steps, step_name)
+        if main and name == "Nix build and profile evaluation":
+            # Only a full main plan runs this step. Focused plans share the
+            # same build step name and cannot by themselves prove full CI.
+            if proof_step(steps, "Reuse full validation from the main merge queue") != "success":
+                raise ValueError("The main push did not select full validation")
+            if result == "skipped":
+                proof["queue"] = merge_queue_proof(sha, api)
+                continue
+        if result != "success":
+            raise ValueError("A required CI step did not succeed")
 
     # Attempt-specific jobs stay readable after a rerun starts. Verify the
     # current producer and its place in the inventory again before reuse.
@@ -326,11 +349,11 @@ def merge_queue_proof(sha, api):
     identity = ("id", "run_number", "workflow_id", "path", "head_sha", "head_branch",
                 "event", "repository", "head_repository", "run_attempt", "status", "conclusion")
     if not isinstance(current, dict) or any(current.get(key) != run.get(key) for key in identity):
-        raise ValueError("Merge-queue CI attempt changed during verification")
+        raise ValueError("CI attempt changed during verification")
     refreshed = complete_inventory(api(query), "workflow_runs")
     if refreshed != runs:
-        raise ValueError("Merge-queue CI run inventory changed during verification")
-    return {"runId": run_id, "runAttempt": attempt}
+        raise ValueError("CI run inventory changed during verification")
+    return proof
 
 
 def report_queue_proof(environment):
@@ -357,6 +380,86 @@ def report_queue_proof(environment):
         output.write(f"reused={'true' if proof else 'false'}\n")
 
 
+def matching_main(sha, cwd=ROOT):
+    """Select the newest first-parent match before looking at any CI results."""
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=cwd, stderr=subprocess.PIPE)
+
+    if (not re.fullmatch("[a-f0-9]{40}", sha or "")
+            or git("rev-parse", "HEAD").decode().strip() != sha):
+        raise ValueError("Unexpected release checkout")
+
+    def inputs(commit):
+        # Top-level trees bind every nested object, filename and mode. Permit
+        # only the contents of a regular, separately validated changelog to vary.
+        entries = git("ls-tree", "-z", commit).split(b"\0")
+        files = [entry for entry in entries if not re.fullmatch(
+            rb"100644 blob [a-f0-9]{40}\tCHANGELOG\.md", entry)]
+        if len(entries) != len(files) + 1:
+            raise ValueError("Expected one regular release changelog")
+        return files
+
+    target = inputs(sha)
+    history = git("rev-list", "--first-parent", "refs/remotes/origin/main").decode().splitlines()
+    if sha in history:
+        return sha
+    for commit in history[:100]:
+        if inputs(commit) == target:
+            return commit
+    raise ValueError("No matching main revision")
+
+
+def backport_proof(env, api, cwd=ROOT):
+    event, ref = env.get("GITHUB_EVENT_NAME"), env.get("GITHUB_REF", "")
+    if (env.get("GITHUB_REPOSITORY") != REPOSITORY or env.get("CI_FULL") != "false"
+            or env.get("GITHUB_WORKFLOW_REF") != f"{REPOSITORY}/{WORKFLOW_PATH}@{ref}"):
+        raise ValueError("Not an ordinary Foundation CI run")
+    if event == "push" and ref.startswith("refs/heads/"):
+        branch = ref.removeprefix("refs/heads/")
+    elif (event == "pull_request" and re.fullmatch(r"refs/pull/[1-9][0-9]*/merge", ref)
+          and env.get("CI_HEAD_REPO") == REPOSITORY):
+        branch = env.get("GITHUB_BASE_REF", "")
+    else:
+        raise ValueError("Not a release push or same-repository PR")
+    if not re.fullmatch(r"release-(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", branch):
+        raise ValueError("Not a maintenance branch")
+    sha = env.get("GITHUB_SHA")
+    source = matching_main(sha, cwd)
+    proof = full_ci_proof(source, api, main=True)
+    return {"branch": branch, "target": sha, "main": source, **proof}
+
+
+def verified_backport(env):
+    token = env.get("GH_TOKEN")
+    if not token:
+        return None
+    try:
+        return backport_proof(env, lambda endpoint: actions_json(endpoint, token))
+    except (HTTPException, OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def report_backport(env):
+    proof = verified_backport(env)
+    if not proof:
+        print("No verified main match. Running normal checks.")
+        return
+    # Run the same branch-specific check as tests/ci.sh on this checkout.
+    subprocess.run([sys.executable, "scripts/release.py", "--check", "--branch", proof["branch"]],
+                   check=True, cwd=ROOT, env={k: v for k, v in env.items() if k != "GH_TOKEN"})
+    message = f"Matched `{proof['target']}` to main `{proof['main']}` and checked {proof['branch']} metadata."
+    for label, run in (("main", proof), ("merge queue", proof.get("queue"))):
+        if run:
+            url = f"https://github.com/{REPOSITORY}/actions/runs/{run['runId']}/attempts/{run['runAttempt']}"
+            message += f" [{label} CI]({url})"
+    print(message)
+    if env.get("GITHUB_STEP_SUMMARY"):
+        with Path(env["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+            print(message, file=summary)
+    with Path(env["GITHUB_OUTPUT"]).open("a") as output:
+        print("proof=" + json.dumps(proof, separators=(",", ":")), file=output)
+
+
 def with_baseline(plan, sha, repository, token=None):
     if not plan.get("paths") or not baseline_green(repository, sha, token):
         return make_plan(plan.get("paths"), full=True)
@@ -372,12 +475,19 @@ def with_baseline(plan, sha, repository, token=None):
         return make_plan(plan["paths"], full=True)
 
 
-def check_gate(plan, fixtures, nix, *, full=False):
+def check_gate(plan, fixtures, nix, *, full=False, backport=None):
     validate_plan(plan)
     if fixtures != "success":
         raise ValueError(f"Fixtures and plan did not succeed: {fixtures}")
     if full and plan["mode"] != "full":
         raise ValueError("This event requires full validation")
+    if backport:
+        # The fixtures job may have finished before a producer was rerun.
+        proof = verified_backport(os.environ)
+        if (plan["mode"] != "full" or nix != "skipped" or not proof
+                or json.dumps(proof, separators=(",", ":")) != backport):
+            raise ValueError("Backport validation changed before the CI gate")
+        return
     expected = "skipped" if plan["mode"] == "docs" else "success"
     if nix != expected:
         raise ValueError(f"{plan['mode']} plan requires Nix result {expected}, got {nix}")
@@ -385,17 +495,21 @@ def check_gate(plan, fixtures, nix, *, full=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("plan", "gate", "queue-proof"))
+    parser.add_argument("operation", choices=("plan", "gate", "queue-proof", "backport-proof"))
     args = parser.parse_args()
     try:
         if args.operation == "queue-proof":
             report_queue_proof(os.environ)
             return
+        if args.operation == "backport-proof":
+            report_backport(os.environ)
+            return
         full = requires_full(os.environ.get("GITHUB_EVENT_NAME"), os.environ.get("GITHUB_REF"),
                              os.environ.get("CI_FULL") == "true")
         if args.operation == "gate":
             plan = json.loads(os.environ.get("CI_PLAN", ""))
-            check_gate(plan, os.environ.get("FIXTURES_RESULT"), os.environ.get("NIX_RESULT"), full=full)
+            check_gate(plan, os.environ.get("FIXTURES_RESULT"), os.environ.get("NIX_RESULT"),
+                       full=full, backport=os.environ.get("CI_BACKPORT"))
             print(f"CI gate passed: {plan['mode']} plan")
             return
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
