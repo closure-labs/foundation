@@ -470,6 +470,10 @@ class EditorConflict(ValueError):
     """The editor can offer a new review without repeating a build or activation."""
 
 
+class EditorDownloadFailure(ValueError):
+    """A reviewed build failed before any activation or helper installation."""
+
+
 def lock_now(fd, mode):
     try:
         fcntl.flock(fd, mode | fcntl.LOCK_NB)
@@ -758,7 +762,7 @@ def read_editor(root, *, preview=False, roles=None, packages=None, capabilities=
             data = editor_target(stage, schema)
             result = {"schema": 1, "profile": data["profile"], "catalog": data["editorCatalog"]}
         if tree_digest(root) != original or profile_hash(root) != raw_hash:
-            raise ValueError("Configuration changed while reading the editor; try again")
+            raise EditorConflict("Configuration changed while reading the editor; try again")
         return result
 
 
@@ -1379,11 +1383,18 @@ def apply(root, roles=None, packages=None, check=False, capabilities=None, previ
                     raise EditorConflict("Preview is stale or selections changed; request a fresh --preview")
                 profile = result["preview"]["candidate"]
             if tree_digest(root) != original or profile_hash(root) != raw_hash:
-                raise ValueError("Configuration changed while preparing the profile; nothing built")
+                raise EditorConflict("Configuration changed while preparing the profile; nothing built")
             write_staged_profile(stage, profile)
             configure = approve_preview is not None
-            with configure_progress(configure, "Building your profile. Downloading and compiling apps can take several minutes. Keep this session open."):
-                activation = build(stage)
+            with configure_progress(configure, "Building your profile. Downloading and compiling apps can take several minutes. "
+                                    "Keep this session open. If you started in a terminal, check it for any 1Password prompt."):
+                try:
+                    activation = build(stage)
+                except subprocess.CalledProcessError as error:
+                    if (configure and os.environ.get("FOUNDATION_CONFIGURE_DIALOG") == "1"
+                            and isinstance(error.stderr, str) and re.search(r"error:\s+unable to download\b", error.stderr, re.I)):
+                        raise EditorDownloadFailure("Download failed during the build. Nothing was activated.") from error
+                    raise
             if tree_digest(root) != original or profile_hash(root) != raw_hash:
                 raise ValueError("Configuration changed during the build; nothing installed")
             if not check:
@@ -1744,6 +1755,8 @@ def main():
         print(f"Foundation: {error}", file=sys.stderr)
         if dialog and isinstance(error, EditorConflict):
             return os.EX_TEMPFAIL
+        if dialog and isinstance(error, EditorDownloadFailure):
+            return os.EX_UNAVAILABLE
         return 2
 
 

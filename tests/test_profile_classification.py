@@ -268,9 +268,16 @@ else:
 
     def test_discard_after_busy_preview_never_applies(self):
         result, events = self.run_selector(SELECTOR_BUSY="preview")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 75, result.stderr)
         self.assertIn("--question", events[-1])
         self.assertFalse(any("--approve-preview" in event for event in events))
+
+    def test_download_failure_offers_review_without_retrying(self):
+        result, events = self.run_selector(SELECTOR_APPLY_STATUS="69")
+        self.assertEqual(result.returncode, 69)
+        self.assertIn("--question", events[-1])
+        self.assertIn("download failed", " ".join(events[-1]))
+        self.assertEqual(sum("--approve-preview" in event for event in events), 1)
 
     def test_cancel_new_review_never_retries_apply(self):
         result, events = self.run_selector(SELECTOR_BUSY="approve", SELECTOR_RETRY="yes", SELECTOR_CANCEL="second-review")
