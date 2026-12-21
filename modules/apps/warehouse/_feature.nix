@@ -1,5 +1,5 @@
 import ../../profiles/composition/_nix-application-feature.nix {
   name = "warehouse";
-  input = "nixpkgs";
+  input = "nixpkgs-desktop";
   graphical = true;
 }

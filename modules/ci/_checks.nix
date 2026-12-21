@@ -37,6 +37,30 @@ in
       build = { home, ... }: home.activationPackage;
     }
     {
+      name = "desktop-security";
+      roots = profileRoots (workstation "bluefin-gnomeos" "gnome");
+      build = { api, applications, inputs, pkgs, system, ... }:
+        let
+          pilot = api.mkHomeConfiguration { profile = workstation "bluefin-gnomeos" "gnome"; };
+          closure = pkgs.closureInfo { rootPaths = [ pilot.activationPackage ]; };
+          desktop = inputs.nixpkgs-desktop.legacyPackages.${system};
+        in
+        pkgs.runCommand "foundation-desktop-security" { nativeBuildInputs = [ pkgs.go ]; } ''
+          paths=${closure}/store-paths
+          grep -Fx '${applications.zenity}' "$paths"
+          grep -Fx '${desktop.ffmpeg-headless.lib}' "$paths"
+          if grep -E -- '-ffmpeg-headless-(8[.]1[.]3|9[.]0[.]2)(-|$)' "$paths"; then
+            echo "Unpatched FFmpeg in the GNOME OS home" >&2
+            exit 1
+          fi
+          test "$(grep -E -- '-yq-go-[0-9]' "$paths")" = '${applications.yq}'
+          go version -m ${applications.yq}/bin/yq > build-info
+          grep -E 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]65[.]0[[:space:]]' build-info
+          echo 'test: 1' | ${applications.yq}/bin/yq -o=json -I=0 | grep -Fx '{"test":1}'
+          touch "$out"
+        '';
+    }
+    {
       name = "password-managers";
       roots = [ "home/password-managers" ];
       build = { inputs, ... }: (import ../../tests/password-managers.nix {foundation = inputs.self;}).build;
@@ -102,7 +126,7 @@ in
               bash
               coreutils
               jq
-              yq-go
+              applications.yq
             ];
           }
           ''

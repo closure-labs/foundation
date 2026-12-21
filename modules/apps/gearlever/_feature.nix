@@ -3,15 +3,15 @@
   "metadata" = {
     "application" = {
       "attribute" = "gearlever";
-      "declaration" = "nix:nixpkgs:gearlever";
+      "declaration" = "nix:nixpkgs-desktop:gearlever";
       "graphical" = true;
-      "input" = "nixpkgs";
+      "input" = "nixpkgs-desktop";
       "provider" = "nix";
       "removeIconBuildFiles" = true;
     };
   };
   dependencies = [
-    "providers/nixpkgs"
+    "providers/nixpkgs-desktop"
     "providers/graphics"
   ];
   configuration = schema:

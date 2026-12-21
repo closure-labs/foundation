@@ -17,7 +17,7 @@
   };
 in
   builtins.deepSeq policy (lib.genAttrs [
-    "nixpkgs" "nixpkgs-weekly" "nixpkgs-unstable"
+    "nixpkgs" "nixpkgs-weekly" "nixpkgs-unstable" "nixpkgs-desktop"
   ] (name:
     import inputs.${name} { inherit system config; }
   ))
