@@ -8,7 +8,7 @@ import tempfile
 from test_home import home, INFO
 
 ROOT = Path(__file__).resolve().parents[1]
-CHANNELS = ("nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable")
+CHANNELS = ("nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "nixpkgs-desktop")
 PREFIX = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + '; '
 ALLOW_POLICIES = '''{
   default = {};

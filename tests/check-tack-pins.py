@@ -23,8 +23,8 @@ assert pins.keys() | automatic_pins == locked.keys(), "Tack declarations and loc
 assert all(pin.get("narHash") for pin in locked.values()), "Tack sources must be hash-pinned"
 assert all(pin["type"] != "path" for pin in locked.values()), "Local path pin in Tack lock"
 
-channels = {"nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable"}
-assert channels <= pins.keys(), "The three shared Nixpkgs channels are required"
+channels = {"nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "nixpkgs-desktop"}
+assert channels <= pins.keys(), "The shared Nixpkgs channels are required"
 assert all(
     name in channels or url not in {pins[channel] for channel in channels}
     for name, url in pins.items()

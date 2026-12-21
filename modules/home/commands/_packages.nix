@@ -1,6 +1,8 @@
 {
   pkgs,
   nh,
+  yq,
+  zenity,
   source,
   sourceInfo ? {},
 }: let
@@ -9,10 +11,10 @@
   command = name: operation:
     pkgs.writeShellApplication {
       inherit name;
-      runtimeInputs = [nh] ++ (with pkgs; [python3 coreutils git jq yq-go util-linux libnotify zenity]);
+      runtimeInputs = [nh yq zenity] ++ (with pkgs; [python3 coreutils git jq util-linux libnotify]);
       text = ''
         ${pkgs.lib.optionalString (operation == "apply") ''
-          export FOUNDATION_DIALOG_ZENITY=${pkgs.zenity}/bin/zenity
+          export FOUNDATION_DIALOG_ZENITY=${zenity}/bin/zenity
           export FOUNDATION_DIALOG_TERMINAL=${pkgs.foot}/bin/foot
         ''}
         export FINITE_FOUNDATION_SOURCE=${helperSource}
@@ -28,12 +30,13 @@
       version = pkgs.lib.removeSuffix "\n" (builtins.readFile ../../../VERSION);
     }));
 in rec {
+  inherit yq zenity;
   bootloader = import ../../hosts/bootloader/_package.nix { inherit pkgs; };
   camera = import ../../hosts/camera/ipu7/_package.nix { inherit pkgs; };
   storage = import ../storage/_package.nix { inherit pkgs; };
   profileCatalog = homeCatalog;
   homeProfile = import ../../../lib/profile.nix {
-    inherit pkgs;
+    inherit pkgs yq;
     source = helperSource;
   };
   homeInit = command "foundation-home-init" "init";
@@ -44,7 +47,7 @@ in rec {
   homeSoftware = command "foundation-home-software" "software";
   configure = pkgs.writeShellApplication {
     name = "foundation-configure";
-    runtimeInputs = with pkgs; [coreutils jq zenity homeApply];
+    runtimeInputs = [pkgs.coreutils pkgs.jq zenity homeApply];
     text = builtins.readFile ./_assets/foundation-configure;
   };
   foundation = pkgs.writeShellApplication {

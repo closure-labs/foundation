@@ -42,7 +42,7 @@ in
       home-profile-catalog = applications.profileCatalog;
       foundation-storage = applications.storage;
       xinux-software-center = import ../../apps/xinux-software-center/_package.nix {
-        pkgs = unstable;
+        pkgs = inputs.nixpkgs-desktop.legacyPackages.${system};
         foundationCommand = applications.foundation;
       };
     };
@@ -71,7 +71,7 @@ in
     });
 
     devShells.ci = pkgs.mkShellNoCC {
-      packages = with pkgs; [ bash jq python3 actionlint yq-go ];
+      packages = with pkgs; [ bash jq python3 actionlint applications.yq ];
     };
   };
 }
