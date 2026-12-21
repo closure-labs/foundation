@@ -71,6 +71,12 @@
     ];
 
     postPatch = ''
+      # relm4-icons-build otherwise serializes randomly ordered GVDB children.
+      # Patch the writable Cargo copy after the registry archives are verified.
+      substituteInPlace "$cargoDepsCopy"/*/relm4-icons-build-0.11.0/src/lib.rs \
+        --replace-fail 'use std::collections::{BTreeMap, HashMap};' 'use std::collections::BTreeMap;' \
+        --replace-fail 'let mut icons: HashMap<String, IconData> = HashMap::new();' \
+          'let mut icons: BTreeMap<String, IconData> = BTreeMap::new();'
       substituteInPlace src/lib.rs \
         --replace-fail './result/share/app-info' '${appstreamData}/share/app-info'
       substituteInPlace src/meson.build \
