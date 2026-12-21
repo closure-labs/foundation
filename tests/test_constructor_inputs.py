@@ -23,6 +23,7 @@ class ConstructorInputsTests(unittest.TestCase):
             };
             nixpkgs-weekly = { marker = "owned-weekly"; };
             nixpkgs-unstable = { marker = "owned-unstable"; };
+            nixpkgs-desktop = { marker = "owned-desktop"; };
             home-manager = {};
             den = { flakeModule = {}; flakeOutputs.homeConfigurations = {}; };
             future-owned-input = {};
@@ -57,7 +58,7 @@ class ConstructorInputsTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), "personal")
 
     def test_every_owned_name_is_rejected_before_module_evaluation(self):
-        for name in ("self", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "home-manager", "den", "future-owned-input"):
+        for name in ("self", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "nixpkgs-desktop", "home-manager", "den", "future-owned-input"):
             with self.subTest(name=name):
                 result = self.evaluate(f'extraInputs.{name} = throw "replacement forced";',
                                        'throw "home evaluation reached"')

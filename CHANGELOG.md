@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Update the FFmpeg libraries used by the default desktop and installer dialogs. This also updates Gear Lever, Impression and Bitwarden Desktop. Rebuild yq with the fix for GO-2026-6612.
+
 - Refresh GNOME launchers after Home Manager switches so newly installed apps appear without logging out. Personal desktop entries take precedence.
 
 - Install Firefox Nix when you select Firefox on Dakota. Match Ungoogled Chromium windows to their GNOME launcher so the dock shows the correct name and icon.

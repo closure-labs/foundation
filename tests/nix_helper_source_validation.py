@@ -51,7 +51,7 @@ def main():
         assert after["helper"] == before["helper"]
         # profile-command uses the installed CLI via the installPackages entry.
         # The software center launcher includes that same release-aware CLI.
-        provenance_checks = {"check-tack-pins", "ci-graph", "home", "profile-command", "xinux-software-center"}
+        provenance_checks = {"check-tack-pins", "ci-graph", "home", "profile-command", "xinux-software-center", "desktop-security"}
         assert {k:v for k,v in after["checks"].items() if k not in provenance_checks} == {k:v for k,v in before["checks"].items() if k not in provenance_checks}, (before["checks"], after["checks"])
         assert after["checks"]["xinux-software-center"] != before["checks"]["xinux-software-center"], "Software center launcher must retain full-source provenance through its Foundation CLI"
         assert before["metadata"]["narHash"] == before["narHash"]

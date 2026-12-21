@@ -15,6 +15,7 @@
     "nix-flatpak": "github:gmodena/nix-flatpak",
     "nixGL": "github:nix-community/nixGL",
     "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1",
+    "nixpkgs-desktop": "github:NixOS/nixpkgs/ced91d24b0b32998495cb4424f61fb42d5e04f9a",
     "nixpkgs-unstable": "github:NixOS/nixpkgs/nixpkgs-unstable",
     "nixpkgs-weekly": "https://flakehub.com/f/DeterminateSystems/nixpkgs-weekly/0.1",
     "tack-tool": "github:manic-systems/tack/673997981720feebb3870645932b6cfe6657db9f"
@@ -153,6 +154,15 @@
     "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019966+rev-3c1b4aef12b6d7161428c0a4caf721a9ebc69277/01a27836-09a3-7c92-802e-8d8c86c5be32/source.tar.gz?rev=3c1b4aef12b6d7161428c0a4caf721a9ebc69277&revCount=1019966",
     "narHash": "sha256-OLXAYm7X3o5DT6GcQrD/RzZ5EzR1gPrAja/KVTvVoYI=",
     "lastModified": 1797313139
+  },
+  "nixpkgs-desktop": {
+    "type": "github",
+    "owner": "NixOS",
+    "repo": "nixpkgs",
+    "rev": "ced91d24b0b32998495cb4424f61fb42d5e04f9a",
+    "narHash": "sha256-7EYWMFwNBzGRWUnq5TVUxHnBhzeXPnLUfAUevJ49jdc=",
+    "lastModified": 1797829181,
+    "public": true
   },
   "nixpkgs-unstable": {
     "type": "github",

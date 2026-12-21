@@ -22,7 +22,10 @@ class ApplicationDescriptorTests(unittest.TestCase):
 
     def test_shared_channels_preserve_application_identity(self):
         for name, attribute, source, graphical in (
-            ("bitwarden", "bitwarden-desktop", "nixpkgs-weekly", True),
+            ("bitwarden", "bitwarden-desktop", "nixpkgs-desktop", True),
+            ("refine", "refine", "nixpkgs-desktop", True),
+            ("impression", "impression", "nixpkgs-desktop", True),
+            ("warehouse", "warehouse", "nixpkgs-desktop", True),
             ("nextcloud", "nextcloud-client", "nixpkgs-weekly", True),
             ("libreoffice", "libreoffice", "nixpkgs-weekly", True),
             ("thunderbird", "thunderbird", "nixpkgs", True),
