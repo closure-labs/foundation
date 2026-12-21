@@ -8,13 +8,13 @@
     "determinate": "https://flakehub.com/f/DeterminateSystems/determinate/3",
     "devenv": "github:cachix/devenv/v2.2.2",
     "flake-parts": "https://flakehub.com/f/hercules-ci/flake-parts/0.1",
-    "foundation-stylix": "github:nix-community/stylix/release-26.05",
+    "foundation-stylix": "github:nix-community/stylix/release-26.11",
     "gen": "github:sini/gen/8c5164b621750228b07482479e5ba3a34fb73652",
-    "home-manager": "https://flakehub.com/f/nix-community/home-manager/0.2605",
+    "home-manager": "https://flakehub.com/f/nix-community/home-manager/0.2611",
     "import-tree": "github:denful/import-tree/a164a12202f58eb67559bd33b5592f20660d9baf",
     "nix-flatpak": "github:gmodena/nix-flatpak",
     "nixGL": "github:nix-community/nixGL",
-    "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1",
+    "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.11-chilled/0.1",
     "nixpkgs-desktop": "github:NixOS/nixpkgs/ced91d24b0b32998495cb4424f61fb42d5e04f9a",
     "nixpkgs-unstable": "github:NixOS/nixpkgs/nixpkgs-unstable",
     "nixpkgs-weekly": "https://flakehub.com/f/DeterminateSystems/nixpkgs-weekly/0.1",
@@ -97,9 +97,9 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "stylix",
-    "rev": "dfb8f93ee16d817811363b26c64d9e59bec03c5b",
-    "narHash": "sha256-/odhJRZ0iueFk7Ik25/KTZJlgjtNPdzZPdG7KO2FWhM=",
-    "lastModified": 1791578552,
+    "rev": "c8a6be49c0593703dc865c8b139ca3d50ffac451",
+    "narHash": "sha256-buVxjx9JBaAM7XKRxfGqdIn92XEVZ1hJ29mRWmKWcLw=",
+    "lastModified": 1796787155,
     "public": true
   },
   "gen": {
@@ -113,9 +113,9 @@
   },
   "home-manager": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/nix-community/home-manager/0.2605.6847+rev-8427ce843886296bcba163ed3c6ed4368a676362/01a22d2c-b1ba-79a2-821b-5b12a944343f/source.tar.gz?rev=8427ce843886296bcba163ed3c6ed4368a676362&revCount=6847",
-    "narHash": "sha256-x/SIRUpSU0EhjeubHPUexVVUCHiPXn2sgLF+W106x8M=",
-    "lastModified": 1796054235
+    "url": "https://api.flakehub.com/f/pinned/nix-community/home-manager/0.2611.7664+rev-9119e111003c5f7bacaf5c51e554f93d8c32f1f1/01a28f9d-ddbd-72f1-ab4c-e0c8fb6ea9a9/source.tar.gz?rev=9119e111003c5f7bacaf5c51e554f93d8c32f1f1&revCount=7664",
+    "narHash": "sha256-vJwVuPSAgaguvZVio39P/dAYZvXuGq5iHJxAwUh1TF8=",
+    "lastModified": 1797705819
   },
   "import-tree": {
     "type": "github",
@@ -151,9 +151,9 @@
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1020098+rev-1a679097240bd2402722c2ee3340320ee9b770c5/01a2857a-3f07-7e20-aafc-58975e949aa5/source.tar.gz?rev=1a679097240bd2402722c2ee3340320ee9b770c5&revCount=1020098",
-    "narHash": "sha256-rrW2cA6jM5VYd2NOOsqf+MhcY+SbEPWKqzGN5HQ7pIY=",
-    "lastModified": 1797535712
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.11-chilled/0.1.1131269+rev-4d32be5ef474bfdd57d7074c70e61e1f029b62af/01a2857a-6840-79e0-aef4-953f531013db/source.tar.gz?rev=4d32be5ef474bfdd57d7074c70e61e1f029b62af&revCount=1131269",
+    "narHash": "sha256-VOpY2+ZkjM73wWLzA8h/wH6K6oCNd0xkPz/pTEQ4uPE=",
+    "lastModified": 1797535723
   },
   "nixpkgs-desktop": {
     "type": "github",
