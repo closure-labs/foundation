@@ -63,7 +63,7 @@ class DraftContractTests(unittest.TestCase):
                 base = run_draft("resolve", draft(foundation=foundation))
                 self.assertEqual(base["wrappedApplicationIds"].count(center), 1)
                 self.assertEqual(base["applications"][center]["recipe"], "foundation-xinux-software-center")
-                self.assertEqual(base["applications"][center]["declaration"], "nix:nixpkgs-unstable:xinux-software-center")
+                self.assertEqual(base["applications"][center]["declaration"], "nix:nixpkgs-desktop:xinux-software-center")
                 previous = draft(foundation=foundation, packages=["uv", center], roles=["developer"])
                 self.assertEqual(run_draft("resolve", previous), run_draft("resolve", {**previous, "packages": ["uv"]}))
         self.assertNotEqual(run_draft("normalize", draft(packages=[center, center]), check=False).returncode, 0)

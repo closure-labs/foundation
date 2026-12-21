@@ -74,7 +74,11 @@ bypasses license predicates. Do not set this policy in a Home Manager module:
 that is too late to change the package sets passed to Home Manager.
 
 Personal Home Manager modules receive `foundationPackageSets` with `nixpkgs`,
-`nixpkgs-weekly`, and `nixpkgs-unstable` attributes. Use those for personal packages
+`nixpkgs-weekly`, `nixpkgs-unstable` and `nixpkgs-desktop` attributes. The desktop
+snapshot temporarily supplies Zenity, Bitwarden Desktop, Gear Lever, Impression,
+Refine, Warehouse and the Software Center build dependencies. Retire that pin when
+the shared channels provide FFmpeg with both CVE-2026-135736 and CVE-2026-135743
+fixed and the desktop closure check passes. Use the shared channels for personal packages
 that should follow the same policy. Explicitly importing a raw input or using
 its `legacyPackages` bypasses Foundation's policy. Existing personal files are
 not rewritten; the new-consumer example uses the shared weekly package set.

@@ -32,6 +32,8 @@
   }:
     import ../../../lib/applications.nix {
       inherit pkgs;
+      yq = import ../../providers/nixpkgs/_yq.nix inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+      zenity = inputs.nixpkgs-desktop.legacyPackages.${pkgs.stdenv.hostPlatform.system}.zenity;
       nh = inputs.nixpkgs-weekly.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nh;
       source = ../../..;
       sourceInfo = releaseInfo;

@@ -45,6 +45,11 @@ exclude_follow = ["nixpkgs", "flake-parts"]
 [inputs.development.nixpkgs-unstable]
 url = "github:NixOS/nixpkgs/nixpkgs-unstable"
 
+# FFmpeg fixes for CVE-2026-135736 and CVE-2026-135743. Keep this
+# snapshot immutable until the shared channels include both fixes.
+[inputs.desktop-integration.nixpkgs-desktop]
+url = "github:NixOS/nixpkgs/ced91d24b0b32998495cb4424f61fb42d5e04f9a"
+
 [inputs.desktop-integration.foundation-stylix]
 url = "github:nix-community/stylix/release-26.05"
 

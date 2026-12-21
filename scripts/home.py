@@ -35,7 +35,7 @@ SERIES = rf"{NUMBER}\.{NUMBER}"
 VERSION = rf"{SERIES}\.{NUMBER}"
 RELEASE_BRANCH = re.compile("release-" + SERIES)
 RELEASE_TAG = re.compile(r"v" + VERSION)
-CORE = {"den", "gen", "devenv", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "home-manager", "determinate", "nix-flatpak", "nixGL"}
+CORE = {"den", "gen", "devenv", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "nixpkgs-desktop", "home-manager", "determinate", "nix-flatpak", "nixGL"}
 EXCLUDED = {".git", ".jj", ".agents", ".aws", ".codex", ".direnv", ".devenv", "result"}
 REFERENCE = re.compile(r'^(\s*(?:inputs\.)?foundation\.url = ")github:closure-labs/foundation/'
                        rf'(main|latest-release|{RELEASE_BRANCH.pattern}|[a-f0-9]{{40}}|{RELEASE_TAG.pattern})(";)$', re.MULTILINE)
