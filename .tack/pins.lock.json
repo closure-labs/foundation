@@ -24,27 +24,27 @@
     "type": "github",
     "owner": "csoftware-arigpt",
     "repo": "nixos-chatgpt",
-    "rev": "65e9af72d16806a89d55ad73bbe46de510bdef21",
-    "narHash": "sha256-o+i2jvhW4RRbTD+8pPOEvJUpsIkBQiJucknBW0DmPIs=",
-    "lastModified": 1797661128,
+    "rev": "23e5811a76880f66c01d43a42afb85edf39b9bb0",
+    "narHash": "sha256-T5jHBOpjIG/lPWEP3BRwNOapzU4q3A3fcOpmUjya+ds=",
+    "lastModified": 1797879828,
     "public": true
   },
   "claude-code": {
     "type": "github",
     "owner": "ryoppippi",
     "repo": "nix-claude-code",
-    "rev": "f1f389bd786dd5e2c55a831d2cb5a59bccdf80be",
-    "narHash": "sha256-f1y6h4bf14d5NWDjZH4wmFc3UEvhcX0rBP8GyOKpcFY=",
-    "lastModified": 1797627656,
+    "rev": "420bbcf6b023910e0709690feb08ffb18cd0c23e",
+    "narHash": "sha256-lELyVn9xIv2c1hJHHbcPVMS7hxYgj0o3wVZRpbsJUTk=",
+    "lastModified": 1797879657,
     "public": true
   },
   "claude-desktop": {
     "type": "github",
     "owner": "aaddrick",
     "repo": "claude-desktop-debian",
-    "rev": "1997136d364a6d860cc041543ebbd31f8c335e33",
-    "narHash": "sha256-tA/YCTi395K+x4v2hBLlqST0aXj3/AMuK6t3pMRAXzw=",
-    "lastModified": 1797642386,
+    "rev": "941940a596fbb9df1c0f479d02558269d8be3427",
+    "narHash": "sha256-Mp1rrRm4xCvnsqT4k3NRGvwpnlLmbN4JRnc3Fz0FaQI=",
+    "lastModified": 1797819393,
     "public": true
   },
   "codex-cli-nix": {
