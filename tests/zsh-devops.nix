@@ -29,9 +29,12 @@ let
       lib.getName package == name && package.outPath == fzf.outPath
     ) home.config.home.packages);
   stockFzf = home: lib.hasInfix "/usr/bin/fzf --zsh" home.config.programs.zsh.initContent;
-  managedFzf = home:
-    lib.hasInfix (builtins.unsafeDiscardStringContext "${lib.getExe home.config.programs.fzf.package} --zsh")
-      home.config.programs.zsh.initContent;
+  managedFzf = home: expected:
+    let
+      fzf = builtins.unsafeDiscardStringContext (toString home.config.programs.fzf.package);
+      sourced = script: lib.hasInfix "source ${fzf}/share/fzf/${script}.zsh" home.config.programs.zsh.initContent;
+    in
+    builtins.all (script: sourced script == expected) [ "key-bindings" "completion" ];
   stockHomes = map devops [ "bluefin" "bluefin-dx" "bluefin-gnomeos" "finite" ];
   silverblue = devops "silverblue";
   managedHomes = [ silverblue (devops "bazzite") ];
@@ -45,10 +48,10 @@ let
   zshFiles = silverblue.config.home.file;
   assets = ../modules/capabilities/devops/_assets/rootfs/usr/share/finite/zsh;
 in
-assert builtins.all (home: stockFzf home && !managedFzf home && fzfPackageCount home == 0) stockHomes;
-assert builtins.all (home: !stockFzf home && managedFzf home && fzfPackageCount home == 1) managedHomes;
-assert builtins.all (home: !stockFzf home && !managedFzf home && fzfPackageCount home == 0) [ noDevops disabled ];
-assert !stockFzf explicit && managedFzf explicit && fzfPackageCount explicit == 1;
+assert builtins.all (home: stockFzf home && managedFzf home false && fzfPackageCount home == 0) stockHomes;
+assert builtins.all (home: !stockFzf home && managedFzf home true && fzfPackageCount home == 1) managedHomes;
+assert builtins.all (home: !stockFzf home && managedFzf home false && fzfPackageCount home == 0) [ noDevops disabled ];
+assert !stockFzf explicit && managedFzf explicit true && fzfPackageCount explicit == 1;
 assert !(builtins.hasAttr ghosttyConfig (devops "bluefin-gnomeos").config.xdg.configFile);
 assert personalGhostty.config.xdg.configFile.${ghosttyConfig}.text == "font-size = 14";
 assert lib.hasInfix (builtins.unsafeDiscardStringContext (lib.getExe silverblue.config.programs.zsh.package))
