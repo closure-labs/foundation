@@ -26,13 +26,13 @@ url = "https://flakehub.com/f/hercules-ci/flake-parts/0.1"
 follows = { nixpkgs-lib = "determinate/nix/nixpkgs" }
 
 [inputs.core.home-manager]
-url = "https://flakehub.com/f/nix-community/home-manager/0.2605"
+url = "https://flakehub.com/f/nix-community/home-manager/0.2611"
 
 [inputs.core.import-tree]
 url = "github:denful/import-tree/a164a12202f58eb67559bd33b5592f20660d9baf"
 
 [inputs.core.nixpkgs]
-url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1"
+url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.11-chilled/0.1"
 
 [inputs.core.nixpkgs-weekly]
 url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-weekly/0.1"
@@ -51,7 +51,7 @@ url = "github:NixOS/nixpkgs/nixpkgs-unstable"
 url = "github:NixOS/nixpkgs/ced91d24b0b32998495cb4424f61fb42d5e04f9a"
 
 [inputs.desktop-integration.foundation-stylix]
-url = "github:nix-community/stylix/release-26.05"
+url = "github:nix-community/stylix/release-26.11"
 
 [inputs.desktop-integration.nix-flatpak]
 url = "github:gmodena/nix-flatpak"
