@@ -76,26 +76,44 @@ overrides, merge groups and release validation calls retain their full checks.
 
 ## Binary cache
 
-The required `CI gate` uses Nix substituters for pulls, merge groups and delivery branches.
-To opt in to reuse Foundation's signed workstation closure, create a public
-Cachix cache with a managed signing key. Set the repository variables
-`FOUNDATION_CACHIX_CACHE` to the cache name and `FOUNDATION_CACHIX_PUBLIC_KEY`
-to its public signing key. Validation reads the cache using those public
-settings and works with Nix's usual substituters when they are unset.
+CI uses Nix's usual substituters by default. To reuse signed builds across
+fresh runners, create a public Cachix cache with a managed signing key. Review
+the contents and redistribution rights of the selected closures before enabling
+public uploads.
 
-To publish builds, add `CACHIX_AUTH_TOKEN` with write access to the cache as
-an environment secret in `foundation-cache`. Restrict that environment to
-`main`. The separate **Publish Foundation binary cache** workflow rebuilds or
-substitutes the default workstation, the combined `role-cache` home and Xinux Software Center closures
-from an exact successful `main` push and uploads them to Cachix. The upload
-runs outside the required gate, and neither PR nor merge-queue CI receives the
-write token.
+1. Set the repository variable `FOUNDATION_CACHIX_SCOPE` to `pilot` **first**.
+   The pilot publishes the compiled Xinux GUI and the patched yq used by
+   the CI shell, including their runtime dependencies. It leaves the
+   revision-specific Foundation launcher and home profiles out of publication.
+2. Restrict the `foundation-cache` environment to `main` and add
+   `CACHIX_AUTH_TOKEN` there as an environment secret with write access
+   to this cache only.
+3. Set `FOUNDATION_CACHIX_CACHE` to the cache name and
+   `FOUNDATION_CACHIX_PUBLIC_KEY` to its public signing key as repository
+   variables. PR, merge-queue and delivery-branch validation use only the public
+   settings. The CI plan and gate are unchanged.
 
-The role cache builds a separate activation package with all catalog roles.
-It covers shared applications and user services such as Espanso without
-activating them or adding roles to the default profile. Nix reuses identical
-store paths across all three closures. Desktop clients can use the same
-substituter and public key through their trusted Nix daemon configuration.
+**Publish Foundation binary cache** runs outside the gate on the exact
+revision of a successful `main` push. In pilot mode it checks signed metadata
+for each output before building. A missing or unverifiable entry goes through
+normal Nix realization. If both outputs are signed already, it skips the upload.
+The first publication can require a separate build. A PR that changes one of
+these derivations must still build it until a trusted push publishes the result.
+
+To check reuse, compare the publisher's two store paths in its job summary with
+the next full CI run on a fresh runner. Look for `copying path` from your
+Cachix URL for `yq-go` in fixtures and the compiled `xinux-software-center` in
+the Nix job. A wrapper with the same name and a different hash may still build.
+Compare elapsed fixture and Nix job times across equivalent full runs and
+include the publisher's time and Cachix storage and transfer costs.
+
+Setting the scope to `full` or leaving it unset preserves the existing three
+roots for configured publishers. These are the default workstation, the
+`role-cache` home with all catalog roles, and the wrapped Xinux Software
+Center. No home is activated. Desktop clients can use the same substituter
+and public key through their trusted Nix daemon configuration. Remove the
+cache name and public key to disable the integration. Removing only the scope
+selects full publication.
 
 ## Automation dependency updates
 

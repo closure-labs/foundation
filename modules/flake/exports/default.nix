@@ -72,6 +72,7 @@ in
 
     devShells.ci = pkgs.mkShellNoCC {
       packages = with pkgs; [ bash jq python3 actionlint applications.yq ];
+      passthru = { inherit (applications) yq; };
     };
   };
 }
