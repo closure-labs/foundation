@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Validate pushes to `main` sooner by reusing successful fixture and Nix checks from the merge queue for the exact commit. The required gate rechecks the queue result before passing.
+
 - Let maintainers publish just the Xinux GUI and patched yq closures to the signed CI cache with `FOUNDATION_CACHIX_SCOPE=pilot`.
 
 - Update the FFmpeg libraries used by the default desktop and installer dialogs. This also updates Gear Lever, Impression and Bitwarden Desktop. Rebuild yq with the fix for GO-2026-6612.

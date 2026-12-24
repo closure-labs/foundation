@@ -39,6 +39,7 @@ jobs:
       mode: ${{ steps.plan.outputs.mode }}
       plan: ${{ steps.plan.outputs.plan }}
       backport: ${{ steps.backport.outputs.proof }}
+      queue: ${{ steps.queue-proof.outputs.proof }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,8 +58,17 @@ jobs:
           CI_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_plan.py backport-proof
+      - name: Verify exact main merge-queue validation
+        id: queue-proof
+        if: >-
+          github.repository == 'closure-labs/foundation' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' && !inputs.full && inputs.ref == ''
+        env:
+          CI_FULL: ${{ inputs.full || inputs.ref != '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_plan.py queue-proof
       - uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
-        if: steps.backport.outputs.proof == ''
+        if: steps.backport.outputs.proof == '' && steps.queue-proof.outputs.proof == ''
         with:
           extra-conf: |
             extra-substituters = ${{ vars.FOUNDATION_CACHIX_CACHE && vars.FOUNDATION_CACHIX_PUBLIC_KEY && format('https://{0}.cachix.org', vars.FOUNDATION_CACHIX_CACHE) || '' }}
@@ -66,11 +76,16 @@ jobs:
       - name: Plan affected Nix checks
         id: plan
         env:
-          CI_FULL: ${{ inputs.full || inputs.ref != '' || steps.backport.outputs.proof != '' }}
+          CI_FULL: ${{ inputs.full || inputs.ref != '' || steps.backport.outputs.proof != '' || steps.queue-proof.outputs.proof != '' }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_plan.py plan
+      - name: Check release metadata for full main validation
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.plan.outputs.mode == 'full' && !inputs.full && inputs.ref == ''
+        run: python3 scripts/release.py --check
       - name: Run fixtures, workflow lint, and release metadata checks
-        if: steps.backport.outputs.proof == ''
+        if: steps.backport.outputs.proof == '' && steps.queue-proof.outputs.proof == ''
         env:
           FOUNDATION_CI_BRANCH: ${{ github.base_ref || github.ref_name }}
         run: nix develop --no-update-lock-file path:.#ci --command bash tests/ci.sh
@@ -93,7 +108,9 @@ jobs:
   nix:
     name: Nix build and profile evaluation
     needs: fixtures
-    if: needs.fixtures.result == 'success' && needs.fixtures.outputs.mode != 'docs' && needs.fixtures.outputs.backport == ''
+    if: >-
+      needs.fixtures.result == 'success' && needs.fixtures.outputs.mode != 'docs' &&
+      needs.fixtures.outputs.backport == '' && needs.fixtures.outputs.queue == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -105,24 +122,12 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: ${{ needs.fixtures.outputs.mode == 'automation' && '0' || '1' }}
           persist-credentials: false
-      - name: Reuse full validation from the main merge queue
-        id: queue-proof
-        if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          needs.fixtures.outputs.mode == 'full' && !inputs.full && inputs.ref == ''
-        env:
-          CI_PLAN_MODE: ${{ needs.fixtures.outputs.mode }}
-          CI_FULL: ${{ inputs.full || inputs.ref != '' }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci_plan.py queue-proof
       - uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
-        if: steps.queue-proof.outputs.reused != 'true'
         with:
           extra-conf: |
             extra-substituters = ${{ vars.FOUNDATION_CACHIX_CACHE && vars.FOUNDATION_CACHIX_PUBLIC_KEY && format('https://{0}.cachix.org', vars.FOUNDATION_CACHIX_CACHE) || '' }}
             extra-trusted-public-keys = ${{ vars.FOUNDATION_CACHIX_PUBLIC_KEY }}
       - name: Build the default profile and evaluate selectable modules
-        if: steps.queue-proof.outputs.reused != 'true'
         env:
           CI_PLAN: ${{ needs.fixtures.outputs.plan }}
         run: bash tests/nix-check.sh --ci
@@ -144,8 +149,9 @@ jobs:
           CI_PLAN: ${{ needs.fixtures.outputs.plan }}
           CI_FULL: ${{ inputs.full || inputs.ref != '' }}
           CI_BACKPORT: ${{ needs.fixtures.outputs.backport }}
+          CI_QUEUE: ${{ needs.fixtures.outputs.queue }}
           CI_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          GH_TOKEN: ${{ needs.fixtures.outputs.backport != '' && github.token || '' }}
+          GH_TOKEN: ${{ (needs.fixtures.outputs.backport != '' || needs.fixtures.outputs.queue != '') && github.token || '' }}
           FIXTURES_RESULT: ${{ needs.fixtures.result }}
           NIX_RESULT: ${{ needs.nix.result }}
         run: python3 scripts/ci_plan.py gate

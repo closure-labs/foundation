@@ -335,31 +335,63 @@ class QueueProofTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ci.merge_queue_proof(BASE, api)
 
-    def test_step_output_is_opt_in_for_the_full_main_push_and_api_failure_falls_back(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "output"
-            summary = Path(tmp) / "summary"
-            environment = {"GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary),
-                           "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main",
-                           "GITHUB_REPOSITORY": ci.REPOSITORY, "GITHUB_SHA": BASE,
-                           "CI_PLAN_MODE": "full", "CI_FULL": "false", "GH_TOKEN": "fixture"}
-            with contextlib.redirect_stdout(io.StringIO()), patch.object(ci, "actions_json", side_effect=OSError):
-                ci.report_queue_proof(environment)
-            self.assertEqual(output.read_text(), "reused=false\n")
-            self.assertIn("Running full Nix validation", summary.read_text())
-            for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"GITHUB_REF": "refs/heads/release-1.0"},
-                            {"CI_PLAN_MODE": "focused"}, {"CI_FULL": "true"}, {"GH_TOKEN": ""}):
-                output.unlink()
-                with contextlib.redirect_stdout(io.StringIO()), patch.object(ci, "merge_queue_proof") as proof:
-                    ci.report_queue_proof({**environment, **changes})
-                    proof.assert_not_called()
-                self.assertEqual(output.read_text(), "reused=false\n")
-            output.unlink()
-            with contextlib.redirect_stdout(io.StringIO()), patch.object(ci, "actions_json", side_effect=lambda ep, _: self.responses()[ep]):
-                ci.report_queue_proof(environment)
-            self.assertEqual(output.read_text(), "reused=true\n")
+    def test_early_proof_is_only_for_an_ordinary_exact_main_push(self):
+        env = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": ci.MAIN_REF,
+               "GITHUB_REPOSITORY": ci.REPOSITORY, "GITHUB_SHA": BASE,
+               "GITHUB_WORKFLOW_REF": f"{ci.REPOSITORY}/{ci.WORKFLOW_PATH}@{ci.MAIN_REF}",
+               "CI_FULL": "false", "GH_TOKEN": "fixture"}
+        for changes in ({"GITHUB_EVENT_NAME": "merge_group"}, {"GITHUB_EVENT_NAME": "pull_request"},
+                        {"GITHUB_EVENT_NAME": "workflow_dispatch"}, {"GITHUB_REF": "refs/heads/release-1.0"},
+                        {"GITHUB_WORKFLOW_REF": "other"}, {"GITHUB_REPOSITORY": "fork/foundation"},
+                        {"CI_FULL": "true"}, {"GH_TOKEN": ""}, {"GITHUB_SHA": "b" * 40}):
+            with self.subTest(changes=changes), patch.object(ci.subprocess, "check_output", return_value=BASE), \
+                    patch.object(ci, "merge_queue_proof") as proof:
+                self.assertIsNone(ci.verified_queue({**env, **changes}))
+                proof.assert_not_called()
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), \
+                patch.object(ci.subprocess, "check_output", return_value=BASE):
+            output, summary = Path(tmp) / "output", Path(tmp) / "summary"
+            env.update(GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+            with patch.object(ci, "actions_json", side_effect=OSError):
+                ci.report_queue_proof(env)
+            self.assertFalse(output.exists())
+            self.assertIn("Running normal checks", summary.read_text())
+            with patch.object(ci, "actions_json", side_effect=lambda ep, _: self.responses()[ep]):
+                ci.report_queue_proof(env)
+            key, receipt = output.read_text().strip().split("=", 1)
+            self.assertEqual(key, "proof")
+            self.assertEqual(json.loads(receipt), {"target": BASE, "runId": 40, "runAttempt": 2})
             self.assertIn("/actions/runs/40/attempts/2", summary.read_text())
+            with patch.dict(os.environ, env), patch.object(ci, "actions_json", side_effect=lambda ep, _: self.responses()[ep]):
+                ci.check_gate(ci.make_plan(None), "success", "skipped", queue=receipt)
 
+    def test_queue_gate_requires_the_same_current_run_and_attempt(self):
+        proof = {"target": BASE, "runId": 40, "runAttempt": 2}
+        receipt = json.dumps(proof, separators=(",", ":"))
+        plan = ci.make_plan(None)
+        for current in (None, {**proof, "target": "b" * 40}, {**proof, "runId": 41}, {**proof, "runAttempt": 3}):
+            with self.subTest(current=current), patch.object(ci, "verified_queue", return_value=current), self.assertRaises(ValueError):
+                ci.check_gate(plan, "success", "skipped", queue=receipt)
+        with patch.object(ci, "verified_queue", return_value=proof):
+            for changes in ({"fixtures": "failure"}, {"nix": "success"}, {"nix": "failure"},
+                            {"plan": ci.make_plan(["README.md"], baseline=BASE)}, {"full": True},
+                            {"backport": receipt}, {"queue": ""}):
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    ci.check_gate(**{"plan": plan, "fixtures": "success", "nix": "skipped", "queue": receipt, **changes})
+
+    def test_workflow_orders_proof_before_setup_and_keeps_push_boundary(self):
+        workflow = (ROOT / ci.WORKFLOW_PATH).read_text()
+        fixture, rest = workflow.split("  nix:\n", 1)
+        nix, gate = rest.split("  gate:\n", 1)
+        self.assertLess(fixture.index("scripts/ci_plan.py queue-proof"), fixture.index("determinate-nix-action"))
+        self.assertEqual(fixture.count("steps.backport.outputs.proof == '' && steps.queue-proof.outputs.proof == ''"), 2)
+        self.assertIn("steps.queue-proof.outputs.proof != ''", fixture)
+        self.assertIn(ci.QUEUE_STEP, fixture)
+        self.assertIn(ci.FULL_MAIN_STEP, fixture)
+        self.assertIn("foundation-main-push-${{ github.run_attempt }}", fixture)
+        self.assertIn("needs.fixtures.outputs.queue == ''", nix)
+        self.assertIn("CI_QUEUE: ${{ needs.fixtures.outputs.queue }}", gate)
+        self.assertIn("needs.fixtures.outputs.queue != ''", gate)
 
     def main_responses(self, build="success"):
         main = {**self.latest, "id": 51, "run_number": 97}
@@ -376,6 +408,45 @@ class QueueProofTests(unittest.TestCase):
             "runs/51": {**self.run, **main, "event": "push", "head_branch": "main"},
             "runs/51/attempts/2/jobs?per_page=100": {"total_count": 3, "jobs": jobs},
         }
+
+    def early_main_responses(self, delegated=True):
+        data = self.main_responses()
+        fixtures, nix, gate = data["runs/51/attempts/2/jobs?per_page=100"]["jobs"]
+        fixtures["steps"] += [{"name": name, "status": "completed", "conclusion": "success"}
+                              for name in (ci.QUEUE_STEP, ci.FULL_MAIN_STEP)]
+        nix["steps"].pop()  # Only the old workflow had a proof step in this job.
+        if delegated:
+            fixtures["steps"][0]["conclusion"] = "skipped"
+            nix.update(conclusion="skipped", steps=None)
+        return data
+
+    def test_backport_can_verify_early_delegation_or_a_full_local_build(self):
+        for delegated in (True, False):
+            data = self.early_main_responses(delegated)
+            proof = {"runId": 51, "runAttempt": 2}
+            if delegated:
+                proof["queue"] = {"runId": 40, "runAttempt": 2}
+            self.assertEqual(ci.full_ci_proof(BASE, data.__getitem__, main=True), proof)
+        data["runs/51/attempts/2/jobs?per_page=100"]["jobs"][0]["steps"][-1]["conclusion"] = "skipped"
+        with self.assertRaises(ValueError):
+            ci.full_ci_proof(BASE, data.__getitem__, main=True)
+
+    def test_backport_rejects_unproven_skips_or_incomplete_main_runs(self):
+        for index, changes in ((0, {"conclusion": "failure"}), (1, {"conclusion": "success"}),
+                               (1, {"run_attempt": 1}), (1, {"head_sha": "b" * 40}), (2, {"conclusion": "failure"})):
+            data = self.early_main_responses()
+            data["runs/51/attempts/2/jobs?per_page=100"]["jobs"][index].update(changes)
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                ci.full_ci_proof(BASE, data.__getitem__, main=True)
+        for index in (0, 1, 2):
+            data = self.early_main_responses()
+            data["runs/51/attempts/2/jobs?per_page=100"]["jobs"][0]["steps"][index]["conclusion"] = "failure"
+            with self.assertRaises(ValueError):
+                ci.full_ci_proof(BASE, data.__getitem__, main=True)
+        data = self.early_main_responses()
+        data["runs/40"]["conclusion"] = "failure"
+        with self.assertRaises(ValueError):
+            ci.full_ci_proof(BASE, data.__getitem__, main=True)
 
     def test_full_main_build_or_rechecked_queue_proof(self):
         for outcome in ("success", "skipped"):

@@ -35,20 +35,28 @@ Without that evidence, CI runs full validation. Rename detection is disabled so 
 
 Manual runs, merge groups, release calls, version-branch pushes and explicit checkout overrides always validate fully. Focused runs request affected build checks plus generated-file checks. Nix's derivation cache determines what actually rebuilds.
 
-When an ordinary push to `main` selects a full plan, it can reuse the canonical
-merge-queue run for the exact commit. The push still runs its fixtures and
-publishes its own `CI gate`. Before skipping the Nix installation and profile
-build, CI verifies that the newest matching merge-queue run completed
-successfully and that its current attempt ran the fixtures, Nix checks, and
-gate successfully. Missing or incomplete evidence runs full Nix validation on
-the push. The workflow summary links to the reused run and attempt.
-
 Focused changes to the shared Nixpkgs provider, home constructor or public
 exports also run the Nix contract suite. Default profile matrices alone do not
 exercise restrictive package policies, invalid constructor inputs or explicit
 configuration roots; an unchanged dependency graph must retain those cases.
 Bluefin aspect changes also retain contracts, covering both stock CLI ownership
 and explicitly selected personal packages for Bluefin and Bluefin DX.
+
+## Reuse merge-queue checks on main
+
+Before installing Nix, an ordinary push to `main` checks the newest canonical
+merge-queue run for the exact checkout commit. Its current attempt must have
+run and passed the fixtures, full Nix checks and gate in this repository. The
+push can then record a full plan and skip the repeated fixture suite and Nix
+job. It still checks release metadata, retains the push boundary for release
+creation and publishes its own required `CI gate`.
+
+The workflow summary links to the reused run and attempt. The gate verifies
+the same evidence again. If the attempt changes or the evidence disappears,
+the gate fails. Use **Re-run all jobs** to check for fresh evidence. If the
+initial lookup cannot verify a match, CI installs Nix, runs the fixtures and
+uses the normal affected-check rules above. PR and merge-queue validation,
+manual runs, release calls and explicit checkout overrides remain unchanged.
 
 ## Reuse full checks for maintenance backports
 
@@ -63,9 +71,9 @@ Every file, directory and mode must match. Only the contents of a regular
 `CHANGELOG.md` may differ. The release checkout must pass its own version,
 branch and changelog checks. It retains its own source hash and artifacts.
 
-The latest canonical `main` push attempt must have passed fixtures, full Nix
-validation and the gate. If that push reused the merge queue, CI also verifies
-the full build on that exact queue commit. Focused checks alone cannot qualify
+The latest canonical `main` push attempt must have passed its gate with full
+validation. If that push reused the merge queue, CI also verifies the
+fixtures, Nix checks and gate on that exact queue commit. Focused checks alone cannot qualify
 a backport. Missing evidence or different inputs use normal CI. The workflow
 summary links to the runs it reused. The release gate rechecks that evidence
 and fails if it changed.
