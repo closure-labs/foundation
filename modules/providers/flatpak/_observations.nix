@@ -2,13 +2,20 @@
 let
   enabled = config.services.flatpak.enable && config.systemd.user.enable;
   unit = "systemd/user/flatpak-managed-install.service";
-  source = pkgs.runCommand "foundation-flatpak-observation-source" { } ''
-    mkdir -p "$out"
-    cp ${../../../scripts/service_observation.py} "$out/service_observation.py"
-    cp ${../../../scripts/foundation_observations.py} "$out/foundation_observations.py"
-    cp ${../../../scripts/flatpak_reconcile.py} "$out/flatpak_reconcile.py"
-    cp ${../../../scripts/flatpak_activation.py} "$out/flatpak_activation.py"
-  '';
+  sourceFiles = [
+    "service_observation.py"
+    "foundation_observations.py"
+    "flatpak_reconcile.py"
+    "flatpak_activation.py"
+  ];
+  source =
+    # A filter alone would silently omit a missing file or a symlink.
+    assert builtins.all (file: builtins.readFileType (../../../scripts + "/${file}") == "regular") sourceFiles;
+    builtins.path {
+      name = "foundation-flatpak-observation-source";
+      path = ../../../scripts;
+      filter = path: type: type == "regular" && builtins.elem (baseNameOf path) sourceFiles;
+    };
   check = ''env XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" ${pkgs.python3}/bin/python3 ${source}/flatpak_activation.py'';
   systemctl = lib.escapeShellArg config.systemd.user.systemctlPath;
   unitSource = if enabled then toString config.xdg.configFile.${unit}.source else null;
