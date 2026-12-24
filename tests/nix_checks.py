@@ -8,7 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from ci_plan import make_plan, validate_plan
+from ci_plan import CONTRACT_SCRIPTS, make_plan, validate_plan
 
 
 def main():
@@ -33,8 +33,8 @@ def main():
 
     print(f"Nix validation plan: {plan['mode']}", flush=True)
     if plan["contracts"]:
-        for script in ("nix_feature_validation.py", "nix_package_policy_validation.py", "nix_config_root_validation.py", "nix_bluefin_ownership_validation.py", "nix_profile_validation.py", "nix_editor_validation.py", "nix_helper_source_validation.py"):
-            run([sys.executable, "tests/" + script])
+        for script in CONTRACT_SCRIPTS:
+            run([sys.executable, script])
     matrix("nix_schema4_validation.py", plan["schema4"])
     matrix("nix_host_validation.py", plan["hosts"])
     if plan["mode"] == "full":

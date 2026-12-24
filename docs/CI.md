@@ -123,7 +123,7 @@ and public key through their trusted Nix daemon configuration. Remove the
 cache name and public key to disable the integration. Removing only the scope
 selects full publication.
 
-## Automation dependency updates
+## Automation checks
 
 Same-major GitHub Action pin updates use an `automation` plan when the exact base has a successful CI gate and the generated dependency graph is unchanged and valid. The planner compares the complete Git diff: only existing workflow `uses:` lines may change, preserving the action identity and changing only a full commit SHA and its version comment. Documentation may accompany those changes.
 
@@ -132,6 +132,14 @@ Each [check declaration](../modules/ci/_checks.nix) holds its feature roots and 
 Automation plans run workflow lint, all fixtures and Python tests, plus the `profile-generation`, `check-tack-pins` and `ci-graph` build checks. They skip the profile matrix and full home build. This exercises Nix setup and packaged helpers while retaining the strict required gate. Major action updates, workflow logic/permissions/runner changes, added or deleted workflows, mixed runtime changes and unavailable diff evidence use full validation.
 
 A dependency label alone never selects this shortcut. In particular, Tack lock changes can update Den, Home Manager and shared package sources, affecting every profile; those still run full validation. Manual, release and merge-group runs remain full even for action-pin-only changes.
+
+A PR to `main` that only edits existing [Nix contract scripts](../scripts/ci_plan.py)
+also runs the automation checks **plus every Nix contract**. This keeps the
+policy, profile and source provenance assertions while avoiding unrelated
+matrix evaluations and builds. The same green base and unchanged graph are
+required. Each job verifies the entire merge diff against the first parent.
+Changing file modes, adding or moving scripts, or mixing in any other file
+requires full validation. The merge queue still runs the full suite.
 
 ## Keep generated files current
 

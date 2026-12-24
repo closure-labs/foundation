@@ -21,6 +21,16 @@ FULL_CHECKS = json.loads((ROOT / GRAPH_PATH).read_text())["plans"]["full"]["chec
 # shared owners must also exercise restrictive policies, invalid inputs and
 # explicit roots through the Nix contract suite, even with an unchanged graph.
 CONTRACT_OWNERS = {"providers/nixpkgs", "home/construction", "flake/exports", "hosts/os/bluefin"}
+# Standalone entry points only. The runner executes every script in this list.
+CONTRACT_SCRIPTS = (
+    "tests/nix_feature_validation.py",
+    "tests/nix_package_policy_validation.py",
+    "tests/nix_config_root_validation.py",
+    "tests/nix_bluefin_ownership_validation.py",
+    "tests/nix_profile_validation.py",
+    "tests/nix_editor_validation.py",
+    "tests/nix_helper_source_validation.py",
+)
 REPOSITORY = "closure-labs/foundation"
 WORKFLOW_PATH = ".github/workflows/check.yml"
 MAIN_REF = "refs/heads/main"
@@ -159,6 +169,30 @@ def action_pins_only(paths, base, cwd=None):
         return False
 
 
+def contract_scripts_only(paths, base):
+    """Recheck the complete PR merge diff in fixtures, validation and the gate."""
+    env = os.environ
+    if (not paths or not all(path in CONTRACT_SCRIPTS for path in paths)
+            or env.get("GITHUB_REPOSITORY") != REPOSITORY or env.get("GITHUB_EVENT_NAME") != "pull_request"
+            or env.get("GITHUB_BASE_REF") != "main"
+            or not re.fullmatch(r"refs/pull/[1-9][0-9]*/merge", env.get("GITHUB_REF", ""))):
+        return False
+    try:
+        commits = subprocess.check_output(
+            ["git", "rev-list", "--parents", "-1", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.PIPE).split()
+        if len(commits) != 3 or commits[:2] != [env.get("GITHUB_SHA"), base]:
+            return False
+        changes = subprocess.check_output(
+            ["git", "diff", "--raw", "--no-abbrev", "--no-renames", "--no-ext-diff", base, "HEAD", "--"],
+            cwd=ROOT, text=True, stderr=subprocess.PIPE).splitlines()
+        # Only content edits to existing, non-executable regular files.
+        return len(changes) == len(paths) and all(
+            line.startswith(":100644 100644 ") and line.endswith(" M\t" + path)
+            for line, path in zip(changes, paths))
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return False
+
+
 def make_plan(paths, full=False, baseline=None, graph=None):
     if paths is not None:
         if (not isinstance(paths, list) or any(not isinstance(p, str) or not p
@@ -173,8 +207,9 @@ def make_plan(paths, full=False, baseline=None, graph=None):
     try:
         graph = graph if graph is not None else load_graph()
         owners = {file: name for name, feature in graph["features"].items() for file in feature["files"]}
-        if action_pins_only(paths, baseline):
-            plan.update(mode="automation", contracts=False, baseline=baseline,
+        contracts = contract_scripts_only(paths, baseline)
+        if contracts or action_pins_only(paths, baseline):
+            plan.update(mode="automation", contracts=contracts, baseline=baseline,
                         graph=graph_digest(graph), checks=list(graph["plans"]["automation"]["checks"]),
                         schema4=[], hosts=[], legacy=[])
             return plan

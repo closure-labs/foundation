@@ -92,6 +92,78 @@ class CiPlanTests(unittest.TestCase):
             self.assertFalse(ci.action_pins_only(sorted(paths), base, cwd=root))
 
 
+    def test_contract_edits_require_exact_regular_file_merge_diff(self):
+        graph = ci.load_graph()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ci, "ROOT", Path(tmp)):
+            def git(*args):
+                return subprocess.check_output(["git", "-c", "user.name=CI fixture", "-c", "user.email=ci@example.invalid",
+                    "-c", "commit.gpgsign=false", *args], cwd=tmp, text=True, stderr=subprocess.PIPE).strip()
+
+            git("init")
+            target = ci.ROOT / "tests/nix_package_policy_validation.py"
+            target.parent.mkdir()
+            target.write_text("before\n")
+            manifest = ci.ROOT / ci.GRAPH_PATH
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps(graph))
+            git("add", ".")
+            git("commit", "-m", "base")
+            base = git("rev-parse", "HEAD")
+            paths = [target.relative_to(ci.ROOT).as_posix()]
+
+            def merge():
+                git("add", "-A")
+                tree = git("write-tree")
+                head = git("commit-tree", tree, "-p", base, "-m", "proposed")
+                sha = git("commit-tree", tree, "-p", base, "-p", head, "-m", "merge")
+                git("update-ref", "HEAD", sha)
+                os.environ["GITHUB_SHA"] = sha
+
+            with patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request", GITHUB_BASE_REF="main",
+                            GITHUB_REF="refs/pull/12/merge", GITHUB_REPOSITORY=ci.REPOSITORY):
+                target.write_text("after\n")
+                merge()
+                with patch.object(ci, "baseline_green", return_value=True), patch.object(ci, "load_graph", return_value=graph):
+                    plan = ci.with_baseline(ci.make_plan(paths), base, ci.REPOSITORY)
+                self.assertEqual(plan["mode"], "automation")
+                self.assertTrue(plan["contracts"])
+                self.assertEqual(plan["checks"], graph["plans"]["automation"]["checks"])
+                self.assertFalse(plan["schema4"] or plan["hosts"] or plan["legacy"])
+                ci.check_gate(plan, "success", "success")
+                with self.assertRaises(ValueError): ci.check_gate({**plan, "contracts": False}, "success", "success")
+                with self.assertRaises(ValueError): ci.check_gate(plan, "success", "skipped")
+                with patch.object(ci, "baseline_green", return_value=False):
+                    self.assertEqual(ci.with_baseline(plan, base, ci.REPOSITORY)["mode"], "full")
+                with patch.object(ci, "baseline_green", return_value=True), \
+                        patch.object(ci, "load_graph", return_value={**graph, "changed": True}):
+                    self.assertEqual(ci.with_baseline(plan, base, ci.REPOSITORY)["mode"], "full")
+                for other in ("scripts/ci_plan.py", "tests/nix_checks.py", "tests/nix_matrix.py",
+                              "tests/nix_host_validation.py", "tests/helper.nix", "README.md"):
+                    self.assertEqual(ci.make_plan(paths + [other], baseline=base)["mode"], "full")
+                for key, value in (("GITHUB_EVENT_NAME", "merge_group"), ("GITHUB_EVENT_NAME", "push"),
+                                   ("GITHUB_BASE_REF", "release-1.0"), ("GITHUB_SHA", "f" * 40)):
+                    with patch.dict(os.environ, {key: value}):
+                        self.assertEqual(ci.make_plan(paths, baseline=base)["mode"], "full")
+                        with self.assertRaises(ValueError): ci.check_gate(plan, "success", "success")
+                # Never trust a shortened path list, even with an authentic base.
+                (ci.ROOT / "flake.lock").write_text("{}")
+                merge()
+                with self.assertRaises(ValueError): ci.validate_plan(plan)
+                (ci.ROOT / "flake.lock").unlink()
+                target.chmod(0o755)
+                merge()
+                self.assertEqual(ci.make_plan(paths, baseline=base)["mode"], "full")
+                target.unlink()
+                target.symlink_to("other.py")
+                merge()
+                self.assertEqual(ci.make_plan(paths, baseline=base)["mode"], "full")
+                target.unlink()
+                merge()
+                self.assertEqual(ci.make_plan(paths, baseline=base)["mode"], "full")
+                target.with_name("nix_editor_validation.py").write_text("before\n")
+                merge()
+                self.assertEqual(ci.make_plan(ci.changed_paths(base, git("rev-parse", "HEAD")), baseline=base)["mode"], "full")
+
     def test_missing_proof_unknown_ownership_and_events_are_full(self):
         for paths in (None, [], ["README.md"], ["modules/apps/ghostty/_package.nix"]):
             self.assertEqual(ci.make_plan(paths)["mode"], "full")
