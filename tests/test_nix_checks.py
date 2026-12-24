@@ -48,6 +48,17 @@ class NixChecksTests(unittest.TestCase):
         self.assertEqual(commands[-1][1], "tests/nix_package_policy_validation.py")
         self.assertFalse(any("tests/nix_schema4_validation.py" in command for command in commands))
 
+    @patch("ci_plan.contract_scripts_only", return_value=True)
+    def test_contract_edits_run_all_contracts_and_automation_checks(self, _):
+        commands = []
+        self.run_focused("tests/nix_editor_validation.py", lambda command, **kwargs: commands.append(command))
+        self.assertEqual([cmd[1] for cmd in commands if cmd[0] == nix_checks.sys.executable],
+                         list(nix_checks.CONTRACT_SCRIPTS))
+        self.assertEqual([cmd[-1] for cmd in commands if cmd[0] == "nix"], [
+            f"path:.#checks.x86_64-linux.{name}.drvPath"
+            for name in ("profile-generation", "check-tack-pins", "ci-graph")
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()
