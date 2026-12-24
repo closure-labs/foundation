@@ -6,10 +6,10 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def evaluate(settings, check=True):
+def evaluate(*settings, check=True):
     expression = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + ''';
       lib = f.lib.inputs.nixpkgs.lib;
-      result = lib.evalModules {
+      evaluateRoot = setting: let result = lib.evalModules {
         modules = [
           (f.outPath + "/modules/home/construction/_config-root.nix")
           ({ lib, ... }: {
@@ -17,7 +17,7 @@ def evaluate(settings, check=True):
             options.programs.nh.homeFlake = lib.mkOption { type = lib.types.str; };
             options.home.sessionVariables = lib.mkOption { type = lib.types.attrsOf lib.types.str; default = {}; };
           })
-          SETTINGS
+          setting
         ];
       };
       in {
@@ -25,8 +25,9 @@ def evaluate(settings, check=True):
         environment = result.config.home.sessionVariables;
         resolvedPath = if lib.hasPrefix "path:" result.config.programs.nh.homeFlake then
           (builtins.parseFlakeRef result.config.programs.nh.homeFlake).path else null;
-      }
-    '''.replace("SETTINGS", settings)
+      };
+      in map evaluateRoot [ SETTINGS ]
+    '''.replace("SETTINGS", "\n".join(settings))
     return subprocess.run(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression],
                           text=True, capture_output=True, check=check)
 
@@ -38,9 +39,12 @@ def main():
         ('{ xdg.configHome = "/custom"; foundation.configRoot = "/explicit root"; }', "path:/explicit%20root", {"FINITE_HOME_FLAKE_PATH": "/explicit root"}, "/explicit root"),
         ('{ programs.nh.homeFlake = "github:owner/repo#user"; }', "github:owner/repo#user", {}, None),
     )
-    for settings, nh, environment, resolved_path in cases:
-        assert json.loads(evaluate(settings).stdout) == {"nh": nh, "environment": environment, "resolvedPath": resolved_path}, settings
-    special = json.loads(evaluate('{ foundation.configRoot = "/custom config/a#b?c%25"; }').stdout)
+    # Share one flake for successful synthetic modules. Each rejection needs its own diagnostic.
+    inputs = [case[0] for case in cases]
+    inputs.append('{ foundation.configRoot = "/custom config/a#b?c%25"; }')
+    *results, special = json.loads(evaluate(*inputs).stdout)
+    for (settings, nh, environment, resolved_path), actual in zip(cases, results, strict=True):
+        assert actual == {"nh": nh, "environment": environment, "resolvedPath": resolved_path}, (settings, actual)
     assert special["resolvedPath"] == "/custom config/a#b?c%25", special
     for invalid in ('"relative/path"', '""', '42', './.'):
         result = evaluate('{ foundation.configRoot = ' + invalid + '; }', check=False)
