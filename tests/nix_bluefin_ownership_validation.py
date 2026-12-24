@@ -9,32 +9,35 @@ TOOLS = ["bbrew", "ugrep", "uutils-coreutils"]
 
 def main():
     for foundation in ("bluefin", "bluefin-dx"):
-        for explicit in (False, True):
-            profile = {"schema": 4, "foundation": foundation, "hardware": "generic-x86_64",
-                       "roles": [], "packages": [],
-                       "identity": {"username": "alice", "homeDirectory": "/home/alice"}}
-            expression = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + ''';
-              lib = f.lib.inputs.nixpkgs.lib;
-              profile = builtins.fromJSON PROFILE;
-              home = f.lib.mkHomeConfiguration {
-                inherit profile;
-                modules = MODULES;
-              };
-              names = map lib.getName home.config.home.packages;
-            in {
-              tools = builtins.filter (name: builtins.elem name ["bbrew" "ugrep" "uutils-coreutils"]) names;
-              preparation = lib.hasInfix "foundation-prepare" home.config.home.extraBuilderCommands;
-              shell = lib.hasInfix "/home/linuxbrew/.linuxbrew/bin/fzf --zsh" home.config.programs.zsh.initContent;
-              stateVersion = home.config.home.stateVersion;
-            }'''.replace("PROFILE", json.dumps(json.dumps(profile))).replace("MODULES", '''[
-              ({ pkgs, foundationPackageSets, ... }: {
+        profile = {"schema": 4, "foundation": foundation, "hardware": "generic-x86_64",
+                   "roles": [], "packages": [],
+                   "identity": {"username": "alice", "homeDirectory": "/home/alice"}}
+        # Share one flake per stock/personal pair, with a separate home for each.
+        expression = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + ''';
+          lib = f.lib.inputs.nixpkgs.lib;
+          profile = builtins.fromJSON PROFILE;
+          evaluate = explicit: let
+            home = f.lib.mkHomeConfiguration {
+              inherit profile;
+              modules = lib.optional explicit ({ pkgs, foundationPackageSets, ... }: {
                 home.packages = [ foundationPackageSets.nixpkgs-unstable.bbrew pkgs.ugrep pkgs.uutils-coreutils ];
-              })
-            ]''' if explicit else "[]")
-            result = json.loads(subprocess.check_output([
-                "nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression,
-            ], text=True))
-            assert sorted(result["tools"]) == (TOOLS if explicit else []), (foundation, explicit, result)
+              });
+            };
+            names = map lib.getName home.config.home.packages;
+          in {
+            tools = builtins.filter (name: builtins.elem name ["bbrew" "ugrep" "uutils-coreutils"]) names;
+            preparation = lib.hasInfix "foundation-prepare" home.config.home.extraBuilderCommands;
+            shell = lib.hasInfix "/home/linuxbrew/.linuxbrew/bin/fzf --zsh" home.config.programs.zsh.initContent;
+            stateVersion = home.config.home.stateVersion;
+          };
+        in { stock = evaluate false; personal = evaluate true; }
+        '''.replace("PROFILE", json.dumps(json.dumps(profile)))
+        pair = json.loads(subprocess.check_output([
+            "nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression,
+        ], text=True))
+        for name, expected in (("stock", []), ("personal", TOOLS)):
+            result = pair[name]
+            assert sorted(result["tools"]) == expected, (foundation, name, result)
             assert result["preparation"] and result["shell"], result
             assert result["stateVersion"] == "26.05", result
     print("Bluefin ownership: both profiles omit automatic stock CLI duplicates and retain explicit personal packages/integration", flush=True)

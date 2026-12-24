@@ -23,12 +23,15 @@ def evaluate(body, check=True, environment=None):
                           check=check, text=True, capture_output=True, env=environment)
 
 
-def fixture(policy, channel, name="foundation-policy-fixture"):
-    return '''sets = import (f.outPath + "/modules/providers/nixpkgs/_package-sets.nix") {
+def fixture(policy, channel=None):
+    expression = '''sets = import (f.outPath + "/modules/providers/nixpkgs/_package-sets.nix") {
       inputs = f.lib.inputs; system = "x86_64-linux"; packagePolicy = POLICY;
-    }; pkgs = sets.CHANNEL;
-    in (pkgs.runCommand "NAME" { meta.license = pkgs.lib.licenses.unfree; } "touch $out").drvPath
-    '''.replace("POLICY", policy).replace("CHANNEL", channel).replace("NAME", name)
+    };
+    derive = pkgs: (pkgs.runCommand "foundation-policy-fixture" {
+      meta.license = pkgs.lib.licenses.unfree;
+    } "touch $out").drvPath;
+    in '''.replace("POLICY", policy)
+    return expression + (f"derive sets.{channel}" if channel else "builtins.mapAttrs (_: derive) sets")
 
 
 def validate_generated_customization():
@@ -67,11 +70,14 @@ def main():
       inputs = f.lib.inputs; system = "x86_64-linux";
     }; in builtins.mapAttrs (_: pkgs: pkgs.config.allowUnfree) sets''').stdout)
     assert defaults == {channel: True for channel in CHANNELS}, defaults
+    # Share the flake across successful projections. Keep each refusal in its own
+    # process so every channel must still produce the expected diagnostic.
+    allowed = json.loads(evaluate(
+        f'in builtins.mapAttrs (_: policy: let {fixture("policy")}) {ALLOW_POLICIES}'
+    ).stdout)
+    assert set(allowed["default"]) == set(CHANNELS), allowed
+    assert allowed["default"] == allowed["explicit"] == allowed["allowlist"], allowed
     for channel in CHANNELS:
-        allowed = json.loads(evaluate(
-            f'in builtins.mapAttrs (_: policy: let {fixture("policy", channel)}) {ALLOW_POLICIES}'
-        ).stdout)
-        assert allowed["default"] == allowed["explicit"] == allowed["allowlist"], channel
         for policy in ('{ unfree = "deny"; }', '{ unfree = "allowlist"; }',
                        '{ unfree = "allowlist"; allowedUnfreePackages = ["different-package"]; }'):
             rejected = evaluate(fixture(policy, channel), check=False)
@@ -81,17 +87,18 @@ def main():
         for channel in CHANNELS:
             result = evaluate(fixture(policy, channel), check=False, environment={"NIXPKGS_ALLOW_UNFREE": "1"})
             assert result.returncode != 0 and "NIXPKGS_ALLOW_UNFREE to be unset" in result.stderr, result.stderr
-    homes = []
-    for policy in ("{}", '{ unfree = "allow"; }'):
-        homes.append(json.loads(evaluate('''profile = builtins.fromJSON (builtins.readFile (f.outPath + "/profile.json"));
-          home = f.lib.mkHomeConfiguration { inherit profile; packagePolicy = POLICY; };
-          in {
-            activation = home.activationPackage.drvPath;
-            services = builtins.attrNames home.config.systemd.user.services;
-            stateVersion = home.config.home.stateVersion;
-          }'''.replace("POLICY", policy)).stdout))
-    assert homes[0] == homes[1], homes
-    assert homes[0]["stateVersion"] == "26.05", homes
+    homes = json.loads(evaluate('''profile = builtins.fromJSON (builtins.readFile (f.outPath + "/profile.json"));
+      evaluate = packagePolicy: let
+        home = f.lib.mkHomeConfiguration { inherit profile packagePolicy; };
+      in {
+        activation = home.activationPackage.drvPath;
+        services = builtins.attrNames home.config.systemd.user.services;
+        stateVersion = home.config.home.stateVersion;
+      };
+      in { default = evaluate {}; explicit = evaluate { unfree = "allow"; }; }
+    ''').stdout)
+    assert homes["default"] == homes["explicit"], homes
+    assert homes["default"]["stateVersion"] == "26.05", homes
     for value in ('{ unfree = "maybe"; }', '{ unfree = false; }',
                   '{ allowedUnfreePackages = [42]; }', '{ unknown = true; }',
                   '{ unfree = "deny"; allowedUnfreePackages = ["steam"]; }',
