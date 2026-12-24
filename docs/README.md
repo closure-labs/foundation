@@ -18,6 +18,7 @@ Start with a profile, add your own settings, then build and activate your home.
 | Add or change a Foundation feature | [Module architecture](MODULES.md) |
 | Integrate Foundation into another flake | [Public API](API.md) |
 | Understand validation and affected checks | [CI](CI.md) |
+| Verify a main push that reused queue validation | [Merge-queue checks](CI.md#reuse-merge-queue-checks-on-main) |
 | Configure and measure signed CI cache reuse | [Binary cache](CI.md#binary-cache) |
 | Check whether a backport can reuse main CI | [Maintenance backports](CI.md#reuse-full-checks-for-maintenance-backports) |
 | Cut, validate, and publish a versioned release branch | [Releasing](RELEASING.md) |

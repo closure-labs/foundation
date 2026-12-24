@@ -30,6 +30,8 @@ PROOF_JOBS = {
     "Nix build and profile evaluation": "Build the default profile and evaluate selectable modules",
     "CI gate": "Require every check to pass",
 }
+QUEUE_STEP = "Verify exact main merge-queue validation"
+FULL_MAIN_STEP = "Check release metadata for full main validation"
 
 
 def closure(graph, schema, roots):
@@ -321,18 +323,43 @@ def full_ci_proof(sha, api, *, main):
 
     jobs = complete_inventory(api(f"{endpoint}/attempts/{attempt}/jobs?per_page=100"), "jobs")
     proof = {"runId": run_id, "runAttempt": attempt}
-    for name, step_name in PROOF_JOBS.items():
+    required = {}
+    for name in PROOF_JOBS:
         matches = [job for job in jobs if job.get("name") == name]
         if len(matches) != 1:
             raise ValueError("Missing or ambiguous CI job")
         job = matches[0]
-        steps = job.get("steps")
-        if (not completed_success(job) or job.get("head_sha") != sha
+        if (job.get("status") != "completed" or job.get("head_sha") != sha
                 or job.get("run_id") != run_id or type(job.get("run_attempt")) is not int
-                or job["run_attempt"] != attempt or not isinstance(steps, list)):
+                or job["run_attempt"] != attempt):
             raise ValueError("A required CI job did not validate this attempt")
+        required[name] = job
+
+    fixtures = required["Fixtures and workflows"].get("steps")
+    if not isinstance(fixtures, list):
+        raise ValueError("Missing fixture steps")
+    # New main runs explicitly check metadata only under a full plan. Earlier
+    # runs identified a full plan with a proof step in the Nix job instead.
+    early = main and any(isinstance(s, dict) and s.get("name") in (QUEUE_STEP, FULL_MAIN_STEP) for s in fixtures)
+    delegated = False
+    if early:
+        if proof_step(fixtures, QUEUE_STEP) != "success" or proof_step(fixtures, FULL_MAIN_STEP) != "success":
+            raise ValueError("The main push did not select full validation")
+        delegated = proof_step(fixtures, PROOF_JOBS["Fixtures and workflows"]) == "skipped"
+    for name, step_name in PROOF_JOBS.items():
+        job = required[name]
+        steps = job.get("steps")
+        if delegated and name == "Nix build and profile evaluation":
+            if job.get("conclusion") != "skipped":
+                raise ValueError("Expected a delegated Nix job")
+            proof["queue"] = merge_queue_proof(sha, api)
+            continue
+        if not completed_success(job) or not isinstance(steps, list):
+            raise ValueError("A required CI job did not succeed")
         result = proof_step(steps, step_name)
-        if main and name == "Nix build and profile evaluation":
+        if delegated and name == "Fixtures and workflows":
+            continue
+        if main and not early and name == "Nix build and profile evaluation":
             # Only a full main plan runs this step. Focused plans share the
             # same build step name and cannot by themselves prove full CI.
             if proof_step(steps, "Reuse full validation from the main merge queue") != "success":
@@ -356,28 +383,36 @@ def full_ci_proof(sha, api, *, main):
     return proof
 
 
-def report_queue_proof(environment):
+def verified_queue(environment):
     token = environment.get("GH_TOKEN")
-    proof = None
-    if (environment.get("GITHUB_EVENT_NAME") == "push" and environment.get("GITHUB_REF") == MAIN_REF
-            and environment.get("GITHUB_REPOSITORY") == REPOSITORY and environment.get("CI_PLAN_MODE") == "full"
-            and environment.get("CI_FULL") != "true" and token):
-        try:
-            proof = merge_queue_proof(environment.get("GITHUB_SHA"), lambda endpoint: actions_json(endpoint, token))
-        except (HTTPException, OSError, ValueError):
-            pass
+    sha = environment.get("GITHUB_SHA")
+    if (environment.get("GITHUB_EVENT_NAME") != "push" or environment.get("GITHUB_REF") != MAIN_REF
+            or environment.get("GITHUB_REPOSITORY") != REPOSITORY or environment.get("CI_FULL") != "false"
+            or environment.get("GITHUB_WORKFLOW_REF") != f"{REPOSITORY}/{WORKFLOW_PATH}@{MAIN_REF}" or not token):
+        return None
+    try:
+        if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != sha:
+            return None
+        return {"target": sha, **merge_queue_proof(sha, lambda endpoint: actions_json(endpoint, token))}
+    except (HTTPException, OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def report_queue_proof(environment):
+    proof = verified_queue(environment)
     if proof:
         run_id, attempt = proof["runId"], proof["runAttempt"]
         message = (f"Reused successful full [merge-queue CI run {run_id}, attempt {attempt}]"
                    f"(https://github.com/{REPOSITORY}/actions/runs/{run_id}/attempts/{attempt}).")
     else:
-        message = "Running full Nix validation because no reusable merge-queue proof was verified."
+        message = "No verified merge-queue proof. Running normal checks."
     print(message)
     if environment.get("GITHUB_STEP_SUMMARY"):
         with Path(environment["GITHUB_STEP_SUMMARY"]).open("a") as summary:
             summary.write(message + "\n")
-    with Path(environment["GITHUB_OUTPUT"]).open("a") as output:
-        output.write(f"reused={'true' if proof else 'false'}\n")
+    if proof:
+        with Path(environment["GITHUB_OUTPUT"]).open("a") as output:
+            print("proof=" + json.dumps(proof, separators=(",", ":")), file=output)
 
 
 def matching_main(sha, cwd=ROOT):
@@ -475,12 +510,19 @@ def with_baseline(plan, sha, repository, token=None):
         return make_plan(plan["paths"], full=True)
 
 
-def check_gate(plan, fixtures, nix, *, full=False, backport=None):
+def check_gate(plan, fixtures, nix, *, full=False, backport=None, queue=None):
     validate_plan(plan)
     if fixtures != "success":
         raise ValueError(f"Fixtures and plan did not succeed: {fixtures}")
     if full and plan["mode"] != "full":
         raise ValueError("This event requires full validation")
+    if queue:
+        if backport or full or plan["mode"] != "full" or nix != "skipped":
+            raise ValueError("Invalid merge-queue delegation")
+        proof = verified_queue(os.environ)
+        if not proof or json.dumps(proof, separators=(",", ":")) != queue:
+            raise ValueError("Merge-queue validation changed before the CI gate")
+        return
     if backport:
         # The fixtures job may have finished before a producer was rerun.
         proof = verified_backport(os.environ)
@@ -509,7 +551,7 @@ def main():
         if args.operation == "gate":
             plan = json.loads(os.environ.get("CI_PLAN", ""))
             check_gate(plan, os.environ.get("FIXTURES_RESULT"), os.environ.get("NIX_RESULT"),
-                       full=full, backport=os.environ.get("CI_BACKPORT"))
+                       full=full, backport=os.environ.get("CI_BACKPORT"), queue=os.environ.get("CI_QUEUE"))
             print(f"CI gate passed: {plan['mode']} plan")
             return
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
