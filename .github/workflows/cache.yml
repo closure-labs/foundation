@@ -41,17 +41,14 @@ jobs:
           extra-conf: |
             extra-substituters = https://${{ vars.FOUNDATION_CACHIX_CACHE }}.cachix.org
             extra-trusted-public-keys = ${{ vars.FOUNDATION_CACHIX_PUBLIC_KEY }}
-      - name: Realize the workstation, role and Xinux closures
+      - name: Prepare the selected cache roots
         id: build
-        run: |
-          outputs=$(nix build --no-link --no-update-lock-file --print-out-paths --print-build-logs \
-            path:.#checks.x86_64-linux.home \
-            path:.#packages.x86_64-linux.role-cache \
-            path:.#packages.x86_64-linux.xinux-software-center)
-          mapfile -t store_paths <<< "$outputs"
-          test "${#store_paths[@]}" -eq 3
-          printf 'paths=%s %s %s\n' "${store_paths[@]}" >> "$GITHUB_OUTPUT"
+        env:
+          FOUNDATION_CACHIX_SCOPE: ${{ vars.FOUNDATION_CACHIX_SCOPE }}
+          FOUNDATION_CACHIX_CACHE: ${{ vars.FOUNDATION_CACHIX_CACHE }}
+        run: python3 scripts/ci_cache.py
       - name: Publish the signed closures
+        if: steps.build.outputs.paths != ''
         uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: ${{ vars.FOUNDATION_CACHIX_CACHE }}

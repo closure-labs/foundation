@@ -112,7 +112,8 @@ in
   pkgs.symlinkJoin {
     inherit (gui) name pname version meta;
     paths = [gui];
-    passthru = { inherit appstreamData; };
+    # The compiled GUI can be cached independently of the revision-specific CLI.
+    passthru = { inherit appstreamData gui; };
     nativeBuildInputs = [pkgs.makeWrapper];
 
     postBuild = ''
