@@ -4,14 +4,14 @@ let
     kernelArgument service includeDirectory tmpfilesRule;
   # Prepare just the include directory on first boot. The ordinary tmpfiles
   # unit and the AppArmor loader can otherwise run in either order.
-  dropIn = pkgs.writeText "10-snap-confine.conf" ''
+  dropIn = builtins.toFile "10-snap-confine.conf" ''
     [Unit]
     RequiresMountsFor=${includeDirectory}
 
     [Service]
     ExecStartPre=/usr/bin/systemd-tmpfiles --create --prefix=${includeDirectory} ${tmpfilesRule}
   '';
-  kargs = pkgs.writeText "20-foundation-apparmor.toml" ''
+  kargs = builtins.toFile "20-foundation-apparmor.toml" ''
     kargs = [${builtins.toJSON kernelArgument}]
   '';
 in
