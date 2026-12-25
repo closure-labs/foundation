@@ -20,6 +20,31 @@ the home, password-manager, consumer-template, profile-generation, graphical
 wrapper/icon and generated-file checks. The generated graph validates this
 catalog against the actual flake outputs; do not maintain a separate manual count.
 
+## Retiring upstream workarounds
+
+The [organization registry](https://github.com/closure-labs/.github/blob/main/registry.toml)
+tracks the upstream signals. A read-only worker runs
+`python3 .github/upstream/prepare.py ID` in a disposable checkout. It needs
+Nix, Python, and the GitHub CLI with read access. A successful run can leave
+a checked diff for a draft PR. An unchanged tree means the fix is not yet
+eligible or is already applied. Review errors before retrying.
+
+| ID | Required evidence before merging |
+| --- | --- |
+| `foundation-activation` | Home Manager PR 10320 is in the Tack pin. The merged activation script works with modern and older Nix profiles and legacy nix-env. |
+| `foundation-chromium` | arboard PR 261 has merged. Check both launcher modes and password managers. Before merging, verify the pinned 1Password includes the fix, restart Chromium in native GNOME Wayland, paste a harmless title and check cursor size. |
+| `foundation-yq` | The stable binary contains x/net v0.65.0 or later without a replacement. The desktop closure, packaged CLI, profile generation and generated graph pass. |
+| `foundation-ffmpeg` | The weekly FFmpeg tag contains both security fixes and the desktop closure passes. Keep the public desktop input pointing at the shared weekly channel and remove only the redundant snapshot. |
+
+Keep `chromium-wayland.yml` as the only Chromium proposal writer for the
+seven-day shadow period. Compare its decisions with the organization report,
+check any existing Decider proposal, then run
+`python3 watch/cutover.py ../foundation` from the organization repository.
+Review the diff that removes the old schedule and preserves manual dispatch
+before enabling the replacement writer. Keep the ordinary lock update and release
+workflows in place. Run `python3 -B tests/test_upstream_retirement.py` to
+exercise the offline fixtures, including failed-build rollback.
+
 ## How affected checks are selected
 
 The [generated manifest](../modules/ci/_graph.json) records feature ownership, private assets, schema-specific dependency edges, profile roots and build-check roots. `lib.ciGraph` exports the same value. The planner combines changed-file owners with dependency closures to select affected cases and checks.

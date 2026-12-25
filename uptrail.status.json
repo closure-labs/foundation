@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "waits": [
+    {
+      "fixed": {
+        "input": "nixpkgs",
+        "kind": "pkg",
+        "pkg": "yq-go",
+        "version": "4.55.1"
+      },
+      "location": "modules/providers/nixpkgs/_yq.nix",
+      "note": "Verify the locked binary includes the GO-2026-6612 fix and test the installer.",
+      "ref": "mikefarah/yq#3039"
+    },
+    {
+      "fixed": {
+        "detail": "merged upstream",
+        "kind": "review"
+      },
+      "location": ".tack/pins.toml",
+      "note": "Verify CVE-2026-135736 and CVE-2026-135743 in shared channels and desktop closure.",
+      "ref": "NixOS/nixpkgs#590840"
+    }
+  ]
+}
