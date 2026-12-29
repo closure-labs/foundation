@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def evaluate(*settings, check=True):
-    expression = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + ''';
+    expression = 'let f = builtins.getFlake ' + json.dumps("path:" + ROOT.as_uri().removeprefix("file:")) + ''';
       lib = f.lib.inputs.nixpkgs.lib;
       evaluateRoot = setting: let result = lib.evalModules {
         modules = [
@@ -49,7 +49,7 @@ def main():
     for invalid in ('"relative/path"', '""', '42', './.'):
         result = evaluate('{ foundation.configRoot = ' + invalid + '; }', check=False)
         assert result.returncode != 0 and "foundation.configRoot" in result.stderr, result.stderr
-    expression = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + ''';
+    expression = 'let f = builtins.getFlake ' + json.dumps("path:" + ROOT.as_uri().removeprefix("file:")) + ''';
       profile = builtins.fromJSON (builtins.readFile (f.outPath + "/profile.json"));
       home = f.lib.mkHomeConfiguration {
         inherit profile;

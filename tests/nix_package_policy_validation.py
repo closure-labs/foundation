@@ -9,7 +9,7 @@ from test_home import home, INFO
 
 ROOT = Path(__file__).resolve().parents[1]
 CHANNELS = ("nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "nixpkgs-desktop")
-PREFIX = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + '; '
+PREFIX = 'let f = builtins.getFlake ' + json.dumps("path:" + ROOT.as_uri().removeprefix("file:")) + '; '
 ALLOW_POLICIES = '''{
   default = {};
   explicit = { unfree = "allow"; };

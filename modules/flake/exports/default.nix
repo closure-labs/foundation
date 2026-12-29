@@ -18,12 +18,12 @@ in
   };
 
   perSystem = { pkgs, system, ... }: let
-    unstable = inputs.nixpkgs-unstable.legacyPackages.${system};
     applications = api.mkApplications { inherit pkgs; };
     # Each of these commands is available through both nix build and nix run.
     commands = {
       inherit (applications) foundation;
       default = applications.foundation;
+      nami = pkgs.callPackage ../../providers/nami/_package.nix {};
       tack = inputs.tack-tool.packages.${system}.default;
       home-apply = applications.homeApply;
       home-profile = applications.homeProfile;
@@ -41,10 +41,7 @@ in
       home-manager-template = api.mkConsumerTemplate { inherit pkgs; };
       home-profile-catalog = applications.profileCatalog;
       foundation-storage = applications.storage;
-      xinux-software-center = import ../../apps/xinux-software-center/_package.nix {
-        pkgs = inputs.nixpkgs-desktop.legacyPackages.${system};
-        foundationCommand = applications.foundation;
-      };
+      user-nami = pkgs.writeText "user.nami" (api.namiFor profile).user;
     };
 
     apps = builtins.mapAttrs (_: package: {
@@ -55,10 +52,9 @@ in
         name = "foundation-firefox-preview";
         runtimeInputs = [ pkgs.coreutils ];
         text = ''
-          profile="$(mktemp -d -t foundation-firefox-preview.XXXXXXXX)"
+          profile="$(mktemp -d)"
           trap 'rm -rf -- "$profile"' EXIT
-          ${pkgs.lib.getExe unstable.firefox} \
-            --no-remote --profile "$profile"
+          ${pkgs.lib.getExe commands.nami} try --package firefox firefox --no-remote --profile "$profile" "$@"
         '';
       };
       home-check = pkgs.writeShellApplication {

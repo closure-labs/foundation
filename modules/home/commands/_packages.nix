@@ -1,6 +1,8 @@
 {
   pkgs,
   nh,
+  tack,
+  nami,
   yq,
   zenity,
   source,
@@ -11,7 +13,11 @@
   command = name: operation:
     pkgs.writeShellApplication {
       inherit name;
-      runtimeInputs = [nh yq zenity] ++ (with pkgs; [python3 coreutils git jq util-linux libnotify]);
+      runtimeInputs =
+        [nh yq zenity]
+        ++ pkgs.lib.optional (builtins.elem operation ["update" "status" "migrate"]) tack
+        ++ pkgs.lib.optional (operation == "software") nami
+        ++ (with pkgs; [python3 coreutils git jq util-linux libnotify]);
       text = ''
         ${pkgs.lib.optionalString (operation == "apply") ''
           export FOUNDATION_DIALOG_ZENITY=${zenity}/bin/zenity

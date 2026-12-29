@@ -59,7 +59,7 @@ in
     onePassword.package = lib.mkOption {
       type = lib.types.nullOr lib.types.package;
       default = null;
-      description = "Explicit Nix 1Password GUI package; null detects it from home.packages, including nixGL wrapping.";
+      description = "Explicit Nix 1Password GUI package; null detects it from home.packages.";
     };
     onePassword.requirement = lib.mkOption {
       type = lib.types.nullOr lib.types.path;

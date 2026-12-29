@@ -10,16 +10,20 @@
     ];
   }) loader.features;
   inherit (import ../../../lib/hosts.nix) choices;
+  catalog = import ../../../lib/catalog.nix;
+  contract = import ../../../lib/profile-drafts/contract.nix { inherit catalog; };
   alias = id: den.aspects.foundation.${id};
   named = prefix: names: lib.genAttrs names (name: alias "${prefix}/${name}");
 in {
   den.aspects.foundation = aspects;
   den.aspects.features = {
     base = alias "home/base";
-    capabilities.devops = alias "capabilities/devops";
+    foundations = named "profiles/foundations" catalog.foundationNames;
+    capabilities = named "capabilities" (builtins.attrNames contract.capabilities);
+    apps = named "apps" (builtins.attrNames contract.applications);
     profile-composition = alias "profiles/composition";
     host = alias "hosts/identity";
-    roles = named "roles" (import ../../../lib/catalog.nix).roleNames;
+    roles = named "roles" catalog.roleNames;
     machines = named "hosts/machines" choices.formFactors;
     hardware = {
       cpu = named "hosts/cpu" choices.cpus;

@@ -1,8 +1,10 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "claude-desktop";
-  input = "ai";
-  pin = "claude-desktop";
-  attribute = "default";
+  source = "nami";
   graphical = true;
-  package = {label = "Claude Desktop"; description = "Claude desktop client for Linux"; order = 100;};
+  package = {
+    label = "Claude Desktop";
+    description = "Claude desktop client for Linux";
+    order = 100;
+  };
 }

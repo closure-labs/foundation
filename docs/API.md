@@ -74,15 +74,17 @@ bypasses license predicates. Do not set this policy in a Home Manager module:
 that is too late to change the package sets passed to Home Manager.
 
 Personal Home Manager modules receive `foundationPackageSets` with `nixpkgs`,
-`nixpkgs-weekly`, `nixpkgs-unstable` and `nixpkgs-desktop` attributes. The desktop
-snapshot temporarily supplies Zenity, Bitwarden Desktop, Gear Lever, Impression,
-Refine, Warehouse and the Software Center build dependencies. Retire that pin when
-the shared channels provide FFmpeg with both CVE-2026-135736 and CVE-2026-135743
-fixed and the desktop closure check passes. Use the shared channels for personal packages
+`nixpkgs-weekly`, `nixpkgs-unstable` and `nixpkgs-desktop` attributes.
+The desktop snapshot supplies Zenity until the shared channels provide FFmpeg with both CVE-2026-135736 and CVE-2026-135743 fixed and the desktop closure check passes.
+Use the shared channels for personal packages
 that should follow the same policy. Explicitly importing a raw input or using
 its `legacyPackages` bypasses Foundation's policy. Existing personal files are
-not rewritten; the new-consumer example uses the shared weekly package set.
-This policy does not manage Flatpak, Homebrew or independently supplied inputs.
+preserved. The consumer template uses Nami for applications.
+The policy checks Foundation's known unfree Nami applications at evaluation time.
+For additional `softwarePackages`, a restrictive policy requires a matching
+derivation in Foundation's stable Nixpkgs. The Nami catalog is versioned
+independently. Nix cannot enforce this policy on its transitive dependencies,
+personal Nami files, Homebrew, Flathub or independently supplied inputs.
 
 ### Appearance presets
 
@@ -98,10 +100,16 @@ This policy does not manage Flatpak, Homebrew or independently supplied inputs.
 | `lib.mkHomeCatalog { domainCatalog = …; schema = 4; }` | Project a supplied domain catalog |
 | `lib.normalizeProfile profile` | Validate and canonicalize a schema-4 profile |
 | `lib.resolveProfile profile` | Resolve schema-4 applications, providers and capabilities |
+| `lib.namiFor profile` | Render the pure profile as `user`, `setup` and sorted `sources` |
 | `lib.hosts` | Host choices and pure normalization |
 | `lib.profileCapabilities` | Supported initialization, normalization, editing and writing schemas |
 | `lib.profileChanges.preview { profile = …; }` | Versioned, non-activating change preview |
 | `lib.profileDrafts` | Schema-4 composition resolver; see [Migration](MIGRATION.md#integration-api) |
+
+For a home with custom modules, read `home.config.foundation.nami.manifest`
+to include their contributions. The `nixpkgs`, `formula`, `flathub` and `nami`
+lists under `foundation.nami` merge across Den aspects. See [Nami](NAMI.md)
+for the host module, activation and account file ownership.
 
 Schema 4 lists roles, packages and hardware once at the top level. These choices apply across foundations. Each role lists its capabilities. Combine them with `hostRoleCapabilities` for the selected foundation or use `lib.resolveProfile` to inspect the effective choices. The repeated compatibility lists and role classifications have been removed.
 

@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "herdr";
-  input = "nixpkgs-unstable";
   package = {
     label = "Herdr";
     description = "Terminal process manager";

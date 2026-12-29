@@ -30,9 +30,11 @@ in
 
 
 def evaluate(expression, check=True):
+    # Nix path literals cannot contain spaces in the checkout directory.
+    expr = (NIX_SETUP + expression).replace(f"{ROOT}/", "./")
     result = subprocess.run(
-        ["nix-instantiate", "--eval", "--strict", "--json", "--expr", NIX_SETUP + expression],
-        text=True, capture_output=True, check=check,
+        ["nix-instantiate", "--eval", "--strict", "--json", "--expr", expr],
+        cwd=ROOT, text=True, capture_output=True, check=check,
     )
     return json.loads(result.stdout) if check else result
 
@@ -69,7 +71,8 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("obs", groups["media"]["graphical"])
         self.assertIn("jj", groups["development"]["binaries"])
         self.assertIn("bitwarden-cli", groups["base"]["binaries"])
-        self.assertIn("xinux-software-center", groups["base"]["graphical"])
+        self.assertIn("nami-gui", groups["base"]["graphical"])
+        self.assertNotIn("xinux-software-center", data["applications"])
         self.assertNotIn("xinux-software-center", data["packages"])
         self.assertIn("hack-font", groups["desktop"]["fonts"])
         self.assertIn("espanso", groups["support"]["services"])
@@ -130,7 +133,23 @@ class CatalogTests(unittest.TestCase):
 class SelectorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.catalog = evaluate(f'import {ROOT}/lib/profile-catalog.nix {{domainCatalog=domain; inherit lib; version="fixture";}}')
+        cls.catalog = evaluate('''let
+          catalog = import ./lib/profile-catalog.nix {domainCatalog=domain; inherit lib; version="fixture";};
+          composition = import ./lib/profile-drafts { catalog = domain; };
+          defaults = roles: let
+            resolved = composition.resolve {
+              inherit roles;
+              schema = 4;
+              foundation = "bluefin-gnomeos";
+              host.camera = true;
+              identity = { username = "finite"; homeDirectory = "/home/finite"; };
+            };
+          in { inherit (resolved) applicationIds effectiveCapabilities; };
+        in catalog // {
+          defaults.hostApplications = composition.contract.hostApplications.bluefin-gnomeos;
+          defaults.base = defaults [];
+          defaults.roles = builtins.mapAttrs (name: _: defaults [name]) catalog.roles;
+        }''')
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -165,16 +184,19 @@ retry = Path(os.environ["SELECTOR_LOG"]).with_suffix(".retried")
 if name == "zenity" and "--question" in sys.argv:
     sys.exit(0 if os.environ.get("SELECTOR_RETRY") == "yes" else 1)
 if name == "zenity":
-    stage = ("packages" if "--title=Configure Foundation packages" in sys.argv else
-             "capabilities" if "--title=Additional capabilities" in sys.argv else
+    stage = ("extras" if "--title=Additional tools" in sys.argv else
              "review" if "--text-info" in sys.argv else "roles")
     if os.environ.get("SELECTOR_CANCEL") == stage or (
             stage == "review" and retry.exists() and os.environ.get("SELECTOR_CANCEL") == "second-review"):
         sys.exit(1)
-    if stage != "review":
-        print(os.environ.get("SELECTOR_PACKAGES", "jj,uv") if stage == "packages" else
-              os.environ.get("SELECTOR_CAPABILITIES", "recording") if stage == "capabilities" else
-              os.environ.get("SELECTOR_ROLES", "developer,support"))
+    if stage == "extras":
+        selected = os.environ.get("SELECTOR_EXTRAS", "packages/jj,packages/uv,capabilities/recording")
+        if selected == "unchanged":
+            rows = sys.argv[sys.argv.index("--separator=,") + 1:]
+            selected = ",".join(key for flag, key in zip(rows[0::5], rows[4::5]) if flag == "TRUE")
+        print(selected)
+    elif stage == "roles":
+        print(os.environ.get("SELECTOR_ROLES", "developer,support"))
 elif not retry.exists() and os.environ.get("SELECTOR_BUSY") == ("preview" if "--preview" in sys.argv else "approve"):
     retry.touch()
     sys.exit(75)
@@ -198,39 +220,81 @@ else:
         events = [json.loads(x) for x in self.log.read_text().splitlines()] if self.log.exists() else []
         return result, events
 
-    def test_accept_preserves_ids_checked_state_and_single_apply(self):
-        result, events = self.run_selector(SELECTOR_PACKAGES="firefox,jj,uv")
+    @staticmethod
+    def rows(dialog, width=5):
+        fields = dialog[dialog.index("--separator=,") + 1:]
+        return {fields[i+width-1]: fields[i:i+width-1] for i in range(0, len(fields), width)}
+
+    def test_one_grouped_extras_list_filters_new_role_and_host_defaults(self):
+        result, events = self.run_selector()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([x[0] for x in events], ["zenity", "zenity", "zenity", "foundation-home-apply", "zenity", "foundation-home-apply", "zenity"])
-        roles = events[0]
-        self.assertIn("--hide-column=3", roles)
-        self.assertIn("--print-column=3", roles)
-        start = roles.index("TRUE")
-        self.assertEqual(roles[start:], [
-            "TRUE", "Developer", "developer",
-            "TRUE", "Office and mail", "productivity",
-            "FALSE", "Support", "support",
-        ])
-        packages = events[1]
-        self.assertIn("--column=Category", packages)
-        self.assertIn("--hide-column=5", packages)
-        self.assertIn("--print-column=5", packages)
-        rows = packages[packages.index("FALSE"):]
-        ids = rows[4::5]
-        self.assertEqual(ids, [
-            "firefox", "lazygit", "herdr", "jj", "uv", "lazyssh", "ungoogled-chromium",
-            "hack-font", "element", "zoom", "1password", "1password-cli", "opencode",
-            "chatgpt-desktop", "claude-desktop", "codex-cli", "claude-code",
-        ])
-        self.assertEqual(rows[1::5], ["Base"] + ["Development"] * 4 + ["IT and support"]
-                         + ["Desktop and browsers"] * 2 + ["Communication"] * 2
-                         + ["Security"] * 2 + ["AI"] * 5)
-        self.assertEqual(rows[0::5], ["TRUE" if package == "uv" else "FALSE" for package in ids])
+        self.assertEqual([x[0] for x in events], ["zenity", "zenity", "foundation-home-apply", "zenity",
+                                                 "foundation-home-apply", "zenity"])
+        roles, extras = events[:2]
+        self.assertIn("--hide-column=4", roles)
+        self.assertIn("--print-column=4", roles)
+        choices = self.rows(roles, 4)
+        self.assertEqual(list(choices), ROLE_NAMES)
+        self.assertEqual([row[0] for row in choices.values()], ["TRUE", "TRUE", "FALSE"])
+        self.assertIn("LazyGit", choices["developer"][2])
+        self.assertIn("Project tools", choices["developer"][2])
+        self.assertIn("--column=Category", extras)
+        self.assertIn("--hide-column=5", extras)
+        self.assertIn("--print-column=5", extras)
+        rows = self.rows(extras)
+        for hidden in ("packages/firefox", "capabilities/essentials", "capabilities/camera-controls",
+                       "capabilities/devops", "capabilities/development", "capabilities/project-tools",
+                       "capabilities/support-tools", "packages/lazygit", "packages/lazyssh",
+                       "capabilities/team-chat"):
+            self.assertNotIn(hidden, rows)
+        self.assertEqual(rows["packages/element"][1:3], ["Communication", "Element"])
+        self.assertEqual(rows["capabilities/mail"][1], "Office")
+        self.assertEqual(rows["capabilities/storage-diagnostics"][1], "IT and support")
+        self.assertEqual(rows["packages/uv"], ["TRUE", "Development", "uv", "Also included by default"])
+        self.assertEqual([key for key, row in rows.items() if row[0] == "TRUE"], ["packages/uv"])
         self.assertIn("--info", events[-1])
-        self.assertEqual(events[-2], ["foundation-home-apply", "--roles", "developer,support", "--packages", "firefox,jj,uv", "--capabilities", "recording", "--approve-preview", "a" * 64])
+        self.assertEqual(events[-2], ["foundation-home-apply", "--roles", "developer,support", "--packages",
+                                      "jj,uv", "--capabilities", "recording", "--approve-preview", "a" * 64])
+
+    def test_extras_consider_image_apps_outside_the_selected_closure(self):
+        # With just on the host, Project tools adds only uv. Keep the saved key.
+        result, events = self.run_selector(SELECTOR_ROLES="", SELECTOR_EXTRAS="unchanged")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = self.rows(events[1])
+        self.assertIn("packages/uv", rows)
+        self.assertNotIn("capabilities/project-tools", rows)
+        self.assertNotIn("packages/ghostty", rows)
+        self.assertNotIn("devcontainer", rows["capabilities/container-development"][3])
+        self.assertEqual(events[-2][3:5], ["--packages", "uv"])
+
+        # The Bazzite preset supplies both launchers without any selection.
+        self.log.unlink()
+        catalog = json.loads(self.catalog_path.read_text())
+        catalog["defaults"]["hostApplications"] = ["steam", "lutris"]
+        self.catalog_path.write_text(json.dumps(catalog))
+        result, events = self.run_selector(SELECTOR_ROLES="", SELECTOR_EXTRAS="unchanged")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = self.rows(events[1])
+        self.assertNotIn("capabilities/steam", rows)
+        self.assertNotIn("capabilities/lutris", rows)
+        self.assertIn("capabilities/project-tools", rows)
+
+    def test_equivalent_saved_aliases_use_one_checkbox_and_round_trip_without_edits(self):
+        for packages, capabilities in (([], ["team-chat"]), (["element"], []), (["element"], ["team-chat"])):
+            with self.subTest(packages=packages, capabilities=capabilities):
+                self.log.unlink(missing_ok=True)
+                self.profile.write_text(json.dumps({"schema": 4, "roles": [], "packages": packages,
+                                                    "capabilities": capabilities}))
+                result, events = self.run_selector(SELECTOR_ROLES="", SELECTOR_EXTRAS="unchanged")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                rows = self.rows(events[1])
+                self.assertEqual(sum(row[2] == "Element" for row in rows.values()), 1)
+                self.assertIn("packages/lazygit", rows)
+                self.assertEqual(events[-2][3:7], ["--packages", ",".join(packages),
+                                                  "--capabilities", ",".join(capabilities)])
 
     def test_cancel_either_dialog_never_applies(self):
-        for stage, count in (("roles", 1), ("packages", 2)):
+        for stage, count in (("roles", 1), ("extras", 2)):
             with self.subTest(stage=stage):
                 self.log.unlink(missing_ok=True)
                 result, events = self.run_selector(SELECTOR_CANCEL=stage)
@@ -238,10 +302,10 @@ else:
                 self.assertEqual([x[0] for x in events], ["zenity"] * count)
 
     def test_empty_selections_are_passed_as_empty_arguments(self):
-        result, events = self.run_selector(SELECTOR_ROLES="", SELECTOR_PACKAGES="")
+        result, events = self.run_selector(SELECTOR_ROLES="", SELECTOR_EXTRAS="")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--info", events[-1])
-        self.assertEqual(events[-2], ["foundation-home-apply", "--roles", "", "--packages", "", "--capabilities", "recording", "--approve-preview", "a" * 64])
+        self.assertEqual(events[-2], ["foundation-home-apply", "--roles", "", "--packages", "", "--capabilities", "", "--approve-preview", "a" * 64])
 
     def test_apply_failure_propagates(self):
         result, events = self.run_selector(SELECTOR_APPLY_STATUS="7")
@@ -259,12 +323,12 @@ else:
     def test_busy_at_apply_keeps_choices_but_demands_new_review(self):
         result, events = self.run_selector(SELECTOR_BUSY="approve", SELECTOR_RETRY="yes")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(sum("--list" in x for x in events), 3)
-        self.assertIn("--question", events[6])
-        self.assertEqual(events[3], events[7])
-        self.assertIn("--text-info", events[8])
-        self.assertEqual(events[5][-1], "a" * 64)
-        self.assertEqual(events[9], events[5][:-1] + ["b" * 64])
+        self.assertEqual(sum("--list" in x for x in events), 2)
+        self.assertIn("--question", events[5])
+        self.assertEqual(events[2], events[6])
+        self.assertIn("--text-info", events[7])
+        self.assertEqual(events[4][-1], "a" * 64)
+        self.assertEqual(events[8], events[4][:-1] + ["b" * 64])
 
     def test_discard_after_busy_preview_never_applies(self):
         result, events = self.run_selector(SELECTOR_BUSY="preview")
@@ -291,15 +355,14 @@ else:
         catalog["packages"] = {"uv": catalog["packages"]["uv"]}
         # A new editor can still use a previously published catalog.
         catalog.pop("packageGroups")
+        catalog.pop("defaults")
         catalog["packages"]["uv"].pop("group")
-        catalog["packages"]["uv"].pop("category")
+        catalog["packages"]["uv"].pop("category", None)
         self.catalog_path.write_text(json.dumps(catalog))
         result, events = self.run_selector()
         self.assertEqual(result.returncode, 0, result.stderr)
-        start = events[0].index("FALSE")
-        self.assertEqual(events[0][start:], ["FALSE", "Custom Support", "support"])
-        start = events[1].index("TRUE")
-        self.assertEqual(events[1][start:], ["TRUE", "", "uv", "Python package and project manager", "uv"])
+        self.assertEqual(self.rows(events[0], 4)["support"][:2], ["FALSE", "Custom Support"])
+        self.assertEqual(self.rows(events[1])["packages/uv"], ["TRUE", "", "uv", "Python package and project manager"])
 
     def test_missing_or_invalid_catalog_fails_before_dialogs(self):
         malformed_role = copy.deepcopy(self.catalog)
@@ -307,7 +370,7 @@ else:
         malformed_package = copy.deepcopy(self.catalog)
         malformed_package["packages"]["uv"]["description"] = 42
         malformed_package_category = copy.deepcopy(self.catalog)
-        malformed_package_category["packages"]["firefox"]["category"] = []
+        malformed_package_category["packages"]["jj"]["category"] = []
         malformed_category = copy.deepcopy(self.catalog)
         malformed_category["packageGroups"]["office"]["label"] = []
         for contents in (None, "not JSON", "{}", json.dumps(malformed_role),
@@ -341,20 +404,16 @@ else:
 
     def test_schema_four_checks_only_explicit_capabilities_and_reviews_exact_selections(self):
         self.schema_four()
-        result, events = self.run_selector(SELECTOR_ROLES="productivity,support", SELECTOR_CAPABILITIES="recording,notes")
+        result, events = self.run_selector(SELECTOR_ROLES="productivity,support",
+            SELECTOR_EXTRAS="packages/jj,capabilities/recording,packages/uv,capabilities/notes")
         self.assertEqual(result.returncode, 0, result.stderr)
-        dialog = events[2]
-        rows = dialog[dialog.index("FALSE"):]
-        self.assertIn("--column=Category", dialog)
-        checked = dict(zip(rows[4::5], rows[0::5]))
-        groups = dict(zip(rows[4::5], rows[1::5]))
-        self.assertEqual(groups["mail"], "Office")
-        self.assertEqual(groups["recording"], "Media")
-        self.assertNotIn("essentials", groups)
-        self.assertEqual(checked["office"], "FALSE")
-        self.assertNotIn("desktop-tools", checked)
-        self.assertEqual(checked["recording"], "TRUE")
-        preview, review, applied = events[3:-1]
+        rows = self.rows(events[1])
+        self.assertEqual(rows["capabilities/recording"][:2], ["TRUE", "Media"])
+        self.assertEqual(rows["packages/uv"][0], "TRUE")
+        self.assertNotIn("capabilities/mail", rows)
+        self.assertNotIn("capabilities/office", rows)
+        self.assertNotIn("capabilities/desktop-tools", rows)
+        preview, review, applied = events[2:-1]
         expected = ["foundation-home-apply", "--roles", "productivity,support", "--packages", "jj,uv", "--capabilities", "recording,notes"]
         self.assertEqual(preview, expected + ["--preview"])
         self.assertIn("--text-info", review)
@@ -363,7 +422,7 @@ else:
 
     def test_cancellation_at_every_schema_four_dialog_never_applies(self):
         self.schema_four()
-        for stage in ("roles", "packages", "capabilities", "review"):
+        for stage in ("roles", "extras", "review"):
             self.log.unlink(missing_ok=True)
             result, events = self.run_selector(SELECTOR_CANCEL=stage)
             self.assertEqual(result.returncode, 0, result.stderr)

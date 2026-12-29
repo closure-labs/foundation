@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "nextcloud";
-  input = "nixpkgs-weekly";
   attribute = "nextcloud-client";
   graphical = true;
 }

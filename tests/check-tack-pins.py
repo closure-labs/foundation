@@ -10,7 +10,7 @@ assert native["nodes"] == {native["root"]: {}}, "Foundation has native dependenc
 
 configuration = tomllib.loads(declarations.read_text())
 groups = configuration["inputs"]
-assert {"core", "development", "ai", "tooling"} <= groups.keys()
+assert {"core", "development", "desktop-integration", "tooling"} <= groups.keys()
 pins = {name: pin["url"] for group in groups.values() for name, pin in group.items()}
 locked = json.loads(tack_lock.read_text())
 assert pins == locked.pop("$declared"), "Run Tack to lock the declared URLs"

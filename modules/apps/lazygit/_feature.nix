@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "lazygit";
-  input = "nixpkgs-unstable";
   package = {
     label = "LazyGit";
     description = "Terminal user interface for Git";

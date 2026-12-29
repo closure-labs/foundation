@@ -1,8 +1,49 @@
 # Migration
 
-Use this guide to adopt Foundation in an older home configuration or replace an unsupported home profile. Routine source updates are covered in [Activation](ACTIVATION.md#update-foundation). These are separate operations; choose the section that matches your configuration.
+Use this guide when moving to Nami, adopting Foundation in an older home configuration or replacing an unsupported profile. For routine updates, see [Activation](ACTIVATION.md#update-foundation).
 
 Before starting, back up your personal files and application data. Run commands as your desktop user. Build checks do not activate changes.
+
+## Move a schema-4 profile to Nami
+
+Keep `profile.json`, `customize.nix`, `modules/local.nix` and your existing
+`home.stateVersion`. Shared selections still come from the same roles,
+capabilities and packages. The **Additional tools** checklist now groups
+equivalent choices and hides tools supplied by your roles and machine.
+
+1. Review the [host requirements](NAMI.md#prepare-the-host). The Nami daemon and
+   shared graphics configuration need to be ready before the first switch.
+   A standalone Nami installation that already owns the graphics links must
+   be reconciled with the host module before it can take over.
+2. If you already use Nami, back up `user.nami` and its adjacent `nami.lock`.
+   Find the active file with `nami config --user path`. Keep your own entries.
+   Foundation adds `./foundation.nami` to the package list. If you already
+   have a personal file by that name, rename it and adjust any references
+   before the first switch. See [account setup](NAMI.md#apply-the-accounts-packages)
+   for an older YAML configuration or a file that already includes a set.
+3. Review the personal module changes below. Then use
+   [the staged updater](ACTIVATION.md#update-foundation) on the appropriate
+   release line. A consumer that already imports Foundation does not need
+   `home migrate`. Tack resolves the selected Foundation source in isolation.
+   Your personal flake still records the exact revision in `flake.lock`.
+4. Check `foundation home software inventory` and `nami list`. Restart your
+   desktop session if applications or terminal commands are missing. Review
+   application data and default handlers before manually removing old copies.
+   [Nami version upgrades](ACTIVATION.md#update-application-versions) are
+   separate from Foundation updates.
+
+### Review personal modules
+
+| Previous setting or selection | What to change |
+| --- | --- |
+| Xinux Software Center | The obsolete `xinux-software-center` ID in `packages` is accepted and removed during normalization. Keep `softwarePackages`. Nami now installs those Nixpkgs attributes except when supplied by the host or Foundation itself. |
+| `home.packages` for ordinary applications | Move the Nixpkgs attributes to `foundation.nami.nixpkgs` or your personal `user.nami`. Keep custom derivations in `home.packages` when you need a store path. |
+| Home Manager `programs.*` modules | Keep personal settings. For programs supplied by Nami, disable a duplicate package install where the module supports that option. Firefox uses `programs.firefox.package = null;`. |
+| `services.flatpak.packages` | A list of IDs is forwarded to `foundation.nami.flathub`. Convert structured entries to IDs and review other `nix-flatpak` options manually. |
+| `config.lib.nixGL.wrap`, `wrapOffload` and custom Foundation launchers | Remove references to retired wrappers. Use the package’s desktop entry and the host’s shared graphics libraries. |
+| `foundation.firefox.enableNativeCompanion` and `firefox-nix` | Remove the option and update shortcuts. Dakota keeps its system Firefox Flatpak. A native browser profile and a Flatpak profile have separate data directories. |
+| `foundation.ungoogledChromium.useXWayland` and Intel IPU browser launch flags | Remove the old option. Foundation no longer rewrites browser commands for XWayland or PipeWire. Check browser settings and [camera permissions](CAMERA.md) directly. |
+| 1Password browser helper | A Nami selection alone cannot supply the immutable package needed by the privileged helper. Review [browser integration](CONFIGURATION.md#graphics-and-browser-settings) before switching. |
 
 ## Replace an unsupported profile
 

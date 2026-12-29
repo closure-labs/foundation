@@ -31,7 +31,7 @@ in {
   gnomeosModule = builtins.elem "hosts/os/gnomeos" c.foundation.featureIds;
   hostNix = c.nix.package == null;
   preparation = home.pkgs.lib.hasInfix "foundation-prepare" c.home.extraBuilderCommands;
-  packageNames = map home.pkgs.lib.getName c.home.packages;
+  packageNames = c.foundation.nami.manifest.sources.nixpkgs;
   desktopProviders = home.pkgs.lib.genAttrs [ "extension-manager" "refine" "steam" "lutris" "ghostty" ] (
     name: composition.applications.${name}.provider or null
   );
@@ -52,13 +52,9 @@ in {
   dconfBus = if c.home.activation ? foundationGnomeDconfBus then {
     inherit (c.home.activation.foundationGnomeDconfBus) before after;
   } else null;
-  nixgl = c.targets.genericLinux.nixGL.packages != null;
+  graphics = composition.graphics.preferredBackend;
   gpu = c.targets.genericLinux.gpu.enable;
-  vulkan = c.targets.genericLinux.nixGL.vulkan.enable;
   firefox = c.programs.firefox.package.outPath or null;
-  expectedFirefox =
-    (c.lib.nixGL.wrap (c.lib.foundationIpuCamera.firefox
-      foundation.lib.inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.firefox)).outPath;
   stateVersion = c.home.stateVersion;
   catalog = (foundation.lib.homeCatalogForSchema 4).hosts;
 }

@@ -10,23 +10,25 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def evaluate(expression, check=True):
     return subprocess.run(["nix-instantiate", "--store", "dummy://", "--eval", "--strict", "--json", "--expr", expression],
-                          text=True, capture_output=True, check=check)
+                          cwd=ROOT, text=True, capture_output=True, check=check)
 
 
 class Features(unittest.TestCase):
     def test_public_compatibility_aliases_and_generic_imports(self):
         # Mock canonical aliases, keeping this contract independent of locked inputs.
         expression = r'''let
-          loader = import ROOT/modules/flake/features/_loader.nix {};
+          loader = import ./modules/flake/features/_loader.nix {};
           den.aspects.foundation = builtins.mapAttrs (id: _: id) loader.features;
           lib.genAttrs = names: f: builtins.listToAttrs (map (name: { inherit name; value = f name; }) names);
-          exported = (import ROOT/modules/home/construction/_aspects.nix { inherit den lib; }).den.aspects.features;
+          aspects = (import ./modules/home/construction/_aspects.nix { inherit den lib; }).den.aspects;
+          exported = aspects.features;
           generic = exported.hardware.generic-x86_64.homeManager.imports;
         in {
           base = exported.base;
+          includes = builtins.mapAttrs (_: aspect: aspect.includes) aspects.foundation;
           host = exported.host;
           composition = exported.profile-composition;
-          devops = exported.capabilities.devops;
+          inherit (exported) foundations capabilities apps;
           roles = exported.roles;
           machines = exported.machines;
           cpu = exported.hardware.cpu;
@@ -35,12 +37,20 @@ class Features(unittest.TestCase):
           dell = exported.hardware.dell-xps-9350-intel;
           genericPathsExist = map builtins.pathExists generic;
           genericHardware = (import (builtins.elemAt generic 1) {}).home.sessionVariables.FINITE_HARDWARE;
-        }'''.replace("ROOT", str(ROOT))
+        }'''
         result = json.loads(evaluate(expression).stdout)
         self.assertEqual(result["base"], "home/base")
+        includes = result["includes"]
+        self.assertIn("providers/nami", includes["home/base"])
+        self.assertIn("capabilities/essentials", includes["home/base"])
+        self.assertIn("capabilities/devops", includes["roles/developer"])
+        self.assertIn("capabilities/devops", includes["roles/support"])
+        self.assertIn("apps/ghostty", includes["capabilities/devops"])
+        self.assertEqual(includes["apps/ghostty"], ["providers/nami"])
         self.assertEqual(result["host"], "hosts/identity")
         self.assertEqual(result["composition"], "profiles/composition")
-        self.assertEqual(result["devops"], "capabilities/devops")
+        for group, prefix in (("foundations", "profiles/foundations/"), ("capabilities", "capabilities/"), ("apps", "apps/")):
+            self.assertEqual(result[group], {key.removeprefix(prefix): key for key in includes if key.startswith(prefix)})
         expected_names = {
             "roles": ["developer", "productivity", "support"],
             "machines": ["generic", "laptop", "desktop"],

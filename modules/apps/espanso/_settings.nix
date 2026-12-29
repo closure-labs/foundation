@@ -1,9 +1,9 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 let
-  espanso = pkgs.espanso-wayland;
+  espanso = "${config.home.homeDirectory}/.local/state/nami/profile/bin/espanso";
   setup = pkgs.writeShellApplication {
     name = "espanso-setup";
-    runtimeInputs = [ pkgs.coreutils espanso ];
+    runtimeInputs = [ pkgs.coreutils ];
     text = builtins.readFile ./_setup.sh;
   };
 in {
@@ -21,7 +21,7 @@ in {
     Service = {
       Type = "exec";
       ExecCondition = "${lib.getExe setup} --check";
-      ExecStart = "${lib.getExe espanso} daemon";
+      ExecStart = "\"${espanso}\" daemon";
       Restart = "on-failure";
       RestartSec = 3;
     };

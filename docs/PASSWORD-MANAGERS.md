@@ -6,7 +6,7 @@ activate its desktop features.
 
 ## Bitwarden Desktop
 
-On Linux, Foundation detects `bitwarden-desktop` in the final home packages,
+On Linux, Foundation detects `bitwarden-desktop` in the Nami selection or Home Manager package list,
 including when Essentials selects it. The [desktop app](https://github.com/bitwarden/clients/blob/desktop-v2026.11.0/apps/desktop/src/main.ts)
 starts native messaging and manages its Firefox, Chrome and Chromium manifests.
 Foundation adds the separate Ungoogled Chromium host with the packaged proxy
@@ -43,22 +43,27 @@ foundation.passwordManagers.bitwarden.browserIntegration = false;
 
 ## 1Password Desktop
 
-The `home/password-managers` aspect detects a Nix 1Password GUI package in the
-final Home Manager package list, including nixGL wrapping. It does not install
-1Password. The CLI alone does not enable browser integration. Multiple distinct
-GUI outputs require an explicit `foundation.passwordManagers.onePassword.package`.
-Set `foundation.passwordManagers.onePassword.enable = false` to skip only 1Password.
+Selecting 1Password through Nami installs the desktop app. Foundation never
+authorizes a privileged browser helper from a writable Nami profile. To
+enable the helper you need a matching, immutable Nix package. The
+`home/password-managers` aspect detects a GUI package already in
+`home.packages`. You can also set
+`foundation.passwordManagers.onePassword.package = pkgs._1password-gui;`
+in a module with `pkgs` in scope. Check the exact version against the desktop
+app after upgrades. To skip the integration, set
+`foundation.passwordManagers.onePassword.enable = false;`.
 
 The aspect declares Firefox and Google Chrome native-messaging manifests with the
-vendor extension allowlists. The Chrome manifest also goes into the separate
-user data directory used by Foundation's Ungoogled Chromium launcher. Each
+vendor extension allowlists. Foundation also writes the manifest under
+`ungoogled-chromium/NativeMessagingHosts` in the XDG configuration directory.
+Confirm that your browser uses this directory. Each
 Home Manager generation can retain its versioned helper. Verify the connection
 in the browser with the vendor's trust checks enabled.
 
 ### Choose 1Password browser integration
 
-Select the desktop app in `foundation home configure` and choose **Build and
-apply**, or run `foundation home apply` for an existing selection. After the
+Once you have configured the immutable package, run `foundation home apply`.
+After the
 build, Foundation asks whether to install the browser helper when the exact
 version is missing. It shows the command, package and both SHA-256 hashes.
 Review these against the package and Foundation source you trust.
@@ -85,7 +90,7 @@ activation cannot request sudo. If it needs a missing helper, run an
 interactive apply first or disable the integration explicitly.
 
 On GNOME OS, use a supported native browser with its normal trust checks.
-For Firefox Nix, see [browser configuration](CONFIGURATION.md). Restart the
+Restart the
 app and browser after activation and confirm the extension can connect.
 
 ### Administrator checks and rollback

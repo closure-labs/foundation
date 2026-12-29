@@ -32,6 +32,8 @@
   }:
     import ../../../lib/applications.nix {
       inherit pkgs;
+      tack = inputs.tack-tool.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      nami = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.nami;
       yq = import ../../providers/nixpkgs/_yq.nix inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
       zenity = inputs.nixpkgs-desktop.legacyPackages.${pkgs.stdenv.hostPlatform.system}.zenity;
       nh = inputs.nixpkgs-weekly.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nh;
@@ -50,6 +52,10 @@ in {
   profileDrafts = builtins.removeAttrs profileComposition ["resolveNormalized"];
   resolveProfile = profileComposition.resolve;
   stylixProfiles = import ../../home/construction/_stylix-profiles.nix { stylix = inputs.foundation-stylix; };
+  namiFor = profile: (import ../../providers/nami/_plan.nix {
+    inherit (profileComposition) contract;
+    resolved = profileComposition.resolve profile;
+  }).rendered;
   softwareInventory = { profile, homeConfig ? null }: import ../../profiles/composition/_software-inventory.nix {
     inherit (profileComposition) contract;
     inherit homeConfig;

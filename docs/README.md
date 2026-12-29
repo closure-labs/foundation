@@ -5,6 +5,7 @@ Start with a profile, add your own settings, then build and activate your home.
 | I want to… | Read |
 | --- | --- |
 | Set up a new home or use a checkout | [Getting started](GETTING-STARTED.md) |
+| Prepare host graphics, inspect packages or use an existing `user.nami` | [Nami on a workstation](NAMI.md) |
 | Edit my profile and personal Nix settings | [Configuration](CONFIGURATION.md) |
 | Choose roles, extra applications, hardware and laptop memory settings | [Profiles and hardware](PROFILES.md) |
 | Build, activate, update or recover | [Activation, updates and recovery](ACTIVATION.md) |

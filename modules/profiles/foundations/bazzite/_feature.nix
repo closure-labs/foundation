@@ -1,4 +1,4 @@
-{
+rec {
   id = "profiles/foundations/bazzite";
   metadata.foundations = {
     label = "Bazzite Desktop";
@@ -8,5 +8,5 @@
     osFeature = "hosts/os/bazzite";
     desktop = "kde";
   };
-  dependencies = [ ];
+  dependencies = [ metadata.foundations.osFeature ];
 }

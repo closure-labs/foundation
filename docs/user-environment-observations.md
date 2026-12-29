@@ -28,13 +28,9 @@ and postcheck. It records the image's Brewfile SHA256 and cache-directory presen
 it does not claim a pinned resolved bottle/dependency closure. Optional bundles
 remain selected only by upstream/user policy.
 
-The pinned Flatpak provider's actual oneshot executable is wrapped without changing
-its command, Type, restart policy or synchronous activation. An opted-in activation
-creates a private temporary environment marker, joins a nonce-bound small receipt,
-then removes its marker/receipt. Monotonic native service timestamps supply the
-service observation; the wrapped installer supplies actual Flatpak work duration.
-Absent/nonmatching receipts remain unknown. Existing activation order, readiness,
-customization preservation, failure propagation and rollback are retained.
+Nami handles the Flathub selections during the account switch. Older timing
+records can contain measurements for a separate Flatpak installer. Treat
+absent installer measurements as unknown.
 
 Use natural both-profile qualification runs to assess these observations. The old
 103/132-second activation log gaps are supporting arrival-window evidence. No

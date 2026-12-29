@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "hack-font";
-  input = "nixpkgs";
   attribute = "nerd-fonts.hack";
   package = {
     label = "Hack Nerd Font";

@@ -33,11 +33,11 @@ class ConstructorInputsTests(unittest.TestCase):
           profile = builtins.fromJSON (builtins.readFile PROFILE);
           ARGUMENTS
         }'''.replace("RESULT", result).replace(
-            "API", str(ROOT / "modules/flake/exports/_api.nix")).replace(
-            "PROFILE", str(ROOT / "profile.json")).replace("ARGUMENTS", arguments)
+            "API", "./modules/flake/exports/_api.nix").replace(
+            "PROFILE", "./profile.json").replace("ARGUMENTS", arguments)
         return subprocess.run([
             "nix-instantiate", "--store", "dummy://", "--eval", "--strict", "--json", "--expr", expression,
-        ], text=True, capture_output=True)
+        ], cwd=ROOT, text=True, capture_output=True)
 
     def test_empty_default_and_unrelated_inputs_preserve_owned_values(self):
         selected = '''{

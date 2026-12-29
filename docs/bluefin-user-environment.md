@@ -32,7 +32,7 @@ transitive dependencies; those are not changed or inferred here.
 | Other inherited preinstall bundles | Bluefin preinstall mechanism; not duplicated or replaced by this change |
 | Existing Fzf shell bindings and Starship prompt | Explicit Finite configuration, without a second binary |
 | bbrew, ugrep, uutils-coreutils | Optional upstream/user choice; no automatic Nix or Brew contribution |
-| Existing 60 application descriptors | Existing Nix/Flatpak provider choices retained |
+| Foundation applications | Nami resolves Nixpkgs first, with explicit fallbacks for missing apps |
 | User services, desktop and hardware-specific settings | Home Manager declarations |
 | Root services, mounts/sockets, SELinux and bootc plumbing | OS image |
 

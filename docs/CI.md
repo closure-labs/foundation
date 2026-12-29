@@ -16,9 +16,11 @@ Use `bash tests/nix-check.sh --no-build` for evaluation only. Matrix batches are
 
 Full runs cover contracts, every [declared profile case](../modules/ci/profiles/_cases.json)
 and all [flake-owned full-plan checks](../modules/ci/_plans.nix). These include
-the home, password-manager, consumer-template, profile-generation, graphical
-wrapper/icon and generated-file checks. The generated graph validates this
-catalog against the actual flake outputs; do not maintain a separate manual count.
+the home, password-manager, consumer-template, profile-generation and
+generated-file checks. The `nami-profiles` check covers both command-line and
+graphical applications. CI checks the generated package sets without
+activating Nami on the runner. The generated graph validates the check
+catalog against the flake outputs.
 
 ## Retiring upstream workarounds
 
@@ -32,17 +34,10 @@ eligible or is already applied. Review errors before retrying.
 | ID | Required evidence before merging |
 | --- | --- |
 | `foundation-activation` | Home Manager PR 10320 is in the Tack pin. The merged activation script works with modern and older Nix profiles and legacy nix-env. |
-| `foundation-chromium` | arboard PR 261 has merged. Check both launcher modes and password managers. Before merging, verify the pinned 1Password includes the fix, restart Chromium in native GNOME Wayland, paste a harmless title and check cursor size. |
 | `foundation-yq` | The stable binary contains x/net v0.65.0 or later without a replacement. The desktop closure, packaged CLI, profile generation and generated graph pass. |
 | `foundation-ffmpeg` | The weekly FFmpeg tag contains both security fixes and the desktop closure passes. Keep the public desktop input pointing at the shared weekly channel and remove only the redundant snapshot. |
 
-Keep `chromium-wayland.yml` as the only Chromium proposal writer for the
-seven-day shadow period. Compare its decisions with the organization report,
-check any existing Decider proposal, then run
-`python3 watch/cutover.py ../foundation` from the organization repository.
-Review the diff that removes the old schedule and preserves manual dispatch
-before enabling the replacement writer. Keep the ordinary lock update and release
-workflows in place. Run `python3 -B tests/test_upstream_retirement.py` to
+Run `python3 -B tests/test_upstream_retirement.py` to
 exercise the offline fixtures, including failed-build rollback.
 
 ## How affected checks are selected
@@ -60,7 +55,7 @@ Without that evidence, CI runs full validation. Rename detection is disabled so 
 
 Manual runs, merge groups, release calls, version-branch pushes and explicit checkout overrides always validate fully. Focused runs request affected build checks plus generated-file checks. Nix's derivation cache determines what actually rebuilds.
 
-Focused changes to the shared Nixpkgs provider, home constructor or public
+Focused changes to the Nami or Nixpkgs providers, home constructor or public
 exports also run the Nix contract suite. Default profile matrices alone do not
 exercise restrictive package policies, invalid constructor inputs or explicit
 configuration roots; an unchanged dependency graph must retain those cases.
@@ -115,9 +110,9 @@ the contents and redistribution rights of the selected closures before enabling
 public uploads.
 
 1. Set the repository variable `FOUNDATION_CACHIX_SCOPE` to `pilot` **first**.
-   The pilot publishes the compiled Xinux GUI and the patched yq used by
+   The pilot publishes the Nami CLI and the patched yq used by
    the CI shell, including their runtime dependencies. It leaves the
-   revision-specific Foundation launcher and home profiles out of publication.
+   Foundation home profiles out of publication.
 2. Restrict the `foundation-cache` environment to `main` and add
    `CACHIX_AUTH_TOKEN` there as an environment secret with write access
    to this cache only.
@@ -135,15 +130,14 @@ these derivations must still build it until a trusted push publishes the result.
 
 To check reuse, compare the publisher's two store paths in its job summary with
 the next full CI run on a fresh runner. Look for `copying path` from your
-Cachix URL for `yq-go` in fixtures and the compiled `xinux-software-center` in
-the Nix job. A wrapper with the same name and a different hash may still build.
+Cachix URL for `yq-go` in fixtures and `nami` in the Nix job.
 Compare elapsed fixture and Nix job times across equivalent full runs and
 include the publisher's time and Cachix storage and transfer costs.
 
-Setting the scope to `full` or leaving it unset preserves the existing three
-roots for configured publishers. These are the default workstation, the
-`role-cache` home with all catalog roles, and the wrapped Xinux Software
-Center. No home is activated. Desktop clients can use the same substituter
+Setting the scope to `full` or leaving it unset publishes the default
+workstation, the `role-cache` home with all catalog roles, and the Nami CLI.
+The cache includes the generated package declarations. Nami fetches the
+applications when you activate your home. Desktop clients can use the same substituter
 and public key through their trusted Nix daemon configuration. Remove the
 cache name and public key to disable the integration. Removing only the scope
 selects full publication.
@@ -218,7 +212,7 @@ manage native flake locks, and Foundation's root lock has no inputs.
 | --- | --- | --- |
 | Rolling | Daily at 16:23 UTC, or manual | Refreshes moving pins and pairs Den with its tested gen revision. Reuses `automation/flake-lock`, preserves approved or queued proposals, and enables approval-gated auto-merge. |
 | Stable | Mondays at 08:41 UTC, or manual | Advances Nixpkgs, Home Manager, and Stylix together once their release branches and the FlakeHub mirrors are available. Reuses `automation/stable-home-release` for review and manual queueing. |
-| Exact | Manual: select devenv or import-tree and enter a full upstream commit SHA | Updates the fixed pin via Tack without changing its source repository. Reuses `automation/tack-<pin>`; queue manually after review. |
+| Exact | Enter a full upstream commit SHA for import-tree | Updates the fixed pin via Tack without changing its source repository. Reuses `automation/tack-<pin>`; queue manually after review. |
 
 Review [Tack tool upgrades](MODULES.md#upgrade-tack) as vendor changes. The
 tool revision and vendored resolver are verified together before publication.

@@ -7,15 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Rolling refresh, paired stable release, or exact fixed-pin update'
+        description: 'Rolling refresh, paired stable release, or exact import-tree update'
         type: choice
         options: [rolling, stable, exact]
         default: rolling
-      pin:
-        description: 'Fixed pin (only for exact mode)'
-        type: choice
-        options: [devenv, import-tree]
-        default: devenv
       revision:
         description: 'Full upstream commit SHA (required in exact mode)'
         type: string
@@ -31,7 +26,6 @@ concurrency:
 
 env:
   UPDATE_MODE: ${{ github.event_name == 'schedule' && github.event.schedule == '41 8 * * 1' && 'stable' || inputs.mode || 'rolling' }}
-  EXACT_PIN: ${{ inputs.pin }}
   EXACT_REVISION: ${{ inputs.revision }}
 
 jobs:
@@ -58,11 +52,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          case "$UPDATE_MODE:$EXACT_PIN" in
-            rolling:*) python3 scripts/update-locks.py ;;
-            stable:*) python3 scripts/advance-home-release.py ;;
-            exact:devenv|exact:import-tree)
-              python3 scripts/update-locks.py --pin="$EXACT_PIN" --revision="$EXACT_REVISION" ;;
+          case "$UPDATE_MODE" in
+            rolling) python3 scripts/update-locks.py ;;
+            stable) python3 scripts/advance-home-release.py ;;
+            exact)
+              python3 scripts/update-locks.py --pin=import-tree --revision="$EXACT_REVISION" ;;
             *) exit 2 ;;
           esac
       - name: Detect changed pins
@@ -108,11 +102,11 @@ jobs:
         id: proposal
         run: |
           set -euo pipefail
-          case "$UPDATE_MODE:$EXACT_PIN" in
-            rolling:*) branch=automation/flake-lock; summary='update Tack inputs' ;;
-            stable:*) branch=automation/stable-home-release; summary='advance stable Home Manager, Nixpkgs, and Stylix' ;;
-            exact:devenv|exact:import-tree)
-              branch="automation/tack-$EXACT_PIN"; summary="update the $EXACT_PIN Tack pin" ;;
+          case "$UPDATE_MODE" in
+            rolling) branch=automation/flake-lock; summary='update Tack inputs' ;;
+            stable) branch=automation/stable-home-release; summary='advance stable Home Manager, Nixpkgs, System Manager and Stylix' ;;
+            exact)
+              branch=automation/tack-import-tree; summary="update the import-tree Tack pin" ;;
             *) exit 2 ;;
           esac
           test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"

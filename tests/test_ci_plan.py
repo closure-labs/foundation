@@ -165,7 +165,7 @@ class CiPlanTests(unittest.TestCase):
                 self.assertEqual(ci.make_plan(ci.changed_paths(base, git("rev-parse", "HEAD")), baseline=base)["mode"], "full")
 
     def test_missing_proof_unknown_ownership_and_events_are_full(self):
-        for paths in (None, [], ["README.md"], ["modules/apps/ghostty/_package.nix"]):
+        for paths in (None, [], ["README.md"], ["modules/apps/ghostty/_feature.nix"]):
             self.assertEqual(ci.make_plan(paths)["mode"], "full")
         for path in ("flake.nix", "flake.lock", ".tack/pins.toml", ".tack/pins.lock.json", "docs/ARCHITECTURE.md", "scripts/ci_plan.py", "new.nix", "modules/apps/new/_home.nix"):
             self.assertEqual(self.focused([path])["mode"], "full")
@@ -188,25 +188,31 @@ class CiPlanTests(unittest.TestCase):
         self.assertIn("apps/ghostty", ci.closure(graph, 4, ["roles/support"]))
         with self.assertRaisesRegex(ValueError, "expected schema 4"):
             ci.closure(graph, 2, ["apps/gradia"])
-        self.assertIn("providers/nixpkgs", ci.closure(graph, 4, ["apps/gradia"]))
-        plan = self.focused(["modules/apps/ghostty/_package.nix"])
+        self.assertIn("providers/nami", ci.closure(graph, 4, ["apps/gradia"]))
+        plan = self.focused(["modules/apps/ghostty/_feature.nix"])
         self.assertEqual(set(plan["schema4"]), {"capabilities", "dell-mixed", "all"})
         self.assertIn("profile-generation", plan["checks"])
-        self.assertNotIn("desktop-icons", plan["checks"])
+        self.assertIn("nami-profiles", plan["checks"])
         self.assertIn("workstation", plan["hosts"])
         self.assertEqual(set(plan["legacy"]), set(ci.LEGACY))
 
-    def test_focused_launcher_edits_keep_the_nixgl_wrapper_check(self):
-        for path in ("modules/apps/chatgpt-desktop/_home.nix",
-                     "modules/apps/chatgpt-desktop/_package.nix",
-                     "modules/apps/ghostty/_package.nix"):
+    def test_nami_profile_check_covers_every_application_and_shared_renderer(self):
+        graph = ci.load_graph()
+        check = graph["checks"]["nami-profiles"]
+        covered = ci.closure(graph, check["schema"], check["roots"])
+        self.assertTrue({name for name in graph["features"] if name.startswith("apps/")} <= covered)
+        for path in ("modules/apps/chatgpt-desktop/_feature.nix",
+                     "modules/apps/jj/_feature.nix",
+                     "modules/providers/nami/_render.nix",
+                     "modules/providers/graphics/_system.nix"):
             with self.subTest(path=path):
                 plan = self.focused([path])
                 self.assertEqual(plan["mode"], "focused")
-                self.assertIn("nixgl-wrapper", plan["checks"])
+                self.assertIn("nami-profiles", plan["checks"])
 
     def test_shared_policy_root_and_constructor_edits_keep_contracts(self):
-        for path in ("modules/providers/nixpkgs/_policy.nix",
+        for path in ("modules/providers/nami/_home.nix",
+                     "modules/providers/nixpkgs/_policy.nix",
                      "modules/providers/nixpkgs/_package-sets.nix",
                      "modules/home/construction/_config-root.nix",
                      "modules/home/construction/_module.nix",
@@ -222,7 +228,7 @@ class CiPlanTests(unittest.TestCase):
                     ci.validate_plan({**plan, "contracts": False})
 
     def test_unrelated_focused_and_documentation_plans_stay_short(self):
-        for paths in (["modules/apps/ghostty/_package.nix"], ["README.md"]):
+        for paths in (["modules/apps/ghostty/_feature.nix"], ["README.md"]):
             with self.subTest(paths=paths):
                 self.assertFalse(self.focused(paths)["contracts"])
         combined = self.focused(["README.md", "modules/providers/nixpkgs/_policy.nix"])
@@ -268,7 +274,7 @@ class CiPlanTests(unittest.TestCase):
                 with self.assertRaises(ValueError): ci.load_graph(path)
 
     def test_strict_gate_and_tampered_selections(self):
-        plans = [self.focused(["README.md"]), self.focused(["modules/apps/ghostty/_package.nix"]), ci.make_plan(None)]
+        plans = [self.focused(["README.md"]), self.focused(["modules/apps/ghostty/_feature.nix"]), ci.make_plan(None)]
         for plan in plans:
             expected = "skipped" if plan["mode"] == "docs" else "success"
             ci.check_gate(plan, "success", expected)

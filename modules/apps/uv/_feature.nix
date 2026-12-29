@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "uv";
-  input = "nixpkgs";
   package = {
     label = "uv";
     description = "Python package and project manager";

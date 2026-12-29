@@ -13,7 +13,7 @@ def main():
                    "roles": [], "packages": [],
                    "identity": {"username": "alice", "homeDirectory": "/home/alice"}}
         # Share one flake per stock/personal pair, with a separate home for each.
-        expression = 'let f = builtins.getFlake ' + json.dumps("path:" + str(ROOT)) + ''';
+        expression = 'let f = builtins.getFlake ' + json.dumps("path:" + ROOT.as_uri().removeprefix("file:")) + ''';
           lib = f.lib.inputs.nixpkgs.lib;
           profile = builtins.fromJSON PROFILE;
           evaluate = explicit: let

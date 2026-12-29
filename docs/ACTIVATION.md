@@ -15,6 +15,25 @@ Foundation uses `nh home build` with the staged flake and the profile username. 
 
 The check builds without installing. Apply runs any preparation required by the selected host profile, backs up the configuration and activates the built generation. Foundation keeps the candidate rooted in the Nix store through preparation, activation and any rollback. Preview role or capability changes with `--preview`. [Configuration](CONFIGURATION.md)
 
+## Update application versions
+
+An ordinary switch asks Nami to check and apply your `user.nami`, including
+the package set generated from the Foundation profile. Nami keeps existing
+versions in `nami.lock` and resolves new selections. Review the account
+configuration and available changes before requesting an upgrade.
+
+```sh
+nami config --user path
+nami list
+FOUNDATION_NAMI_UPGRADE=1 foundation home apply
+```
+
+The last command refreshes Nami’s catalog and runs `nami apply --user --upgrade`
+during activation. **This can upgrade personal packages too.** Leave the
+variable unset for a normal switch. A build or preview alone never runs
+the Nami activation step. See [package selection](CONFIGURATION.md#manage-applications-with-nami)
+to add or remove a package.
+
 ## Update Foundation
 
 ```sh
@@ -22,11 +41,20 @@ foundation home update --check
 foundation home update
 ```
 
+Foundation installs Tack by default. The status and update commands run
+`tack update foundation` in a temporary project for just the requested
+branch or tag. They leave your own `.tack` directory alone. To update
+Foundation’s internal dependencies, maintainers work in a
+[Foundation checkout](MODULES.md#change-an-input).
+
 Standalone configurations follow `main` by default. Finite can select a maintenance branch such as `release-0.6` in the image's Foundation metadata. The generated `flake.nix` and `flake.lock` record that branch. `foundation home status`, desktop notifications and both update commands check the same branch. Exact [release tags](#select-a-published-release) and [local Git pins](CONFIGURATION.md#pin-a-source-checkout) have separate update policies.
 
 `--check` reports the candidate without building or writing your configuration. The second command resolves the branch again, then stages, builds and activates an eligible revision while preserving personal modules and additional inputs. Two commits can share a version number. Branch updates require a forward commit and a successful CI run for that exact push on that branch. A failed or pending run stops the update. The updater rejects version downgrades and changes outside the selected maintenance line.
 
-The lock records the branch in `original.ref`, the immutable source in `locked.rev` and `locked.narHash`, and Foundation's dependency pins. Builds use that lock until you update. The staged updater checks the resolved input against the reviewed revision and its dependency graph before building. It rejects a changed revision or consumer `follows` overrides of Foundation-owned inputs. After the build and again after generation preparation, it verifies the same CI run and attempt. A changed CI result aborts the update and leaves your configuration intact.
+The consumer’s `flake.lock` records the branch in `original.ref` and Tack’s
+verified commit and content hash in `locked.rev` and `locked.narHash`.
+Foundation reads its own dependency pins from that commit. The Home Manager
+build uses the staged lock without refreshing inputs. The staged updater checks the resolved input against the reviewed revision and its dependency graph before building. It rejects a changed revision or consumer `follows` overrides of Foundation-owned inputs. After the build and again after generation preparation, it verifies the same CI run and attempt. A changed CI result aborts the update and leaves your configuration intact.
 
 ### Repair an older Finite declaration
 
@@ -42,15 +70,11 @@ Confirm the preview names `release-0.6`. Repeat without the trailing `--check` t
 
 ### Update a manually maintained flake
 
-You can update a manually maintained flake directly with nh.
-
-```sh
-cd ~/.config/home-manager
-nh home build . --update-input foundation
-foundation home apply
-```
-
-Review the lock diff before applying. This direct nh command does not perform the staged updater's CI qualification, backups or personal-input preservation checks. Commit your reviewed `flake.nix` and `flake.lock` together. An exact commit remains valid for manual pinning. If you run the staged updater on a supported exact-commit pin, it records the next qualified revision from the selected branch as another exact commit.
+Run `foundation home update --check` from your desktop account. If the
+preview matches the intended channel, run `foundation home update`. A
+supported exact-commit pin stays an exact pin at the new qualified revision.
+Commit the reviewed `flake.nix`, `flake.lock` and source receipts together.
+For a local checkout, follow [pinning a checkout](CONFIGURATION.md#pin-a-source-checkout).
 
 ### Select a published release
 
@@ -133,9 +157,11 @@ the Den wiring and simulates the runtime modes and host tools.
 - **Interrupted download:** Home Manager realization has one 60-minute deadline, including up to three attempts for eligible transport failures. Authorization, integrity, evaluation, builder and signal failures end realization. Activation runs only after realization succeeds.
 - **No space left on device.** Run `foundation home storage` to check available space and see whether home and the Nix store share a Btrfs filesystem before reclaiming space. [Storage diagnostics and maintenance](STORAGE.md)
 - **Activation failure:** Foundation restores configuration entries and attempts to reactivate the previous generation. Inspect the error and retained `home-manager.previous.*` backups next to your configuration before another attempt.
-- **Managed Flatpak reconciliation incomplete:** The Home Manager switch can complete while the managed user apps are missing. Check `journalctl --user -u flatpak-managed-install.service`. After addressing the cause, retry with `systemctl --user start flatpak-managed-install.service` or reapply the profile.
+- **Nami failure.** Check the reported file and line with `nami check "$(nami config --user path)"`. Keep personal changes in `user.nami`. If you edited the generated `foundation.nami`, save those changes elsewhere before reapplying the profile. Use `nami history` to inspect previous changes.
 
-Homebrew and Flatpak side effects are not transactional. Restoring a source lock or Home Manager generation does not restore application data; retain application-specific backups when changing providers.
+Keep application-specific backups when changing providers. A Home Manager
+rollback cannot restore app data or guarantee reversal of side effects from
+other package managers.
 
 ## Optional stage timings
 

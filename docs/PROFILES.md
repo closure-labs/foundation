@@ -13,8 +13,8 @@ Bluefin lineage remain valid. The Developer role is available on every preset.
 On `bluefin-gnomeos`, Dakota supplies Ghostty, `just`, Git, manual pages,
 the MIME database tools and its default system Flatpaks. For example, selecting
 Firefox or Extension Manager uses the system Flatpak. The DevOps shell uses
-Fzf from Dakota's preinstalled Homebrew tools. Home Manager still writes
-personal configuration and can install applications the image does not supply.
+Fzf from Dakota's preinstalled Homebrew tools. Home Manager writes personal settings. Nami installs the remaining
+applications and command-line tools.
 Use `foundation home software inventory` to see the detected providers.
 
 ## Choose roles
@@ -27,7 +27,9 @@ Use `foundation home software inventory` to see the detected providers.
 
 Combine roles with comma-separated IDs such as `developer,support`. For a single task, select a capability such as `image-editing`, `remote-desktop`, `playback` or `casual-games`. Roles do not connect accounts, choose sync folders, download games or configure servers. The Support role uses host-managed keyboard access for Espanso. [Set up and diagnose Espanso](ESPANSO.md)
 
-The Developer role installs Devenv from Foundation's locked Nixpkgs unstable channel. Personal modules can still access the separate upstream pin through `inputs.devenv`.
+The Developer role gets Devenv from the Nami Nixpkgs catalog. Developer
+and Support share the DevOps tools, terminal settings and LazySSH. Selecting
+both roles adds each shared tool once.
 
 On `bluefin-gnomeos`, the Developer role adds `podman-compose` and `uv`.
 Dakota provides Podman and `just`. Enable Developer Mode in Bluefin Control
@@ -52,7 +54,7 @@ The Development group also lets you select **Container development** or
 
 ## Add capabilities and packages
 
-Examples of capabilities you can add without selecting another role:
+These capabilities can be selected independently of any role.
 
 | Capability | Adds |
 | --- | --- |
@@ -67,14 +69,17 @@ Existing `chromium` capability selections now install Google Chrome. Chrome uses
 
 ### Browse package groups
 
-`foundation home configure` groups both the packages and capability pickers
-by use. For example, **Office** includes the Mail capability (Thunderbird)
-and Presentations (Marp); **Media** includes VLC, OBS and Kdenlive; and
+`foundation home configure` lists packages and capabilities together in
+**Additional tools**. For example, **Office** includes the Mail capability (Thunderbird)
+and Presentations (Marp). **Media** includes VLC, OBS and Kdenlive.
 **Development** includes command-line choices such as Jujutsu and uv, and
 capabilities for containers and project tooling.
 The catalog’s **Base** group lists shared applications such as Firefox, Neovim and Bitwarden. It
 also identifies desktop-specific defaults. The GNOME desktop adds Extension
-Manager and Refine. The capability picker hides the required base groups.
+Manager and Refine. The picker hides tools already included for this machine
+and the roles you just chose. Explicit preferences stay visible and checked
+so you can remove them. Equivalent choices such as Element and Team chat
+share a checkbox.
 
 Groups organize the list. Select individual capabilities, packages or roles. The catalog distinguishes
 graphical applications, binaries, services and fonts.
@@ -83,7 +88,18 @@ graphical applications, binaries, services and fonts.
 nix eval path:.#lib.homeCatalog.packageGroups --json
 ```
 
-Every preset includes **Nix Software Center** in Base. Open it from your desktop menu to [browse Nixpkgs and manage packages](CONFIGURATION.md#browse-nixpkgs-with-xinux-software-center).
+Every preset includes the Nami desktop app. Use
+[the software commands](CONFIGURATION.md#manage-applications-with-nami)
+for additional Nixpkgs attributes in `softwarePackages`. Use
+[the Tack updater](ACTIVATION.md#update-foundation) to change the Foundation
+source.
+
+Den combines the base, platform, hardware, roles, capabilities and explicit
+packages. Each app contributes one source and any Home Manager settings it
+needs. For example, the `productivity` role already brings in the `office`
+capability. Adding `office` explicitly still produces a single LibreOffice
+entry in the generated set. Keeping that explicit choice lets you drop
+the role later and keep LibreOffice.
 
 This inventory covers Foundation's application catalog, not every executable
 in Home Manager's dependency closure or tools installed by the host OS.
@@ -113,7 +129,7 @@ nix run github:closure-labs/foundation/main#home-profile -- \
   --form-factor laptop --cpu intel --gpus intel-integrated --format json
 ```
 
-The generator supplies your account identity and prints JSON or YAML; it does not activate changes. `--foundation` is required. Selections must be known and unique; empty role, package and capability lists are valid. Follow [Getting started](GETTING-STARTED.md) to initialize the generated profile.
+The generator supplies your account identity and prints JSON or YAML without activating changes. `--foundation` is required. Selections must be known and unique. Role, package and capability lists can be empty. Follow [Getting started](GETTING-STARTED.md) to initialize the generated profile.
 
 ## Host settings
 
@@ -129,9 +145,9 @@ The generator supplies your account identity and prints JSON or YAML; it does no
 
 Omitted hardware fields use generic, empty or false defaults. GNOME laptops enable an overridable battery-percentage preference. Camera-equipped profiles add camera controls. Fingerprint presence is recorded without configuring authentication.
 
-The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds GNOME panel policy. The browser camera aspect detects Intel IPU6 and IPU7 controllers at launch across all host models. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults. Use `--camera` and `--fingerprint` to declare devices explicitly.
+The Dell model requires a laptop, Intel CPU and Intel integrated graphics. It adds GNOME panel policy. The generator's `--hardware dell-xps-9350-intel` adapter supplies those host defaults. Use `--camera` and `--fingerprint` to declare devices explicitly.
 
-Schema 4 uses nixGL Mesa for graphical Nix applications and supports verified Flathub applications. The Bazzite preset uses the host image's Steam and Lutris when selected. The operating system owns drivers, firmware, authentication and system power policy. GPU declarations describe hardware. Qualify real camera, graphics and suspend behavior on the target machine.
+The shared `nix-system-graphics` host module supplies graphics libraries. Nami installs Nixpkgs desktop applications and the verified Flathub exceptions. The Bazzite preset uses the host image's Steam and Lutris when selected. The operating system owns drivers, firmware, authentication and system power policy. GPU declarations describe hardware. Qualify real camera, graphics and suspend behavior on the target machine.
 
 ## IPU7 camera health
 

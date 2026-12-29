@@ -1,4 +1,4 @@
-"""The small pure descriptor helper preserves metadata and dependency ordering."""
+"""Evaluate application descriptors as small Den contributions without a Nixpkgs import."""
 import json
 from pathlib import Path
 import subprocess
@@ -10,75 +10,79 @@ ROOT = Path(__file__).resolve().parents[1]
 class ApplicationDescriptorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        expression = f'''let
-          loader = import {ROOT}/modules/flake/features/_loader.nix {{}};
-        in builtins.mapAttrs (_: feature: if !(feature.metadata ? application) then null else {{
-          descriptor = builtins.removeAttrs feature ["configuration"];
-          module = builtins.isFunction (feature.configuration loader.current);
-        }}) loader.features'''
-        cls.features = json.loads(subprocess.check_output([
+        expression = '''let
+          loader = import ./modules/flake/features/_loader.nix {};
+          app = import ./modules/profiles/composition/_application.nix;
+          project = feature: let
+            id = builtins.substring 5 (-1) feature.id;
+            contribution = provider: (feature.configuration loader.current {
+              foundationComposition.applications.${id} = { inherit provider; };
+              lib.optional = condition: value: if condition then [value] else [];
+              lib.mkIf = condition: value: if condition then value else [];
+            }).foundation.nami;
+          in {
+            inherit (feature) dependencies metadata;
+            selected = contribution feature.metadata.application.provider;
+            host = contribution "host";
+          };
+          valid = args: (builtins.tryEval (app args)).success;
+        in {
+          apps = builtins.mapAttrs (_: feature:
+            if feature.metadata ? application then project feature else null) loader.features;
+          binary = project (app { name = "tool"; source = "formula"; });
+          graphicalFormula = valid { name = "tool"; source = "formula"; graphical = true; };
+          cliFlatpak = valid { name = "tool"; source = "flathub"; };
+        }'''
+        cls.data = json.loads(subprocess.check_output([
             "nix-instantiate", "--store", "dummy://", "--eval", "--strict", "--json", "--expr", expression,
-        ], text=True))
+        ], cwd=ROOT, text=True))
+        cls.apps = {key.removeprefix("apps/"): value for key, value in cls.data["apps"].items() if value}
 
-    def test_shared_channels_preserve_application_identity(self):
-        for name, attribute, source, graphical in (
-            ("bitwarden", "bitwarden-desktop", "nixpkgs-desktop", True),
-            ("refine", "refine", "nixpkgs-desktop", True),
-            ("impression", "impression", "nixpkgs-desktop", True),
-            ("warehouse", "warehouse", "nixpkgs-desktop", True),
-            ("nextcloud", "nextcloud-client", "nixpkgs-weekly", True),
-            ("libreoffice", "libreoffice", "nixpkgs-weekly", True),
-            ("thunderbird", "thunderbird", "nixpkgs", True),
-            ("blender", "blender", "nixpkgs", True),
-            ("obs", "obs-studio", "nixpkgs", True),
-            ("ansible", "ansible", "nixpkgs", False),
+    def test_apps_contribute_exactly_the_declared_source_unless_host_supplied(self):
+        for name, feature in self.apps.items():
+            with self.subTest(name=name):
+                app = feature["metadata"]["application"]
+                provider, source, attribute = app["declaration"].split(":")
+                self.assertEqual(provider, app["provider"])
+                self.assertEqual(source, app.get("input", app.get("remote")))
+                self.assertEqual(attribute, app.get("attribute", app.get("id")))
+                self.assertEqual(feature["dependencies"], ["providers/nami"])
+                self.assertEqual(feature["selected"], {source: [attribute]})
+                self.assertEqual(feature["host"], {source: []})
+                self.assertNotIn("recipe", app)
+
+    def test_nixpkgs_attributes_for_apps_and_binaries(self):
+        for name, attribute, graphical in (
+            ("bitwarden", "bitwarden-desktop", True),
+            ("nextcloud", "nextcloud-client", True),
+            ("obs", "obs-studio", True),
+            ("chatgpt-desktop", "chatgpt", True),
+            ("ghostty", "ghostty", True),
+            ("element", "element-desktop", True),
+            ("firefox", "firefox", True),
+            ("jj", "jujutsu", False),
+            ("ansible", "ansible", False),
         ):
             with self.subTest(name=name):
-                feature = self.features[f"apps/{name}"]
-                self.assertEqual(feature["descriptor"], {
-                    "id": f"apps/{name}",
-                    "metadata": {"application": {"attribute": attribute, "declaration": f"nix:{source}:{attribute}",
-                                "graphical": graphical, "input": source, "provider": "nix"}},
-                    "dependencies": [f"providers/{source}"] + (["providers/graphics"] if graphical else []),
-                })
-                self.assertTrue(feature["module"])
+                feature = self.apps[name]
+                self.assertEqual(feature["selected"], {"nixpkgs": [attribute]})
+                self.assertEqual(feature["metadata"]["application"]["graphical"], graphical)
 
-    def test_categorized_apps_still_share_the_unstable_provider(self):
-        apps = {
-            "firefox": ("firefox", "Browsers"),
-            "ungoogled-chromium": ("ungoogled-chromium", "Browsers"),
-            "element": ("element-desktop", "Team chat"),
-            "lazygit": ("lazygit", "Terminal tools"),
-            "lazyssh": ("lazyssh", "Terminal tools"),
-        }
-        for name, (attribute, category) in apps.items():
+    def test_categories_keep_their_profile_ids(self):
+        for name, category in (
+            ("firefox", "Browsers"), ("ungoogled-chromium", "Browsers"),
+            ("element", "Team chat"), ("lazygit", "Terminal tools"), ("lazyssh", "Terminal tools"),
+        ):
             with self.subTest(name=name):
-                feature = self.features[f"apps/{name}"]["descriptor"]
-                package = feature["metadata"]["package"]
+                package = self.apps[name]["metadata"]["package"]
                 self.assertEqual((package["name"], package["category"]), (name, category))
-                app = feature["metadata"]["application"]
-                self.assertEqual(app["provider"], "nix")
-                self.assertEqual(app["input"], "nixpkgs-unstable")
-                self.assertEqual(app["attribute"], attribute)
-                self.assertEqual(app["declaration"], f"nix:nixpkgs-unstable:{attribute}")
-                self.assertIn("providers/nixpkgs-unstable", feature["dependencies"])
 
-    def test_package_id_can_differ_from_the_nix_attribute(self):
-        jj = self.features["apps/jj"]["descriptor"]
-        self.assertEqual(jj["metadata"]["package"]["name"], "jj")
-        self.assertEqual(jj["metadata"]["application"]["declaration"], "nix:nixpkgs:jujutsu")
-        self.assertEqual(jj["dependencies"], ["providers/nixpkgs"])
-
-    def test_custom_recipes_remain_explicit(self):
-        for name, recipe in {
-            "chatgpt-desktop": "foundation-chatgpt-desktop",
-            "element": "foundation-element",
-            "firefox": "configured-firefox",
-            "ghostty": "finite-ghostty",
-        }.items():
-            with self.subTest(name=name):
-                feature = self.features[f"apps/{name}"]["descriptor"]
-                self.assertEqual(feature["metadata"]["application"]["recipe"], recipe)
+    def test_fallbacks_are_specific_to_the_application_kind(self):
+        self.assertEqual(self.data["binary"]["selected"], {"formula": ["tool"]})
+        self.assertFalse(self.data["graphicalFormula"])
+        self.assertFalse(self.data["cliFlatpak"])
+        self.assertEqual(self.apps["flatseal"]["selected"], {"flathub": ["com.github.tchx84.Flatseal"]})
+        self.assertEqual(self.apps["nami-gui"]["selected"], {"nami": ["nami-gui"]})
 
 
 if __name__ == "__main__":

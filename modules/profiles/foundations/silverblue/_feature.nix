@@ -1,4 +1,4 @@
-{
+rec {
   id = "profiles/foundations/silverblue";
   metadata.foundations = {
     label = "Fedora Silverblue";
@@ -8,5 +8,5 @@
     osFeature = "hosts/os/silverblue";
     desktop = "gnome";
   };
-  dependencies = [ ];
+  dependencies = [ metadata.foundations.osFeature ];
 }

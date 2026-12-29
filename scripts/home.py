@@ -35,6 +35,7 @@ SERIES = rf"{NUMBER}\.{NUMBER}"
 VERSION = rf"{SERIES}\.{NUMBER}"
 RELEASE_BRANCH = re.compile("release-" + SERIES)
 RELEASE_TAG = re.compile(r"v" + VERSION)
+# Legacy template inputs to retire during migration. These include obsolete providers.
 CORE = {"den", "gen", "devenv", "nixpkgs", "nixpkgs-weekly", "nixpkgs-unstable", "nixpkgs-desktop", "home-manager", "determinate", "nix-flatpak", "nixGL"}
 EXCLUDED = {".git", ".jj", ".agents", ".aws", ".codex", ".direnv", ".devenv", "result"}
 REFERENCE = re.compile(r'^(\s*(?:inputs\.)?foundation\.url = ")github:closure-labs/foundation/'
@@ -410,7 +411,7 @@ def migrate_input_declarations(inputs):
 def consumer_flake(info, extras=None, reference=MAIN_BRANCH):
     extra_text = "\n".join("    " + json.dumps(k) + " = " + nix_value(v) + ";" for k, v in (extras or {}).items())
     return '''{
-  # Foundation owns the shared modules; this flake and your personal modules are yours.
+  # Run foundation home update to advance just the Foundation input with Tack.
   inputs = {
     foundation.url = "github:closure-labs/foundation/REVISION";
 EXTRAS
@@ -642,6 +643,12 @@ def editor_target(stage, schema, change=None):
       supported = if hasCapabilities then target.lib.profileCapabilities.editSchemas or [] else [];
       canEdit = hasEditor && builtins.elem request.schema supported;
       catalogFor = schema: if target.lib ? homeCatalogForSchema then target.lib.homeCatalogForSchema schema else target.lib.homeCatalog;
+      # Use the locked composition for this host, including direct role apps
+      # and hardware defaults. The picker never has to infer dependencies.
+      defaults = roles: let
+        resolved = target.lib.resolveProfile (submitted // { inherit roles; capabilities = []; packages = []; });
+      in { inherit (resolved) effectiveCapabilities applicationIds; };
+      editor = catalogFor request.schema;
     in {
       inherit hasNormalizer;
       catalog = catalogFor submitted.schema;
@@ -652,7 +659,13 @@ def editor_target(stage, schema, change=None):
         else throw "Selected Foundation lacks a profile normalizer; update Foundation first";
       editorCatalog = if (!canEdit || !(target.lib ? homeCatalogForSchema))
         then throw "Selected Foundation does not support schema-4 editing; update Foundation first"
-        else catalogFor request.schema;
+        else if request.change != null || !(target.lib ? resolveProfile) then editor
+        else editor // {
+          # Includes OS-owned apps outside the selected feature closure.
+          defaults.hostApplications = target.lib.profileDrafts.contract.hostApplications.${submitted.foundation} or [];
+          defaults.base = defaults [];
+          defaults.roles = builtins.mapAttrs (name: _: defaults [name]) editor.roles;
+        };
       source = { path = toString target.outPath; narHash = target.narHash or null; rev = target.rev or null; };
       editorSchema = if hasEditor then 1 else 0;
       preview = if request.change == null then null
@@ -705,18 +718,16 @@ def preview_summary(preview):
         desktop = f"; desktop: {host['desktop']}" if "desktop" in host else ""
         lines.insert(1, f"Host: {host['formFactor']}{desktop}; CPU: {host['cpu']}; GPUs: {', '.join(host['gpus']) or 'none declared'}; model: {host['model']}")
     if changes["providerChanges"]:
-        providers = {"flatpak": "Flathub", "host": "OS image", "nix": "Nixpkgs"}
+        providers = {"flatpak": "Flathub", "host": "OS image", "nix": "Nixpkgs",
+                     "nami": "Nami", "homebrew": "Homebrew", "formula": "Homebrew"}
         lines.append("Application source changes:")
         for row in changes["providerChanges"]:
             before = providers.get(row["before"].split(":", 1)[0], "Other")
             after = providers.get(row["after"].split(":", 1)[0], "Other")
             lines.append(f"  {row['application']}: {before} ({row['before'].split(':')[-1]}) → {after} ({row['after'].split(':')[-1]})")
-    if changes["graphics"]["before"] != changes["graphics"]["after"]:
-        lines.append("Graphical Nix apps will use nixGL (Mesa). Validate graphics and application behavior on this host.")
-    lines.extend(["Existing Flatpak apps may remain installed. Application data is kept.",
-                  "Nix apps do not automatically import data from their Flatpak versions.",
-                  "Both versions may appear in the application launcher; check which version you open.",
-                  "This preview covers Foundation selections; personal modules can add or override applications."])
+    if changes["graphics"]["after"] == "nix-system-graphics":
+        lines.append("Nami applies the selected packages through user.nami. Graphical apps use nix-system-graphics on the host.")
+    lines.append("Apps from different sources do not automatically import one another’s data.")
     return "\n\n".join(lines)
 
 
@@ -788,11 +799,8 @@ def build(stage, *, normalize=True, update_foundation=False):
         command.insert(-1, "--log-format")
         command.insert(-1, "internal-json")
     if update_foundation:
-        # nh refreshes the input before building. Pin evaluation to the reviewed
-        # lock even if the branch advances between qualification and that refresh.
-        reviewed = out_link.parent / "reviewed.lock"
-        shutil.copyfile(stage / "flake.lock", reviewed)
-        command.extend(["--update-input", "foundation", "--", "--reference-lock-file", str(reviewed)])
+        # Tack has already selected the revision. Never refresh it during a build.
+        reviewed = read_json(stage / "flake.lock")
     try:
         capture_build(command)
     except subprocess.CalledProcessError as error:
@@ -803,8 +811,8 @@ def build(stage, *, normalize=True, update_foundation=False):
             "Check the user journal for an out-of-memory event in that scope; if confirmed, "
             "retry with a larger FOUNDATION_BUILD_MEMORY_MAX budget. Nothing was activated."
         ) from error
-    if update_foundation and read_json(stage / "flake.lock") != read_json(reviewed):
-        raise ValueError("Foundation lock changed during the nh update")
+    if update_foundation and read_json(stage / "flake.lock") != reviewed:
+        raise ValueError("Foundation lock changed during the nh build")
     if not out_link.is_symlink() or not (out_link / "activate").is_file():
         raise ValueError("nh did not retain a valid Home Manager activation package")
     return out_link.resolve(strict=True)
@@ -893,7 +901,8 @@ def commit_stage(root, stage, original, activation, replace_tree=False, expected
         if previous is not None:
             try:
                 with timing("rollback-activation"):
-                    run([str(previous / "activate")])
+                    # A failed upgrade must not trigger a second upgrade on rollback.
+                    run([str(previous / "activate")], env={**os.environ, "FOUNDATION_NAMI_UPGRADE": "0"})
             except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 print(f"Previous-generation activation also failed: {error}", file=sys.stderr)
         raise
@@ -965,20 +974,38 @@ def main_data():
     return branch_data(MAIN_BRANCH)
 
 
+def tack_source(reference):
+    """Resolve a single source without reading personal pins or evaluating its flake."""
+    if reference != MAIN_BRANCH and not RELEASE_BRANCH.fullmatch(reference) and not RELEASE_TAG.fullmatch(reference):
+        raise ValueError("Invalid Foundation update reference")
+    url = f"github:{REPOSITORY}/{reference}"
+    with tempfile.TemporaryDirectory(prefix="foundation-tack-") as temporary:
+        project = Path(temporary)
+        pins = project / ".tack"
+        pins.mkdir()
+        (pins / "pins.toml").write_text(f'[inputs.foundation]\nurl = "{url}"\nflake = false\n')
+        # A fresh pin is always "NEW" to Tack. Report actual drift below,
+        # keep diagnostics on stderr and discard the temporary undo history.
+        run(["tack", "update", "foundation"], cwd=project, stdout=subprocess.DEVNULL,
+            env={**os.environ, "XDG_STATE_HOME": str(project / "state")})
+        lock = read_json(pins / "pins.lock.json")
+    source = lock.get("foundation") if isinstance(lock, dict) else None
+    if (not isinstance(source, dict) or lock.get("$declared") != {"foundation": url}
+            or source.get("type") != "github" or source.get("owner") != "closure-labs"
+            or source.get("repo") != "foundation" or source.get("ref", reference) != reference
+            or not isinstance(source.get("rev"), str) or not re.fullmatch(r"[a-f0-9]{40}", source["rev"])
+            or not isinstance(source.get("narHash"), str)
+            or not re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", source["narHash"])
+            or type(source.get("lastModified")) is not int or source["lastModified"] < 0):
+        raise ValueError(f"Tack did not resolve {reference} to an immutable Foundation source")
+    return source
+
+
 def branch_data(branch):
     # Resolve once; never evaluate/build a moving ref or accept cached branch metadata.
     if branch != MAIN_BRANCH and not RELEASE_BRANCH.fullmatch(branch):
         raise ValueError("Invalid Foundation release branch")
-    ref = f"github:{REPOSITORY}/{branch}"
-    resolved = json.loads(capture(["nix", "flake", "metadata", "--refresh", "--json", ref]))["locked"]
-    if (resolved.get("type") != "github" or resolved.get("owner") != "closure-labs"
-            or resolved.get("repo") != "foundation" or resolved.get("ref", branch) != branch
-            or not re.fullmatch(r"[a-f0-9]{40}", resolved.get("rev") or "")
-            or ("narHash" in resolved and (not isinstance(resolved["narHash"], str)
-                or not re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", resolved["narHash"])))
-            or ("lastModified" in resolved and (type(resolved["lastModified"]) is not int
-                or resolved["lastModified"] < 0))):
-        raise ValueError(f"{branch} did not resolve to an immutable Foundation source")
+    resolved = tack_source(branch)
     rev = resolved["rev"]
     evidence = require_main_ci(rev) if branch == MAIN_BRANCH else require_ci(rev, branch=branch)
     info, lock = immutable_data(rev, resolved, branch)
@@ -995,13 +1022,11 @@ def immutable_data(rev, expected, reference):
       rev = f.rev; narHash = f.narHash; lastModified = f.lastModified;
     }'''.replace("REF", json.dumps(f"github:{REPOSITORY}/{rev}"))
     data = json.loads(capture(["nix", "eval", "--json", "--expr", expression]))
-    # Newer Nix metadata can omit the hash (and timestamp) until the immutable
-    # source is materialized. Its evaluated source info is authoritative; any
-    # metadata fields that were supplied must still agree with that exact source.
+    # Check the immutable Nix source against the independent Tack pin.
     if (data.get("rev") != rev or not isinstance(data.get("narHash"), str)
             or not re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", data["narHash"])
             or type(data.get("lastModified")) is not int or data["lastModified"] < 0
-            or any(key in expected and data.get(key) != expected[key]
+            or any(data.get(key) != expected[key]
                    for key in ("narHash", "lastModified"))):
         raise ValueError(f"Selected Foundation differs from the resolved {reference} source")
     if (not isinstance(data.get("metadata"), dict)
@@ -1040,8 +1065,11 @@ def release_selection(tag):
 
 def release_data(tag):
     rev, release = release_selection(tag)
+    resolved = tack_source(tag)
+    if resolved["rev"] != rev:
+        raise ValueError("Tack resolved a different commit from the published Foundation release")
     evidence = require_ci(rev, tag)
-    info, lock = immutable_data(rev, {}, tag)
+    info, lock = immutable_data(rev, resolved, tag)
     if tag != "v" + info["version"]:
         raise ValueError("Foundation release tag differs from its source version")
     if type(info.get("releasePins")) is not int or info["releasePins"] != 1:
@@ -1222,21 +1250,30 @@ def update(root, check=False, selected_release=None):
                 raise ValueError("The Foundation input differs from its locked release branch; review manually")
             tracking = matches[0][2] in (MAIN_BRANCH, "latest-release", current_branch)
             reference = info.get("releaseTag", info.get("upstreamBranch", MAIN_BRANCH) if tracking else info["rev"])
-            text = REFERENCE.sub(lambda m: m[1] + f"github:{REPOSITORY}/{reference}" + m[3], text)
-            (stage / "flake.nix").write_text(text)
-            # Resolve only Foundation for validation before nh can build.
-            # Keep every personal input rooted at its existing lock node.
+            # Let Nix project only the Tack-selected commit into the consumer's
+            # existing graph. Never ask Nix to resolve a moving branch or tag.
+            def declaration(ref):
+                return REFERENCE.sub(lambda m: m[1] + f"github:{REPOSITORY}/{ref}" + m[3], text)
+
+            (stage / "flake.nix").unlink()  # Do not write through copied symlinks.
+            (stage / "flake.nix").write_text(declaration(info["rev"]))
             staged_lock = read_json(stage / "flake.lock")
             del staged_lock["nodes"][staged_lock["root"]]["inputs"]["foundation"]
-            (stage / "flake.lock").unlink()  # Never write through a copied symlink.
+            (stage / "flake.lock").unlink()
             write_json(stage / "flake.lock", staged_lock)
             run(["nix", "flake", "lock", path_flake(stage)])
             new_lock = read_json(stage / "flake.lock")
             verify_update_lock(read_json(root / "flake.lock"), new_lock, lock, info)
             selected = new_lock["nodes"][new_lock["nodes"][new_lock["root"]]["inputs"]["foundation"]]
             if (selected["locked"]["rev"] != info["rev"] or selected["locked"]["narHash"] != info["narHash"]
-                    or selected.get("original") != foundation_reference(reference)):
+                    or selected.get("original") != foundation_reference(info["rev"])):
                 raise ValueError("Resolved Foundation source differs from the reviewed revision")
+            # Restore the user's tracking policy while keeping the exact pin.
+            selected["original"] = foundation_reference(reference)
+            (stage / "flake.nix").write_text(declaration(reference))
+            write_json(stage / "flake.lock", new_lock)
+            for receipt in ("foundation.json", "finite-template.json"):
+                (stage / receipt).unlink(missing_ok=True)
             write_json(stage / "foundation.json", info)
             write_json(stage / "finite-template.json", {"schema": 1, "generator": "finite-home-init", "version": info["version"]})
             activation = build(stage, update_foundation=True)
@@ -1423,7 +1460,7 @@ def software_eval(root, value, *, arguments):
       target = root.inputs.foundation or root;
       source = toString target.lib.inputs.nixpkgs.outPath;
     in if (target.lib.profileCapabilities.softwarePackages or 0) != 1
-    then throw "Update the consumer's Foundation input before using its software center"
+    then throw "Update the consumer's Foundation input to manage softwarePackages"
     else ''' + value
     return capture(["nix", "eval", "--impure", *arguments, "--no-update-lock-file", "--expr", expression])
 
@@ -1432,7 +1469,7 @@ def validate_software_source(source, catalog_source):
     if not Path(source).is_absolute() or "\n" in source:
         raise ValueError("The locked Foundation input did not return a Nixpkgs source path")
     if catalog_source is not None and source != catalog_source:
-        raise ValueError("The Nixpkgs catalog changed. Close and reopen Software Center to refresh it.")
+        raise ValueError("The Nixpkgs catalog changed. Refresh the source path and try again.")
 
 
 def software_source(root):
@@ -1458,6 +1495,16 @@ def installed_flatpaks():
     return apps
 
 
+def installed_nami():
+    """Read both scopes. Older Foundation homes can have no Nami installation."""
+    try:
+        result = subprocess.run(["nami", "list", "--json"], capture_output=True, text=True, timeout=10, check=True)
+        items = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    return items if isinstance(items, list) else []
+
+
 def image_command_present(command):
     if not valid_software_attribute(command):
         return False
@@ -1467,15 +1514,22 @@ def image_command_present(command):
 
 def software_inventory(root, catalog_source=None, *, installing=None):
     _, selected = software_packages(root)
-    expression = '''{
+    # Read the locked composition once. Inspect only existing Home Manager
+    # packages on install, leaving package resolution to Nami.
+    expression = '''let
+      profile = builtins.fromJSON (builtins.readFile (root.outPath + "/profile.json"));
+      homeConfig = root.homeConfigurations.${profile.identity.username}.config or null;
+      applications = target.lib.profileDrafts.contract.applications or {};
+      matches = @CATALOG_SOURCE@ == null || @CATALOG_SOURCE@ == source;
+      installing = @INSTALLING@;
+    in {
       inherit source;
-      declarations = if (CATALOG_SOURCE == null || CATALOG_SOURCE == source) && target.lib ? softwareInventory then
-        let profile = builtins.fromJSON (builtins.readFile (root.outPath + "/profile.json"));
-        in target.lib.softwareInventory {
-          inherit profile;
-          homeConfig = root.homeConfigurations.${profile.identity.username}.config or null;
-        } else {};
-    }'''.replace("CATALOG_SOURCE", nix_value(catalog_source))
+      declarations = if matches && target.lib ? softwareInventory
+        then target.lib.softwareInventory { inherit profile homeConfig; } else {};
+      flatpakIds = if matches then builtins.mapAttrs (_: app: app.id or null) applications else {};
+      inHome = matches && installing != null &&
+        builtins.any (pkg: (pkg.pname or null) == installing) (homeConfig.home.packages or []);
+    }'''.replace("@INSTALLING@", nix_value(installing)).replace("@CATALOG_SOURCE@", nix_value(catalog_source))
     data = json.loads(software_eval(root, expression, arguments=["--json"]))
     validate_software_source(data["source"], catalog_source)
     declarations = data["declarations"]
@@ -1485,19 +1539,29 @@ def software_inventory(root, catalog_source=None, *, installing=None):
     packages = {}
 
     def add(attribute, provider):
-        if valid_software_attribute(attribute):
-            packages.setdefault(attribute, []).append(provider)
+        if valid_software_attribute(attribute) and provider not in packages.setdefault(attribute, []):
+            packages[attribute].append(provider)
 
+    uses_nami = "nami" in declarations
     for attribute in selected:
         if attribute not in stock:
-            add(attribute, "software-center")
-    for attribute in sorted(set(declarations.get("nix", []))):
-        add(attribute, "foundation-profile")
+            # Preserve the original provider identifier for older locked homes.
+            add(attribute, "nami-selection" if uses_nami else "software-center")
+    for field, provider in (("nix", "foundation-profile"), ("nami", "foundation-nami"),
+                            ("formula", "foundation-homebrew")):
+        for attribute in sorted(set(declarations.get(field, []))):
+            if not (uses_nami and field == "nix" and attribute in selected):
+                add(attribute, provider)
+    if data.get("inHome"):
+        add(installing, "home-manager")
     for attribute in sorted((set(declarations.get("host", [])) - stock.keys()) & SOFTWARE_HOST_BINARIES.keys()):
         binary = SOFTWARE_HOST_BINARIES[attribute]
         if binary.is_file() and os.access(binary, os.X_OK):
             add(attribute, "host")
     flatpaks = SOFTWARE_FLATPAKS.copy()
+    for attribute, app_id in data.get("flatpakIds", {}).items():
+        if app_id:
+            flatpaks[attribute] = app_id
     for attribute, provider in stock.items():
         if "binary" in provider and image_command_present(provider["binary"]):
             add(attribute, "host")
@@ -1510,39 +1574,31 @@ def software_inventory(root, catalog_source=None, *, installing=None):
                 add(attribute, "host")
         if "flatpak" in provider:
             flatpaks[attribute] = provider["flatpak"]
+    if uses_nami:
+        # Match exact Nami attributes, including pinned versions. Never use
+        # display names to guess which Flatpak corresponds to a package.
+        by_id = {app_id: attribute for attribute, app_id in flatpaks.items()}
+        for row in installed_nami():
+            if not isinstance(row, dict) or not isinstance(row.get("attr"), str):
+                continue
+            attr = row["attr"]
+            if attr.startswith("flathub:"):
+                attr = by_id.get(attr.removeprefix("flathub:"))
+            elif attr.startswith("formula:"):
+                attr = attr.removeprefix("formula:")
+            else:
+                attr = re.sub(r"@[0-9].*$", "", attr.removeprefix("nixpkgs:"))
+            add(attr, "system-nami" if row.get("for") == "everyone" else "user-nami")
     installed = installed_flatpaks()
     for attribute, app_id in flatpaks.items():
+        declared = app_id in declarations.get("flatpak", [])
+        if uses_nami and declared:
+            add(attribute, "foundation-flatpak")
         if app_id in installed["user"]:
-            add(attribute, "foundation-flatpak" if app_id in declarations.get("flatpak", []) else "user-flatpak")
+            add(attribute, "foundation-flatpak" if declared else "user-flatpak")
         if app_id in installed["system"]:
             add(attribute, "system-flatpak")
     return {"source": data["source"], "packages": packages}
-
-
-def software_package_present(root, attribute):
-    # Compare package outputs to catch genuine aliases without guessing from names.
-    value = '''let
-      submitted = builtins.fromJSON (builtins.readFile (root.outPath + "/profile.json"));
-      home = root.homeConfigurations.${submitted.identity.username} or null;
-      profile = target.lib.normalizeProfile submitted;
-      system = profile.host.system;
-      inherit (target.lib.inputs.nixpkgs) lib;
-      packages = import target.lib.inputs.nixpkgs { inherit system; config.allowUnfree = true; };
-      package = lib.attrByPath (lib.splitString "." ATTRIBUTE) null packages;
-    in {
-      # An uncatalogued package is an image CLI candidate only when Nixpkgs
-      # explicitly agrees on its attribute, package name and main executable.
-      imageCommand = if profile.foundation == "bluefin-gnomeos" && lib.isDerivation package
-        && (package.pname or null) == ATTRIBUTE && (package.meta.mainProgram or null) == ATTRIBUTE
-        then ATTRIBUTE else null;
-      inProfile = home != null && lib.isDerivation package && (let
-        candidate = builtins.tryEval package.outPath;
-        same = installed: let output = builtins.tryEval (toString (installed.outPath or installed));
-          in output.success && output.value == candidate.value;
-      in candidate.success && builtins.any same home.config.home.packages);
-    }'''
-    match = json.loads(software_eval(root, value.replace("ATTRIBUTE", nix_value(attribute)), arguments=["--json"]))
-    return match["inProfile"] or image_command_present(match["imageCommand"])
 
 
 def edit_software(root, action, name, *, check=False, catalog_source=None):
@@ -1558,8 +1614,8 @@ def edit_software(root, action, name, *, check=False, catalog_source=None):
             selected = set(installed)
             if action == "install" and name not in selected:
                 inventory = software_inventory(stage, catalog_source, installing=name)
-                if name in inventory["packages"] or software_package_present(stage, name):
-                    raise ValueError(f"'{name}' is already supplied by the current Home Manager configuration or host")
+                if name in inventory["packages"]:
+                    raise ValueError(f"'{name}' is already supplied by the current profile, Nami or host")
             elif catalog_source is not None:
                 validate_software_source(software_source(stage), catalog_source)
             if action == "install":
@@ -1689,10 +1745,10 @@ def main():
     item = sub.add_parser("template")
     for field in ("source", "metadata", "output"):
         item.add_argument("--" + field, required=True, type=Path)
-    software = sub.add_parser("software", help="Manage software selected from Foundation's locked stable Nixpkgs")
+    software = sub.add_parser("software", help="Manage extra Nixpkgs selections for Nami")
     software_commands = software.add_subparsers(dest="software_command", required=True)
-    software_commands.add_parser("list", help="List software center selections as JSON")
-    software_commands.add_parser("source", help="Print the locked stable Nixpkgs source path")
+    software_commands.add_parser("list", help="List softwarePackages from the profile as JSON")
+    software_commands.add_parser("source", help="Print the locked Foundation Nixpkgs path for legacy catalog clients")
     inventory = software_commands.add_parser("inventory", help="List known installed software providers as JSON")
     inventory.add_argument("--catalog-source", help="Require a specific locked Nixpkgs source path")
     for action in ("install", "remove"):

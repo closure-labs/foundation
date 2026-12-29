@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Advance the matching Nixpkgs, Home Manager and Stylix pins together."""
+"""Advance the matching Nixpkgs, Home Manager, System Manager and Stylix pins together."""
 from pathlib import Path
 import re
 import subprocess
@@ -10,13 +10,14 @@ import tomllib
 
 PINS = ".tack/pins.toml"
 LOCK = ".tack/pins.lock.json"
-STABLE_PINS = ("nixpkgs", "home-manager", "foundation-stylix")
+STABLE_PINS = ("nixpkgs", "home-manager", "foundation-stylix", "system-manager")
 
 
 def stable_urls(series):
     return {
         "nixpkgs": f"https://flakehub.com/f/DeterminateSystems/nixpkgs-{series}-chilled/0.1",
         "home-manager": f"https://flakehub.com/f/nix-community/home-manager/0.{series.replace('.', '')}",
+        "system-manager": f"github:numtide/system-manager/release-{series}",
         "foundation-stylix": f"github:nix-community/stylix/release-{series}",
     }
 
@@ -36,6 +37,8 @@ def stable_series(root):
         raise ValueError("Stable Home Manager must match the Nixpkgs series")
     if groups["desktop-integration"]["foundation-stylix"]["url"] != urls["foundation-stylix"]:
         raise ValueError("Stable Stylix must match the Nixpkgs series")
+    if groups["desktop-integration"]["system-manager"]["url"] != urls["system-manager"]:
+        raise ValueError("Stable System Manager must match the Nixpkgs series")
     return version
 
 
@@ -50,6 +53,7 @@ def available(candidate):
         ("NixOS/nixpkgs", "nixos-" + candidate),
         ("nix-community/home-manager", "release-" + candidate),
         ("nix-community/stylix", "release-" + candidate),
+        ("numtide/system-manager", "release-" + candidate),
     )
     for repository, branch in branches:
         result = subprocess.run(["git", "ls-remote", "--exit-code", "--heads", "https://github.com/" + repository + ".git", "refs/heads/" + branch], timeout=30, capture_output=True)

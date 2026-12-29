@@ -56,14 +56,14 @@ class DraftContractTests(unittest.TestCase):
         for application in ("libreoffice", "vlc", "pinta", "devenv", "steam", "gnome-chess"):
             self.assertNotIn(application, actual["applicationIds"])
 
-    def test_software_center_is_included_once_on_every_preset(self):
+    def test_nami_desktop_replaces_software_center_on_every_preset(self):
         center = "xinux-software-center"
         for foundation in evaluate("domain.foundationNames"):
             with self.subTest(foundation=foundation):
                 base = run_draft("resolve", draft(foundation=foundation))
-                self.assertEqual(base["wrappedApplicationIds"].count(center), 1)
-                self.assertEqual(base["applications"][center]["recipe"], "foundation-xinux-software-center")
-                self.assertEqual(base["applications"][center]["declaration"], "nix:nixpkgs-desktop:xinux-software-center")
+                self.assertNotIn(center, base["applicationIds"])
+                self.assertEqual(base["applicationIds"].count("nami-gui"), 1)
+                self.assertEqual(base["applications"]["nami-gui"]["provider"], "nami")
                 previous = draft(foundation=foundation, packages=["uv", center], roles=["developer"])
                 self.assertEqual(run_draft("resolve", previous), run_draft("resolve", {**previous, "packages": ["uv"]}))
         self.assertNotEqual(run_draft("normalize", draft(packages=[center, center]), check=False).returncode, 0)
@@ -82,11 +82,11 @@ class DraftContractTests(unittest.TestCase):
                 plan = run_draft("resolve", draft(roles=roles, packages=packages))
                 self.assertEqual([name for name in plan["applicationIds"] if name in both], expected)
 
-    def test_developer_role_uses_shared_unstable_devenv(self):
+    def test_developer_role_uses_nami_nixpkgs_devenv(self):
         actual = run_draft("resolve", draft(roles=["developer"]))
         self.assertEqual(actual["applications"]["devenv"], {
-            "attribute": "devenv", "declaration": "nix:nixpkgs-unstable:devenv",
-            "graphical": False, "input": "nixpkgs-unstable", "provider": "nix",
+            "attribute": "devenv", "declaration": "nix:nixpkgs:devenv",
+            "graphical": False, "input": "nixpkgs", "provider": "nix",
         })
 
     def test_gnomeos_developer_defers_host_tools_without_writing_implicit_choices(self):
@@ -171,14 +171,13 @@ class DraftContractTests(unittest.TestCase):
                 self.assertIn(f"host:{name}", bazzite["declarations"])
                 self.assertNotIn(name, bazzite["wrappedApplicationIds"])
                 self.assertEqual(bluefin["applications"][name]["provider"], "nix")
-                self.assertIn(name, bluefin["wrappedApplicationIds"])
+                self.assertIn(name, bluefin["applicationIds"])
 
-    def test_graphical_nix_apps_are_wrapped_and_flatpak_exceptions_are_verified(self):
+    def test_graphical_nix_apps_are_native_and_flatpak_exceptions_are_verified(self):
         actual = run_draft("resolve", draft(roles=list(self.contract["roles"]), capabilities=list(self.contract["capabilities"])))
-        self.assertEqual(set(actual["wrappedApplicationIds"]),
-                         {name for name, app in actual["applications"].items() if app["provider"] == "nix" and app["graphical"]})
-        self.assertNotIn("gnuchess", actual["wrappedApplicationIds"])
-        self.assertEqual(actual["graphics"]["preferredBackend"], "nixgl-mesa")
+        self.assertEqual(actual["wrappedApplicationIds"], [])
+        self.assertIsNone(actual["graphics"]["wrapper"])
+        self.assertEqual(actual["graphics"]["preferredBackend"], "nix-system-graphics")
         self.assertFalse(actual["graphics"]["globalLibraryExports"])
         verification = evaluate(f'(import {ROOT}/lib/profile-drafts {{catalog = domain;}}).verification')
         for app in actual["applications"].values():

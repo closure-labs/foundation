@@ -4,6 +4,10 @@ Foundation creates a personal Home Manager flake at `~/.config/home-manager`. It
 
 ## 1. Check your host
 
+Before activating a home, [prepare Nami and system graphics](NAMI.md). The
+optional System Manager configuration provisions the daemon and graphics
+on an existing Nix host. A profile preview or build can run without them.
+
 Use an x86_64 desktop account, a graphical session, and Nix with `nix-command` and `flakes` enabled. The desktop session and its systemd user manager need a persistent, host-visible `/nix/store`. An isolated Toolbox or rootless store can generate profiles, but native activation requires host-visible generation paths.
 
 | Preset | Image and setup |
@@ -82,7 +86,7 @@ GNOME ScreenCast backend and read the desktop color scheme through the public
 Settings portal. The FileChooser check accepts the host's chosen provider. Use
 the file picker and screen-share interactions above to verify desktop behavior.
 
-Before testing rollback, apply a second generation with a harmless change to personal configuration. From the same desktop account, activate the prior generation and pass its recorded store path to `bash tests/atomic-desktop-smoke.sh /nix/store/…-home-manager-generation`. Use two generations produced by the same Foundation revision so both contain the managed Flatpak manifest. The smoke check verifies a completed unit run and the declared user Flatpak refs for each generation. On Bazzite, check the desktop launcher lists one Steam and one Lutris, then launch them through the desktop. Use a physical machine for Gaming Mode, Vulkan, NVIDIA and hybrid graphics. The Finite image repository already exercises the fresh and image-upgrade paths in its qualification VMs.
+Before testing rollback, apply a second generation with a harmless change to personal configuration. From the same desktop account, activate the prior generation and pass its recorded store path to `bash tests/atomic-desktop-smoke.sh /nix/store/…-home-manager-generation`. Use two generations that both include `foundation.nami`. The smoke check compares the generated package set with the one in your Nami configuration and checks for pending package changes using `nami apply --user --plan --locked`. It also checks the shared graphics driver directory and application search paths. On Bazzite, check the desktop launcher lists one Steam and one Lutris, then launch them through the desktop. Use a physical machine for Gaming Mode, Vulkan, NVIDIA and hybrid graphics. The Finite image repository already exercises the fresh and image-upgrade paths in its qualification VMs.
 
 ### Bluefin LTS pilot
 

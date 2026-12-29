@@ -15,7 +15,6 @@ worker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(worker)
 YQ = Path("modules/providers/nixpkgs/_yq.nix")
 ACTIVATION = Path("modules/home/activation/_home.nix")
-CHROMIUM = Path("modules/apps/ungoogled-chromium/_home.nix")
 GRAPH = Path("modules/ci/_graph.json")
 
 
@@ -24,8 +23,8 @@ class Retirement(unittest.TestCase):
         tmp = self.enterContext(TemporaryDirectory())
         self.enterContext(chdir(tmp))
         for path in (worker.LOCK, Path(".tack/pins.toml"), Path("flake.lock"), Path("flake.nix"),
-                     Path("docs/API.md"), Path("docs/CONFIGURATION.md"), Path("tests/check-tack-pins.py"),
-                     YQ, YQ.with_name("_yq-x-net.patch"), ACTIVATION, CHROMIUM, GRAPH,
+                     Path("docs/API.md"), Path("tests/check-tack-pins.py"),
+                     YQ, YQ.with_name("_yq-x-net.patch"), ACTIVATION, GRAPH,
                      Path("modules/ci/_checks.nix")):
             if (ROOT / path).is_file():
                 path.parent.mkdir(exist_ok=True, parents=True)
@@ -52,17 +51,12 @@ class Retirement(unittest.TestCase):
             self.apply("foundation-activation")
         self.assertNotIn("modernize", ACTIVATION.read_text())
 
-    def test_chromium_requires_merge_and_updates_the_guide(self):
-        marker = "default = true; # 1Password/arboard#261"
-        with patch.object(worker, "merged", return_value=None) as merged:
-            self.assertEqual(worker.chromium(self.lock), {})
-            if marker not in CHROMIUM.read_text():
-                return
-            merged.return_value = "a" * 40
-            with patch.object(worker, "pinned_version", return_value="8.11.34"):
-                self.apply("foundation-chromium")
-        self.assertIn("default = false;", CHROMIUM.read_text())
-        self.assertIn("useXWayland = true;", Path("docs/CONFIGURATION.md").read_text())
+    def test_retired_chromium_request_does_not_fetch_or_build(self):
+        with patch.object(worker.subprocess, "run") as run:
+            worker.prepare("foundation-chromium")
+            run.assert_not_called()
+        self.assertNotIn("foundation-chromium", worker.RECIPES)
+        self.assertNotIn("foundation-chromium", worker.CHECKS)
 
     def test_yq_rejects_old_go_module_and_rolls_back_failed_build(self):
         if "_yq-x-net.patch" not in YQ.read_text():

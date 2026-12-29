@@ -9,21 +9,12 @@ let
     inherit foundation;
     host = profile.host // { inherit desktop; };
   };
-  desktopIconsProfile = profile // {
-    roles = [ ];
-    packages = [ ];
-    capabilities = [ "desktop-comforts" ];
-  };
-  softwareCenterProfile = profile // {
-    softwarePackages = [ "hello" ];
-  };
-  developerProfile = profile // { roles = [ "developer" ]; };
   gnomeosDeveloperProfile = (workstation "bluefin-gnomeos" "gnome") // {
     roles = [ "developer" ];
     capabilities = [ ];
     packages = [ ];
   };
-  gamingProfile = profile // { foundation = "bazzite"; capabilities = [ "casual-games" ]; };
+
 in
 {
   inherit profile;
@@ -84,25 +75,9 @@ in
           '';
     }
     {
-      name = "nixgl-wrapper";
-      roots = unique (defaultRoots ++ [ "apps/chatgpt-desktop" "apps/element" "apps/ghostty" ]);
-      build = { inputs, ... }: import ../../tests/nixgl-wrapper.nix { foundation = inputs.self; };
-    }
-    {
-      name = "browser-launchers";
-      roots = unique (defaultRoots ++ profileRoots (profile // {
-        foundation = "bluefin-gnomeos";
-        packages = [ "firefox" "ungoogled-chromium" ];
-      }));
-      build = args: import ../../tests/browser-launchers.nix (args // { inherit profile; });
-    }
-    {
-      name = "desktop-icons";
-      roots = profileRoots desktopIconsProfile;
-      build = { inputs, ... }: import ../../tests/icon-packages.nix {
-        foundation = inputs.self;
-        profile = desktopIconsProfile;
-      };
+      name = "nami-profiles";
+      roots = builtins.attrNames loader.features;
+      build = args: import ../../tests/nami-profiles.nix (args // { inherit profile; });
     }
     {
       name = "profile-generation";
@@ -184,64 +159,6 @@ in
           narHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
         };
       };
-    }
-    {
-      name = "xinux-software-center";
-      roots = unique ([ "home/commands" ] ++ builtins.concatMap profileRoots [
-        softwareCenterProfile
-        developerProfile
-        gamingProfile
-      ]);
-      build = { inputs, system, api, pkgs, ... }:
-        let
-          softwareCenter = inputs.self.packages.${system}.xinux-software-center;
-          selected = api.mkHomeConfiguration { profile = softwareCenterProfile; };
-          installed = map (pkg: pkg.outPath) selected.config.home.packages;
-          # Older consumer profiles can already contain stock Software Center selections.
-          additions = os: (import ../home/construction/_software.nix {
-            inherit inputs;
-            inherit (pkgs) lib;
-            foundationComposition = api.resolveProfile (softwareCenterProfile // {
-              foundation = os;
-              softwarePackages = [ "git" "ghostty" "just" "tmux" "firefox" "devcontainer" "gnome-maps" "python3" "hello" ];
-            });
-            foundationPackageSets.nixpkgs = pkgs;
-          }).home.packages;
-          launcher = selected.config.lib.nixGL.wrap softwareCenter;
-          desktopInventory = api.softwareInventory { profile = developerProfile; };
-          gamingInventory = api.softwareInventory { profile = gamingProfile; };
-          customizedInventory = api.softwareInventory {
-            inherit profile;
-            homeConfig = {
-              programs.firefox.enable = false;
-              services.flatpak = {
-                enable = true;
-                packages = [{ appId = "net.lutris.Lutris"; }];
-              };
-            };
-          };
-        in
-        assert builtins.length (builtins.filter (path: path == launcher.outPath) installed) == 1;
-        assert builtins.elem pkgs.hello.outPath installed;
-        assert !selected.config.foundation.launchers.hello.required;
-        assert selected.config.foundation.launchers.xinux-software-center.package.outPath == launcher.outPath;
-        assert (map (pkg: pkg.outPath) (additions "bluefin-gnomeos")) == [ pkgs.hello.outPath ];
-        assert builtins.length (additions "finite") == 8;
-        assert !(builtins.elem pkgs.firefox.outPath (map (pkg: pkg.outPath) (additions "finite")));
-        assert builtins.elem "firefox" desktopInventory.nix;
-        assert builtins.elem "opentofu" desktopInventory.nix;
-        assert builtins.elem "lutris" gamingInventory.host;
-        assert !(builtins.elem "lutris" gamingInventory.nix);
-        assert !(builtins.elem "firefox" customizedInventory.nix);
-        assert customizedInventory.flatpak == [ "net.lutris.Lutris" ];
-        pkgs.runCommand "foundation-xinux-software-center-check" { } ''
-          test -x ${launcher}/bin/nix-software-center
-          entry=${selected.config.home.path}/share/applications/uz.xinux.NixSoftwareCenter.desktop
-          ${pkgs.desktop-file-utils}/bin/desktop-file-validate "$entry"
-          grep -Fx 'Name=Nix Software Center' "$entry"
-          grep -E '^Icon=.+$' "$entry"
-          touch "$out"
-        '';
     }
     {
       name = "desktop-session";
@@ -335,21 +252,11 @@ in
       build = { api, pkgs, ... }:
         let
           home = api.mkHomeConfiguration { profile = gnomeosDeveloperProfile; };
-          selected = name: pkgs.lib.findFirst
-            (package: pkgs.lib.getName package == name)
-            null
-            home.config.home.packages;
-          installed = name:
-            let package = selected name;
-            in if package == null then throw "GNOME OS Developer profile is missing ${name}" else package;
+          names = home.config.foundation.nami.manifest.sources.nixpkgs;
         in
-        assert selected "devcontainer" == null && selected "just" == null
-          || throw "GNOME OS Developer profile duplicates host-owned tools";
-        pkgs.runCommand "foundation-gnomeos-developer-tools" { } ''
-          ${pkgs.lib.getExe' (installed "podman-compose") "podman-compose"} --help >/dev/null
-          ${pkgs.lib.getExe' (installed "uv") "uv"} --version
-          touch "$out"
-        '';
+        assert builtins.all (name: !(builtins.elem name names)) [ "devcontainer" "just" ];
+        assert builtins.all (name: builtins.elem name names) [ "podman-compose" "uv" ];
+        pkgs.writeText "foundation-gnomeos-developer-tools.nami" home.config.foundation.nami.manifest.user;
     }
     {
       name = "zsh-devops";

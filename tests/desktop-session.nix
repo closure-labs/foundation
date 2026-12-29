@@ -36,7 +36,7 @@ let
       && espanso.Install.WantedBy == [ "graphical-session.target" ]
       && espanso.Unit.ConditionEnvironment == [ "WAYLAND_DISPLAY" "!XDG_SESSION_TYPE=x11" ]
       && espanso.Service.Type == "exec"
-      && espanso.Service.ExecStart == [ "${pkgs.lib.getExe pkgs.espanso-wayland} daemon" ]
+      && espanso.Service.ExecStart == [ "\"${config.home.homeDirectory}/.local/state/nami/profile/bin/espanso\" daemon" ]
       && pkgs.lib.hasSuffix "/bin/espanso-setup --check" espanso.Service.ExecCondition
     ) || throw "Espanso must run as a foreground daemon in configured Wayland sessions";
     assert name != "bluefin" || (

@@ -8,8 +8,8 @@ rootfs="modules/capabilities/devops/_assets/rootfs"
 for file in .zshrc aliases.zsh bindings.zsh fzf.zsh prompt.zsh starship.toml LICENSE; do
 	test -f "${rootfs}/usr/share/finite/zsh/${file}"
 done
-grep -qF 'paths = [pkgs.ghostty];' modules/apps/ghostty/_package.nix
-grep -qF -- "--replace-fail 'DBusActivatable=true' 'DBusActivatable=false'" modules/apps/ghostty/_package.nix
+grep -qF 'apps/ghostty' modules/capabilities/devops/_feature.nix
+grep -qF 'apps/deja' modules/capabilities/devops/_feature.nix
 grep -qF '"ghostty/config.ghostty".text' "${module}"
 # shellcheck disable=SC2016 # Ghostty must start the Home Manager Zsh package.
 grep -qF '"command = ${config.programs.zsh.package}/bin/zsh"' "${module}"

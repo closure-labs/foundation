@@ -48,7 +48,7 @@ class HostProfiles(unittest.TestCase):
         self.assertEqual(actual["gpus"], ["intel-discrete", "amd-integrated", "amd-discrete", "nvidia-discrete"])
         resolved = run_draft("resolve", draft(host=actual))
         self.assertEqual(resolved["graphics"]["offload"], "explicit-only")
-        self.assertFalse(resolved["graphics"]["vulkanDefault"])
+        self.assertTrue(resolved["graphics"]["vulkanDefault"])
 
     def test_dell_requires_its_observed_form_factor_cpu_and_integrated_gpu(self):
         valid = {"formFactor": "laptop", "cpu": "intel", "gpus": ["intel-integrated"], "model": "dell-xps-9350"}

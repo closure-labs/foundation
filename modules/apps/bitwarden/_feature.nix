@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "bitwarden";
-  input = "nixpkgs-desktop";
   attribute = "bitwarden-desktop";
   graphical = true;
 }

@@ -8,6 +8,7 @@
   };
   dependencies = [
     "apps/ghostty"
+    "apps/deja"
     "apps/ansible"
     "apps/openbao"
     "apps/opentofu"

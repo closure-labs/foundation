@@ -1,18 +1,6 @@
-{
-  "id" = "apps/icebox";
-  "metadata" = {
-    "application" = {
-      "declaration" = "flatpak:flathub:io.github.pleromix.IceBox";
-      "graphical" = true;
-      "id" = "io.github.pleromix.IceBox";
-      "provider" = "flatpak";
-      "remote" = "flathub";
-    };
-  };
-  "dependencies" = [ "providers/flatpak" ];
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "icebox";
-      application = (import ./_feature.nix).metadata.application;
-    });
+import ../../profiles/composition/_application.nix {
+  name = "icebox";
+  source = "flathub";
+  attribute = "io.github.pleromix.IceBox";
+  graphical = true;
 }

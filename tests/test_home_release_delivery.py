@@ -75,11 +75,12 @@ class ReleaseBranchDelivery(unittest.TestCase):
 
             def resolve(command):
                 stage = Path(command[-1].removeprefix("path:"))
-                self.assertIn(f"/{self.branch}\"", (stage / "flake.nix").read_text())
-                home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, self.candidate, self.branch))
+                self.assertIn(self.candidate["rev"], (stage / "flake.nix").read_text())
+                home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, self.candidate, self.candidate["rev"]))
 
             def build(stage, *, update_foundation):
                 self.assertTrue(update_foundation)
+                self.assertIn(f"/{self.branch}\"", (stage / "flake.nix").read_text())
                 self.assertEqual(home.read_json(stage / "foundation.json"), self.candidate)
                 self.assertEqual(home.foundation_node(stage)["original"], home.foundation_reference(self.branch))
                 return "activation"
@@ -121,17 +122,18 @@ class ReleaseBranchDelivery(unittest.TestCase):
         release.assert_called_once_with(tag)
 
     def test_branch_source_requires_matching_version_line_and_qualified_forward_history(self):
-        resolved = {**home.foundation_reference(self.branch), "rev": self.candidate["rev"]}
+        resolved = {**home.foundation_reference(self.branch), **self.candidate}
         selected = {**self.candidate, "lock": LOCK, "metadata": {
             "schema": 1, "compatibility": 1, "version": "0.7.0"}}
         with (
-            patch.object(home, "capture", side_effect=[json.dumps({"locked": resolved}), json.dumps(selected)]) as capture,
+            patch.object(home, "tack_source", return_value=resolved) as tack,
+            patch.object(home, "capture", return_value=json.dumps(selected)) as capture,
             patch.object(home, "require_ci", return_value=self.candidate["upstreamCI"]) as ci,
         ):
             with self.assertRaisesRegex(ValueError, "release branch"):
                 home.available(self.root)
-        self.assertEqual(capture.call_args_list[0].args[0][-1], f"github:{home.REPOSITORY}/{self.branch}")
-        self.assertIn("/" + self.candidate["rev"], capture.call_args_list[1].args[0][-1])
+        tack.assert_called_once_with(self.branch)
+        self.assertIn("/" + self.candidate["rev"], capture.call_args.args[0][-1])
         ci.assert_called_once_with(self.candidate["rev"], branch=self.branch)
         with patch.object(home, "branch_data", return_value=(self.candidate, LOCK)):
             for wrong in ({"status": "diverged"}, {"status": "ahead", "merge_base_commit": {"sha": "c" * 40}}):
@@ -186,12 +188,17 @@ class HomeReleaseDelivery(unittest.TestCase):
         def resolve(command):
             self.assertEqual(command[:3], ["nix", "flake", "lock"])
             stage = Path(command[-1].removeprefix("path:"))
+            self.assertIn(candidate["rev"], (stage / "flake.nix").read_text())
+            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, candidate["rev"]))
+
+        def build(stage, *, update_foundation):
             self.assertIn(f"/{self.next_tag}", (stage / "flake.nix").read_text())
-            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, self.next_tag))
+            self.assertEqual(home.locked_release_tag(stage), self.next_tag)
+            return "activation"
 
         with patch.object(home, "release_data", return_value=(candidate, LOCK)) as release, \
              patch.object(home, "github_api", return_value={"status": "diverged"}) as compare, \
-             patch.object(home, "run", side_effect=resolve), patch.object(home, "build", return_value="activation"), \
+             patch.object(home, "run", side_effect=resolve), patch.object(home, "build", side_effect=build), \
              patch.object(home, "prepare_generation"), patch.object(home, "revalidate_candidate") as revalidate, \
              patch.object(home, "commit_stage") as commit:
             home.update(self.root, selected_release=self.next_tag)
@@ -248,11 +255,23 @@ class HomeReleaseDelivery(unittest.TestCase):
     def test_old_release_helper_cannot_silently_remove_a_tag_pin(self):
         with (
             patch.object(home, "release_selection", return_value=(INFO["rev"], {"id": 5})),
+            patch.object(home, "tack_source", return_value=INFO),
             patch.object(home, "require_ci", return_value={"runId": 6}),
             patch.object(home, "immutable_data", return_value=(INFO, LOCK)),
         ):
             with self.assertRaisesRegex(ValueError, "predates release-aware home updates"):
                 home.release_data(self.tag)
+
+    def test_release_pin_must_match_the_published_tag(self):
+        with (
+            patch.object(home, "release_selection", return_value=(INFO["rev"], {"id": 5})),
+            patch.object(home, "tack_source", return_value={"rev": "b" * 40}) as tack,
+            patch.object(home, "immutable_data") as evaluate,
+        ):
+            with self.assertRaisesRegex(ValueError, "different commit"):
+                home.release_data(self.tag)
+        tack.assert_called_once_with(self.tag)
+        evaluate.assert_not_called()
 
     def test_explicit_release_rejects_version_downgrades(self):
         home.make_template(ROOT, {**INFO, "releaseTag": self.tag}, self.root, LOCK)

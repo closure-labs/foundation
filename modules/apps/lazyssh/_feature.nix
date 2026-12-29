@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "lazyssh";
-  input = "nixpkgs-unstable";
   package = {
     label = "LazySSH";
     description = "Terminal SSH connection manager";

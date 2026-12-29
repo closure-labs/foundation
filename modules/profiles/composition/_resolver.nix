@@ -114,9 +114,8 @@
         else {};
       inherit applicationIds applications effectiveCapabilities;
       declarations = declarationsFor applications applicationIds;
-      wrappedApplicationIds = builtins.filter (name:
-        applications.${name}.provider == "nix" && applications.${name}.graphical)
-      applicationIds;
+      # Kept for schema-4 clients. Nami uses native desktop entries.
+      wrappedApplicationIds = [];
       inherit (contract) graphics infrastructure;
     };
 in {
