@@ -15,6 +15,35 @@ Foundation uses `nh home build` with the staged flake and the profile username. 
 
 The check builds without installing. Apply runs any preparation required by the selected host profile, backs up the configuration and activates the built generation. Foundation keeps the candidate rooted in the Nix store through preparation, activation and any rollback. Preview role or capability changes with `--preview`. [Configuration](CONFIGURATION.md)
 
+## Choose a login shell
+
+Run `cat /etc/shells` to see the login shells approved by your host. In
+`~/.config/home-manager/customize.nix`, set the name of an installed shell
+inside the module. For example, if the list includes `/usr/bin/fish`, use
+
+```nix
+foundation.defaultShell = "fish";
+```
+
+Use `"bash"`, `"zsh"` or another listed name in the same way. Run
+`foundation home apply` from a terminal as your desktop user. The host's
+`chsh` command may ask for your account password. Sign out and back in,
+then check the last field of `getent passwd "$(id -un)"`. Foundation's
+Developer and Support profiles respect the selection. A custom terminal
+startup command can still override it.
+
+If a shell is missing, ask an administrator to install it system-wide
+using the host's package manager. The administrator can then register
+its stable executable path with the distribution's `add-shell` utility
+or add it on its own line in `/etc/shells` if the distribution supports
+that. On NixOS declare it in `environment.shells`. Keep user-writable
+profile paths and temporary Nix store paths out of this file.
+
+The default `null` leaves the account alone. To undo a switch, apply
+the previous shell name first. Setting it back to `null` or rolling
+back to an unmanaged generation stops managing the shell and preserves
+the current account setting.
+
 ## Update application versions
 
 An ordinary switch asks Nami to check and apply your `user.nami`, including

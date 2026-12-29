@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Set `foundation.defaultShell` in `customize.nix` to choose a [host-approved login shell](docs/ACTIVATION.md#choose-a-login-shell) during activation.
+
 ## [0.7.0] - 2026-12-28
 
 - Use [Nami](docs/NAMI.md) for profile applications. Keep personal choices in `user.nami` alongside an included Foundation set. Nami GUI replaces Nix Software Center.

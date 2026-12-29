@@ -37,6 +37,7 @@ let
     builtins.all (script: sourced script == expected) [ "key-bindings" "completion" ];
   stockHomes = map devops [ "bluefin" "bluefin-dx" "bluefin-gnomeos" "finite" ];
   silverblue = devops "silverblue";
+  fish = (mkHome "silverblue" [ "devops" ] [ { foundation.defaultShell = "fish"; } ]).config;
   managedHomes = [ silverblue (devops "bazzite") ];
   noDevops = mkHome "silverblue" [ ] [ ];
   disabled = mkHome "silverblue" [ "devops" ] [ { programs.fzf.enable = false; } ];
@@ -56,6 +57,14 @@ assert !(builtins.hasAttr ghosttyConfig (devops "bluefin-gnomeos").config.xdg.co
 assert personalGhostty.config.xdg.configFile.${ghosttyConfig}.text == "font-size = 14";
 assert lib.hasInfix (builtins.unsafeDiscardStringContext (lib.getExe silverblue.config.programs.zsh.package))
   silverblue.config.xdg.configFile.${ghosttyConfig}.text;
+assert silverblue.config.foundation.defaultShell == null;
+assert !(silverblue.config.home.activation ? foundationShell);
+assert !(fish.home.sessionVariables ? SHELL);
+assert !(lib.hasInfix "export SHELL=" fish.programs.zsh.initContent);
+assert !(lib.hasInfix "command = " fish.xdg.configFile.${ghosttyConfig}.text);
+assert builtins.elem "writeBoundary" fish.home.activation.checkFoundationShell.before;
+assert builtins.elem "installPackages" fish.home.activation.foundationShell.after;
+assert lib.hasInfix "alice fish" fish.home.activation.foundationShell.data;
 assert lib.hasInfix "/home/alice/.config/zsh/.zshenv" zshFiles.".zshenv".text;
 assert lib.hasInfix ''export ZDOTDIR="/home/alice/.config/zsh"'' zshFiles.".config/zsh/.zshenv".text;
 pkgs.runCommand "foundation-zsh-devops" {

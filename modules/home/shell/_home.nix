@@ -1,4 +1,5 @@
 { foundationPackageSets, lib, ... }: {
+  imports = [ ./_login-shell.nix ];
   programs = {
     git.enable = true;
     # nh can activate homes without installing the standalone CLI.

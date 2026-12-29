@@ -5,7 +5,9 @@
   lib,
   pkgs,
   ...
-}: {
+}: let
+  useDevopsShell = config.foundation.defaultShell == null;
+in {
   # Bluefin and the profiles that inherit it use the OS-owned Fzf.
   programs.fzf.enable =
     lib.mkIf (!(lib.any (id: builtins.elem id config.foundation.featureIds) [
@@ -13,7 +15,9 @@
     ])) (lib.mkDefault true);
 
   # Terminal multiplexers inherit SHELL even when Ghostty starts Zsh directly.
-  home.sessionVariables.SHELL = lib.mkDefault "${config.programs.zsh.package}/bin/zsh";
+  home.sessionVariables = lib.mkIf useDevopsShell {
+    SHELL = lib.mkDefault "${config.programs.zsh.package}/bin/zsh";
+  };
 
   programs.zsh = {
     enable = true;
@@ -48,8 +52,7 @@
         export DEJA_TOGGLE_KEY='^\'
         export DEJA_CYCLE_KEY='^X'
         eval "$(deja init zsh)"
-        # Refresh inherited login-session values in every interactive shell.
-        export SHELL="${config.programs.zsh.package}/bin/zsh"
+        ${lib.optionalString useDevopsShell ''export SHELL="${config.programs.zsh.package}/bin/zsh"''}
       '')
       (builtins.readFile (finiteHomeAssets.devops + "/zsh/.zshrc"))
     ];
@@ -66,7 +69,7 @@
     "ghostty/config.ghostty".text =
       builtins.replaceStrings
         [ "command = /usr/bin/zsh" ]
-        [ "command = ${config.programs.zsh.package}/bin/zsh" ]
+        [ (if useDevopsShell then "command = ${config.programs.zsh.package}/bin/zsh" else "") ]
         (builtins.readFile (finiteHomeAssets.devops + "/ghostty/config.ghostty"));
   };
 }
