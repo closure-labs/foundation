@@ -6,6 +6,8 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 - Use [Nami](docs/NAMI.md) for profile applications. Keep personal choices in `user.nami` alongside an included Foundation set. Nami GUI replaces Nix Software Center.
 - Combine role, capability and application dependencies in Den. Configure now shows roles and a single grouped extras list.
 - Install Tack by default and use it for Foundation update checks and revision selection. Account-wide Nami upgrades are opt-in.
@@ -206,7 +208,8 @@ series, minor releases may change configuration interfaces.
 - Finite must adopt a reviewed release separately; this release does not change
   the consuming Finite repository.
 
-[Unreleased]: https://github.com/closure-labs/foundation/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/closure-labs/foundation/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/closure-labs/foundation/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/closure-labs/foundation/compare/v0.5.1...v0.6.0
 [0.4.1]: https://github.com/closure-labs/foundation/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/closure-labs/foundation/compare/v0.3.3...v0.4.0
