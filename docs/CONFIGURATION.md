@@ -86,6 +86,9 @@ separately from the Foundation source.
 ## Add personal Nix settings
 
 You can extend the Nami package set and keep shell settings in `customize.nix`.
+To [choose a login shell](ACTIVATION.md#choose-a-login-shell), set
+`foundation.defaultShell = "fish";` or use another name from `/etc/shells`.
+Leave it at `null` to keep your current account setting.
 
 ```nix
 {
