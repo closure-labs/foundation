@@ -1,7 +1,11 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.foundation.passwordManagers;
-  desktop = lib.findFirst (p: lib.getName p == "bitwarden-desktop") null config.home.packages;
+  desktop = lib.findFirst (p: lib.getName p == "bitwarden-desktop")
+    (if builtins.elem "bitwarden-desktop" (config.foundation.nami.nixpkgs or [])
+     then "${config.home.homeDirectory}/.local/state/nami/profile"
+     else null)
+    config.home.packages;
   manifest = {
     name = "com.8bit.bitwarden";
     description = "Bitwarden desktop <-> browser bridge";
@@ -38,7 +42,7 @@ in {
         before = [ ];
         data = ''
           run ${pkgs.python3}/bin/python3 -I ${./_bitwarden.py} \
-            ${desktop}/share/polkit-1/actions/com.bitwarden.Bitwarden.policy
+            ${lib.escapeShellArg "${desktop}/share/polkit-1/actions/com.bitwarden.Bitwarden.policy"}
         '';
       };
     })

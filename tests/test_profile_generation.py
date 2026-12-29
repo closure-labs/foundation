@@ -53,9 +53,9 @@ class ProfileGeneration(unittest.TestCase):
         self.assertEqual(value["roles"], ROLE_NAMES)
         self.assertEqual(value["packages"], ["jj", "uv"])
         self.assertEqual(value["capabilities"], ["office", "recording"])
-        normalized = evaluate(f'(import {ROOT}/lib/normalize-profile.nix {{catalog = domain;}}) {home.nix_value(value)}')
+        normalized = evaluate(f'(import ./lib/normalize-profile.nix {{catalog = domain;}}) {home.nix_value(value)}')
         self.assertEqual(value, normalized)
-        plan = evaluate(f'(import {ROOT}/lib/profile-drafts {{catalog = domain;}}).resolve {home.nix_value(value)}')
+        plan = evaluate(f'(import ./lib/profile-drafts {{catalog = domain;}}).resolve {home.nix_value(value)}')
         self.assertNotIn("classifications", plan)
         self.assertIn("obs", plan["applicationIds"])
 
@@ -141,11 +141,19 @@ class ProfileGeneration(unittest.TestCase):
         self.assertEqual(home.tree_digest(consumer), before)
         self.assertFalse((consumer.parent / ".foundation.lock").exists())
 
+    def test_generation_accepts_spaces_in_data_paths(self):
+        scratch = self.base / "Foundation profile data"
+        scratch.mkdir()
+        with patch.object(tempfile, "tempdir", str(scratch)):
+            generated = home.generate_profile(options(packages="jj"))
+        self.assertEqual(generated["packages"], ["jj"])
+        self.assertEqual(list(scratch.iterdir()), [])
+
     def test_current_catalog_preserves_image_mappings_and_lists_all_roles(self):
-        data = evaluate(f'''let domainWithImages = domain // {{
-          foundationsByName = builtins.mapAttrs (name: value: value // {{profiles.generic-x86_64.name = if name == "bluefin" then "finite" else "finite-dev";}}) domain.foundationsByName;
-        }}; projectCurrent = schema: import {ROOT}/lib/profile-catalog.nix {{domainCatalog = domainWithImages; inherit lib schema; version = "fixture";}};
-        in {{current = projectCurrent 4;}}''')
+        data = evaluate('''let domainWithImages = domain // {
+          foundationsByName = builtins.mapAttrs (name: value: value // {profiles.generic-x86_64.name = if name == "bluefin" then "finite" else "finite-dev";}) domain.foundationsByName;
+        }; projectCurrent = schema: import ./lib/profile-catalog.nix {domainCatalog = domainWithImages; inherit lib schema; version = "fixture";};
+        in {current = projectCurrent 4;}''')
         current = data["current"]
         self.assertEqual(current["profileSchema"], 4)
         self.assertEqual(current["profileCapabilities"]["writeSchema"], 4)
@@ -161,7 +169,7 @@ class ProfileGeneration(unittest.TestCase):
 
     def test_catalog_rejects_unsupported_profile_schemas(self):
         for schema in (1, 2, 3):
-            result = evaluate(f'(import {ROOT}/lib/profile-catalog.nix {{domainCatalog = domain; inherit lib; version = "fixture"; schema = {schema};}})', check=False)
+            result = evaluate(f'(import ./lib/profile-catalog.nix {{domainCatalog = domain; inherit lib; version = "fixture"; schema = {schema};}})', check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("expected schema 4", result.stderr)
 
@@ -169,7 +177,7 @@ class ProfileGeneration(unittest.TestCase):
         value = home.read_json(ROOT / "profile.json")
         self.assertEqual(value, home.read_json(ROOT / "templates/default/profile.json"))
         self.assertEqual(value["schema"], 4)
-        normalized = evaluate(f'(import {ROOT}/lib/normalize-profile.nix {{catalog = domain;}}) {home.nix_value(value)}')
+        normalized = evaluate(f'(import ./lib/normalize-profile.nix {{catalog = domain;}}) {home.nix_value(value)}')
         self.assertEqual(normalized, {**value, "hardware": "generic-x86_64"})
 
 

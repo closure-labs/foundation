@@ -6,13 +6,13 @@ import subprocess
 
 
 PILOT = (
-    "path:.#packages.x86_64-linux.xinux-software-center.gui",
+    "path:.#packages.x86_64-linux.nami",
     "path:.#devShells.x86_64-linux.ci.yq",
 )
 FULL = (
     "path:.#checks.x86_64-linux.home",
     "path:.#packages.x86_64-linux.role-cache",
-    "path:.#packages.x86_64-linux.xinux-software-center",
+    "path:.#packages.x86_64-linux.nami",
 )
 
 
@@ -30,7 +30,7 @@ def prepare(scope, cache, summary):
                 "nix", "eval", "--raw", "--no-update-lock-file", root + ".outPath",
             ], text=True).strip())
             # Check signed metadata only. A miss or a failed lookup must never
-            # skip a build, and a warm GUI need not be downloaded to publish yq.
+            # skip a build, and a cached Nami binary need not be downloaded to publish yq.
             result = subprocess.run([
                 "nix", "store", "verify", "--store", f"https://{cache}.cachix.org",
                 "--no-contents", "--sigs-needed", "1", output,

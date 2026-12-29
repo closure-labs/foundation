@@ -76,12 +76,12 @@ class MainDeliveryTests(unittest.TestCase):
     def test_main_resolved_once_then_read_by_immutable_revision(self):
         locked={**{k:INFO[k] for k in ('rev','narHash','lastModified')},**home.foundation_reference('main')}
         data={**INFO,'metadata':{k:INFO[k] for k in ('schema','compatibility','version')},'lock':LOCK}
-        with patch.object(home,'capture',side_effect=[json.dumps({'locked':locked}),json.dumps(data)]) as capture, patch.object(home,'require_main_ci',return_value={'runId':1,'runAttempt':1}) as ci:
+        with patch.object(home,'tack_source',return_value=locked) as tack, patch.object(home,'capture',return_value=json.dumps(data)) as capture, patch.object(home,'require_main_ci',return_value={'runId':1,'runAttempt':1}) as ci:
             self.assertEqual(home.main_data(),({**INFO,"upstreamCI":{"runId":1,"runAttempt":1}},LOCK))
-        self.assertIn('--refresh',capture.call_args_list[0].args[0])
-        self.assertIn('/'+INFO['rev'],capture.call_args_list[1].args[0][-1])
+        tack.assert_called_once_with('main')
+        self.assertIn('/'+INFO['rev'],capture.call_args.args[0][-1])
         ci.assert_called_once_with(INFO['rev'])
-        with patch.object(home,'capture',side_effect=[json.dumps({'locked':locked}),json.dumps({**data,'narHash':'sha256-'+'B'*43+'='})]), patch.object(home,'require_main_ci'):
+        with patch.object(home,'tack_source',return_value=locked), patch.object(home,'capture',return_value=json.dumps({**data,'narHash':'sha256-'+'B'*43+'='})), patch.object(home,'require_main_ci'):
             with self.assertRaisesRegex(ValueError,'differs'): home.main_data()
 
     def test_same_version_new_revision_updates_but_backward_history_does_not(self):

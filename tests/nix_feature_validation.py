@@ -4,11 +4,11 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from test_home import ROOT
+from test_home import ROOT, home
 
 
 def evaluate(body, root=ROOT):
-    expression = 'let f = builtins.getFlake ' + json.dumps("path:" + str(root)) + '; in ' + body
+    expression = 'let f = builtins.getFlake ' + json.dumps(home.path_flake(root)) + '; in ' + body
     return json.loads(subprocess.check_output(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression],text=True))
 
 

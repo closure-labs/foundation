@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "obs";
-  input = "nixpkgs";
   attribute = "obs-studio";
   graphical = true;
 }

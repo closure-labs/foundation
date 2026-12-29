@@ -12,7 +12,6 @@ import tomllib
 TACK = ["nix", "run", "--no-update-lock-file", "path:.#tack", "--"]
 # These sources are fixed on purpose. Use a separate review for explicit upgrades.
 FIXED = {
-    "devenv": ("development", "cachix/devenv"),
     "import-tree": ("core", "denful/import-tree"),
     "tack-tool": ("tooling", "manic-systems/tack"),
 }

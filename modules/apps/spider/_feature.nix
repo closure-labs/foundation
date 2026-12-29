@@ -1,18 +1,6 @@
-{
-  "id" = "apps/spider";
-  "metadata" = {
-    "application" = {
-      "declaration" = "flatpak:flathub:io.github.zaedus.spider";
-      "graphical" = true;
-      "id" = "io.github.zaedus.spider";
-      "provider" = "flatpak";
-      "remote" = "flathub";
-    };
-  };
-  "dependencies" = [ "providers/flatpak" ];
-  configuration = schema:
-    (import ../../profiles/composition/_application.nix {
-      id = "spider";
-      application = (import ./_feature.nix).metadata.application;
-    });
+import ../../profiles/composition/_application.nix {
+  name = "spider";
+  source = "flathub";
+  attribute = "io.github.zaedus.spider";
+  graphical = true;
 }

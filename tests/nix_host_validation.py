@@ -47,7 +47,7 @@ def main():
                                        if laptop and gnome else None)
         assert ("finite-dell-xps-9350-panel" in actual["services"]) == (is_dell and gnome)
         assert (GNOME_PORTAL in actual["files"]) == gnome
-        assert actual["launcherProfile"] is (True if gnome else None)
+        assert actual["launcherProfile"] is None
         assert {"linkGeneration", "installPackages"}.issubset(actual["refreshAfter"])
         extension_manager = "host" if value["foundation"] == "bluefin-gnomeos" else "nix"
         assert actual["desktopProviders"]["extension-manager"] == (extension_manager if gnome else None)
@@ -91,11 +91,9 @@ def main():
             assert "install --dry-run" in actual["ipu7OptIn"]
         assert not any(any(word in service for word in ("fprint", "tuned", "tlp", "lid-switch")) for service in actual["services"])
         assert not {"DRI_PRIME", "LIBVA_DRIVER_NAME", "LD_LIBRARY_PATH"}.intersection(actual["environment"])
-        assert actual["nixgl"] is True and actual["gpu"] is False and actual["vulkan"] is False
-        if actual["gnomeosModule"]:
-            assert actual["firefox"] is None
-        else:
-            assert actual["firefox"] == actual["expectedFirefox"]
+        assert actual["graphics"] == "nix-system-graphics" and actual["gpu"] is False
+        assert actual["firefox"] is None
+        assert ("firefox" in actual["packageNames"]) == (not actual["gnomeosModule"])
         assert actual["stateVersion"] == "26.05"
         assert actual["catalog"]["gpus"] == ["intel-integrated", "intel-discrete", "amd-integrated", "amd-discrete", "nvidia-discrete"]
         if name == "workstation":

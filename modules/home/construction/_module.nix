@@ -53,7 +53,7 @@ in {
         home = {
           username = lib.mkForce vars.identity.username;
           homeDirectory = lib.mkForce vars.identity.homeDirectory;
-          packages = [applications.foundation];
+          packages = [ applications.foundation inputs.self.packages.${system}.tack ];
           sessionVariables = {
             FINITE_FOUNDATION = vars.foundation;
             FINITE_HARDWARE = vars.hardware;
@@ -61,7 +61,7 @@ in {
             FINITE_ROLES = lib.concatStringsSep "," vars.roles;
           };
         };
-        imports = foundationModules ++ [./_config-root.nix ./_software.nix];
+        imports = foundationModules ++ [./_config-root.nix];
       };
     };
   };

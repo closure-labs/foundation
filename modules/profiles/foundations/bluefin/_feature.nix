@@ -1,4 +1,4 @@
-{
+rec {
   "id" = "profiles/foundations/bluefin";
   "metadata" = {
     "foundations" = {
@@ -10,5 +10,5 @@
       "desktop" = "gnome";
     };
   };
-  "dependencies" = [ ];
+  "dependencies" = [ metadata.foundations.osFeature ];
 }

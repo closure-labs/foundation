@@ -1,4 +1,5 @@
 {
+  # Use `foundation home update` to advance just this input with Tack.
   inputs.foundation.url = "github:closure-labs/foundation/main";
   outputs = inputs: let
     profile = builtins.fromJSON (builtins.readFile ./profile.json);

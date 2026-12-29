@@ -4,7 +4,7 @@ set -euo pipefail
 aspect_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 module="modules/apps/espanso/_settings.nix"
 
-grep -qF 'espanso = pkgs.espanso-wayland' "${module}"
+grep -qF '.local/state/nami/profile/bin/espanso' "${module}"
 if grep -qF 'espanso = pkgs.espanso;' "${module}"; then
 	echo 'Wayland-only Finite profiles must not install X11 Espanso' >&2
 	exit 1

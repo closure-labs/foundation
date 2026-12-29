@@ -52,46 +52,81 @@ if ! jq -e '
 fi
 
 role_rows=$(jq -ce --slurpfile profile "$current" '
+  . as $catalog |
+  ((.defaults.hostApplications // []) + (.defaults.base.applicationIds // [])) as $base |
   [.roles | to_entries | sort_by(.value.order, .key)[] |
     .key as $id | .value as $role |
-    [((($profile[0].roles | index($id)) != null) | if . then "TRUE" else "FALSE" end),
-     $role.label, $id]
-  ] | flatten
-' "$catalog")
-package_rows=$(jq -ce --slurpfile profile "$current" '
-  . as $catalog |
-  def group: $catalog.packageGroups[(.value.group // "")] // {};
-  [.packages | to_entries | sort_by((group.order // 999), .value.category == null, .value.category, .value.order, .key)[] |
-    .key as $id | .value as $package |
-    [(((($profile[0].packages // []) | index($id)) != null) | if . then "TRUE" else "FALSE" end),
-     (group.label // $package.category // ""), $package.label, $package.description, $id]
-  ] | flatten
-' "$catalog")
-capability_rows=$(jq -ce --slurpfile profile "$current" '
-  . as $catalog |
-  def group: $catalog.packageGroups[(.value.group // "")] // {};
-  [.capabilities | to_entries | map(select((group.common // false) | not)) | sort_by((group.order // 999), .value.order, .key)[] |
-    .key as $id | .value as $capability |
-    [(((($profile[0].capabilities // []) | index($id)) != null) | if . then "TRUE" else "FALSE" end),
-     (group.label // ""), $capability.label, ($capability.applications | join(", ")), $id]
+    $catalog.defaults.roles[$id] as $resolved |
+    (($resolved.effectiveCapabilities // $role.capabilities // []) -
+     ($catalog.defaults.base.effectiveCapabilities // []) |
+     map(select($catalog.capabilities[.].applications | . == [] or (. - $base) != []))) as $caps |
+    (($resolved.applicationIds // []) - $base -
+     [$caps[] | $catalog.capabilities[.].applications[]]) as $direct |
+    [(if ($profile[0].roles | index($id)) then "TRUE" else "FALSE" end), $role.label,
+     ([$caps[] | $catalog.capabilities[.].label] + [$direct[] | $catalog.packages[.].label // .] | join(", ")), $id]
   ] | flatten
 ' "$catalog")
 mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$role_rows")
-roles=$(zenity --list --checklist \
-  --title='Configure Foundation' --text='Select roles for this Home Manager configuration.' \
-  --column='Use' --column='Role' --column='id' \
-  --hide-column=3 --print-column=3 --separator=, "${rows[@]}") || exit 0
-mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$package_rows")
-packages=$(zenity --list --checklist \
-  --title='Configure Foundation packages' --text='Select packages to include independently of roles and capabilities.' \
-  --column='Use' --column='Category' --column='Package' --column='Description' --column='id' \
-  --hide-column=5 --print-column=5 --separator=, "${rows[@]}") || exit 0
-mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$capability_rows")
-capabilities=$(zenity --list --checklist \
-  --title='Additional capabilities' \
-  --text='Base, role and hardware defaults are included automatically. Select additional capabilities to keep independently of your roles.' \
-  --column='Use' --column='Category' --column='Capability' --column='Applications' --column='id' \
-  --hide-column=5 --print-column=5 --separator=, "${rows[@]}") || exit 0
+roles=$(zenity --list --checklist --width=840 \
+  --title='Configure Foundation' --text='Choose any roles you need. You can pick individual tools next.' \
+  --column='Use' --column='Role' --column='Includes' --column='id' \
+  --hide-column=4 --print-column=4 --separator=, "${rows[@]}") || exit 0
+
+# Each row carries the profile keys to round-trip. If an app and a capability
+# add the same single app, show one row but keep any existing keys.
+extra_rows=$(jq -ce --arg roles "$roles" --slurpfile profile "$current" '
+  . as $catalog |
+  [.defaults.base, ($roles | split(",")[] | $catalog.defaults.roles[.])] as $defaults |
+  (.defaults.hostApplications // []) as $host |
+  ($host + [$defaults[].applicationIds[]?]) as $includedApps |
+  [$defaults[].effectiveCapabilities[]?] as $includedCaps |
+  def choices($kind):
+    .[$kind] | to_entries[] | .key as $id | .value as $item |
+    ($catalog.packageGroups[$item.group // ""] // {}) as $group |
+    ($item.applications // [$id]) as $apps |
+    ($apps - $includedApps) as $added |
+    {
+      key: ($kind + "/" + $id),
+      selected: (($profile[0][$kind] // [] | index($id)) != null),
+      included: ($group.common or ($apps != [] and $added == []) or
+        ($kind == "capabilities" and ($includedCaps | index($id)) != null)),
+      apps: (if $added != [] then $added elif ($apps - $host) != [] then $apps - $host else $apps end),
+      label: $item.label,
+      details: ($item.description // ($added | join(", "))),
+      category: ($group.label // $item.category // ""),
+      order: [$group.order // 999, $item.order, $id]
+    };
+  [choices("packages"), choices("capabilities")] |
+  group_by(if (.apps | length) == 1 then "apps/" + .apps[0] else .key end) |
+  map(
+    [.[] | select(.selected) | .key] as $saved |
+    (any(.[]; .included)) as $included |
+    select(($saved | length) > 0 or ($included | not)) |
+    .[0] + {
+      checked: (if ($saved | length) > 0 then "TRUE" else "FALSE" end),
+      ids: (if ($saved | length) > 0 then ($saved | join(",")) else .[0].key end),
+      note: (if $included then "Also included by default" else .[0].details end)
+    }
+  ) | sort_by(.order) | map([.checked, .category, .label, .note, .ids]) | flatten
+' "$catalog")
+packages=""
+capabilities=""
+if [[ $extra_rows != '[]' ]]; then
+  mapfile -d '' -t rows < <(jq -j '.[] | ., "\u0000"' <<<"$extra_rows")
+  extras=$(zenity --list --checklist --width=860 --height=600 \
+    --title='Additional tools' \
+    --text='Choose tools to keep independently of roles. Your base, hardware and role defaults are included automatically.' \
+    --column='Use' --column='Category' --column='Tool or set' --column='Details' --column='id' \
+    --hide-column=5 --print-column=5 --separator=, "${rows[@]}") || exit 0
+  IFS=, read -ra choices <<<"$extras"
+  for choice in "${choices[@]}"; do
+    case "$choice" in
+      packages/*) packages+="${packages:+,}${choice#*/}" ;;
+      capabilities/*) capabilities+="${capabilities:+,}${choice#*/}" ;;
+      *) echo 'Unknown Foundation selection.' >&2; exit 2 ;;
+    esac
+  done
+fi
 change=(--roles "$roles" --packages "$packages" --capabilities "$capabilities")
 while true; do
   if preview=$(editor "${change[@]}" --preview); then

@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "opencode";
-  input = "nixpkgs";
   package = {
     label = "OpenCode";
     description = "Open-source coding agent";

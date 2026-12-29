@@ -1,34 +1,36 @@
 # Configuration
 
-Your personal flake lives at `~/.config/home-manager`. Foundation provides shared defaults; you own the files that select and customize them.
+Your personal flake normally lives at `~/.config/home-manager`. Foundation provides shared defaults. You choose the profile and personal settings.
 
 | File | What to change |
 | --- | --- |
 | `profile.json` | Account identity, foundation, roles, capabilities, optional packages and host declarations |
-| `customize.nix` | Personal packages and Home Manager settings |
+| `customize.nix` | Additional Nami selections, custom derivations and Home Manager settings |
 | `modules/local.nix` | Home Manager state version and additional local settings or pinned personal sources |
 | `flake.nix` | Foundation source and any additional inputs |
-| `flake.lock` | Exact source revisions; update through the chosen update workflow |
+| `flake.lock` | Exact source revisions. Use [the Tack updater](ACTIVATION.md#update-foundation). |
 
 Keep account identity consistent with your login and leave `home.stateVersion` unchanged during routine updates.
 
 ## Change roles and applications
 
-Open the selector:
+To edit your profile, open the selector.
 
 ```sh
 foundation home configure
 ```
 
-Review the choices and preview, then choose **Build and apply**. Cancelling leaves the configuration unchanged. Schema 4 offers three roles and a separate list of optional capabilities.
+1. Choose any roles you need. The **Includes** column shows what each adds on this machine. Leave the roles unchecked to choose individual tools.
+2. Use **Additional tools** to select packages and capabilities in one grouped list. Base, hardware and role defaults are hidden unless you explicitly selected them before. Unchecking an explicit choice removes that preference. A role that needs the tool will still supply it.
+3. Review the proposed changes and choose **Build and apply**. Cancelling before approval leaves the configuration unchanged.
 
 On first sign-in, Finite can spend several minutes downloading and compiling the default desktop. Stay signed in. If Foundation reports that it is busy, use the picker that opens when setup finishes, or run `foundation home configure` again. Leave `.foundation.lock` in place. The file can remain after the operation finishes.
 
 If another operation starts while you are choosing apps, leave the dialog open to keep your choices. Choose **Review again** when that operation finishes. The picker also offers another review if the build fails on a download before activation. Resolve the download issue first. Check the new summary before approving. **Discard choices** closes the picker without saving.
 
-The picker shows progress while it builds and activates your profile. Closing a progress window does not cancel the operation. If you selected 1Password, check for a separate [browser helper prompt](PASSWORD-MANAGERS.md) between those steps. If setup fails, inspect the launching terminal or the local user journal (`journalctl --user -b`). Avoid sharing the full journal.
+The picker shows progress while it builds and activates your profile. Closing a progress window does not cancel the operation. If you configured an immutable 1Password package for [browser integration](PASSWORD-MANAGERS.md), check for a separate helper prompt between those steps. If setup fails, inspect the launching terminal or the local user journal (`journalctl --user -b`). Avoid sharing the full journal.
 
-For the command line:
+To make the same choices in the terminal, preview, check and apply them in order.
 
 ```sh
 foundation home apply --roles developer --packages jj --capabilities image-editing,recording --preview
@@ -36,34 +38,75 @@ foundation home check --roles developer --packages jj --capabilities image-editi
 foundation home apply --roles developer --packages jj --capabilities image-editing,recording
 ```
 
-`--preview` shows the proposed change. `--check` builds without activation. The final command applies the selections. Supplied lists replace those selections; omitted options preserve them. `--capabilities ''` clears explicit capabilities, but applications supplied by a role remain enabled.
+`--preview` shows the proposed change. `--check` builds without activation. The final command applies the selections. Supplied lists replace those selections. Omitted options preserve them. `--capabilities ''` clears explicit capabilities, but applications supplied by a role remain enabled.
 
 See [Profiles and hardware](PROFILES.md) for the available choices and [Migration](MIGRATION.md) for older profiles.
 
-## Browse Nixpkgs with Xinux Software Center
+## Manage applications with Nami
 
-After activation, open **Nix Software Center** from your desktop menu. Every preset includes it automatically. If your profile already lists `xinux-software-center` in `packages`, Foundation drops the redundant selection during normalization and installs one copy. The GTK launcher prefers Wayland when available.
+Foundation generates a package set named `foundation.nami` next to your
+account’s editable `user.nami`. Activation includes that set once. Use
+`nami config --user path` to find the active file. Keep your own imports
+and settings in `user.nami`. Changes to the generated file block the next
+switch to protect your edits.
 
-Install and remove applications from the software center to update `softwarePackages` in your personal `profile.json`. Foundation resolves those Nixpkgs attributes through its locked stable package set and uses the usual build-before-activation transaction. Keep hand-written package choices, graphics and package overrides, and other settings in `customize.nix`.
+To see the full package list produced by your Home Manager modules before
+switching, evaluate the preview in your personal flake directory.
 
-The Installed page identifies software from your Foundation profile, the host, known Flatpaks, and the software center. You can remove only entries managed through the software center. Use `foundation home software inventory` for provider details or `foundation home software list` for the managed selections.
+```sh
+cd ~/.config/home-manager
+nix eval --raw --no-update-lock-file "path:.#homeConfigurations.${USER}.config.foundation.nami.manifest.user"
+```
 
-The first launch after a Nixpkgs revision change indexes that revision and caches the result locally. If Foundation updates while the catalog is open, close and reopen the software center to refresh it before applying changes.
+This preview shows Foundation’s contribution. The live file can also contain
+personal Nami selections. Keep a copy of `nami.lock` with your Nami configuration.
+
+For a package you want to carry with your Foundation profile, find the
+Nixpkgs attribute in Nami, then add it to `profile.json` through the CLI.
+
+```sh
+nami search ripgrep --all
+foundation home software install ripgrep
+foundation home software list
+foundation home software inventory
+```
+
+`list` shows your explicit `softwarePackages` selections. `inventory` also
+shows the providers declared by the profile and programs detected on the
+host or through Nami. `foundation home software remove ripgrep` removes
+the explicit selection. A role or your own Nami configuration can still
+supply it. Existing `softwarePackages` selections carry forward from older
+profiles.
+
+Nami uses Nixpkgs for the usual packages. Foundation declares Homebrew
+formulae for missing binaries and Flathub IDs for desktop apps that need
+them. [Update application versions](ACTIVATION.md#update-application-versions)
+separately from the Foundation source.
 
 ## Add personal Nix settings
 
-Add settings to an existing module such as `customize.nix`. For example:
+You can extend the Nami package set and keep shell settings in `customize.nix`.
 
 ```nix
-{ pkgs, ... }: {
-  home.packages = [ pkgs.ripgrep ];
+{
+  foundation.nami.nixpkgs = [ "ripgrep" ];
   programs.zsh.shellAliases.ll = "ls -lah";
 }
 ```
 
 Then [build and activate](ACTIVATION.md#build-then-activate) the updated configuration.
 
-Home Manager merges these modules with Foundation's defaults. Review settings that override package providers or desktop launchers. Keep credentials outside Nix source files: fetched sources and generated configuration can enter the Nix store.
+Home Manager merges these modules with Foundation’s defaults. Use
+`foundation.nami.formula` for a Homebrew-only binary and
+`foundation.nami.flathub` for a Flathub ID. Keep a custom derivation in
+`home.packages` when another module needs its exact store path. Review
+`programs.<name>.enable` settings for modules that install the application
+themselves. Where the module supports it, set `package = null;` to keep only
+the program settings and let Nami supply the executable, as Foundation does
+with Firefox.
+
+Keep credentials outside Nix source files. Fetched sources and generated
+configuration can enter the Nix store.
 
 For pinned personal text-expansion files, see [Espanso](ESPANSO.md).
 
@@ -91,45 +134,32 @@ GNOME settings. Foundation passes the declared cursor theme and size to apps
 started by GNOME's user manager. Use `systemd.user.sessionVariables` in
 `customize.nix` to override those values for manager-launched apps.
 
-On Bluefin and Finite, GNOME's user manager also uses the Home Manager value of
-`NIXOS_OZONE_WL` for Chromium and Electron wrappers that read it. Set
-`home.sessionVariables.NIXOS_OZONE_WL = "";` to disable the hint for both shell
-and manager launches, or set `systemd.user.sessionVariables.NIXOS_OZONE_WL`
-to choose a separate manager value.
+## Graphics and browser settings
 
-Foundation's nixGL launchers check for a Wayland socket at startup, including
-for packages wrapped in `customize.nix` through `config.lib.nixGL.wrap` or
-`wrapOffload`. On a Wayland session they prefer native GTK and Qt backends
-with X11 fallback, and pass the Wayland session hint to Electron. Existing
-backend environment variables and explicit X11 flags take precedence.
-These settings apply to the app process. Flatpaks and OS packages use the
-backends available to their own launchers.
+Foundation uses the desktop entries from the packages. The
+[host setup](NAMI.md#prepare-the-host) provides `nix-system-graphics` and the
+Nami daemon. A Home Manager switch does not install system drivers or
+rewrite application commands. After a switch, sign out and back in if the
+desktop hasn't picked up the new launchers. Check that
+`/run/opengl-driver` is available and that `nami list` shows the application.
 
-The ChatGPT menu shortcut, `codex:` links, and the `chatgpt` command prefer
-native Wayland when a Wayland socket is available. An explicit
-`--ozone-platform=x11` selects X11 for a particular launch. An empty
-`NIXOS_OZONE_WL` disables Foundation's Wayland preference for ChatGPT as well.
+On Bluefin Classic and Fedora-based Finite, a GNOME session supplies
+`NIXOS_OZONE_WL` to programs that read it. To clear this hint, set
+`home.sessionVariables.NIXOS_OZONE_WL = "";` in `customize.nix`.
+For browser-specific changes, use the application’s own settings.
+See the [camera guide](CAMERA.md) for Intel IPU diagnostics.
 
-## Ungoogled Chromium and 1Password
+Dakota supplies Firefox as a system Flatpak. Other presets get the Nami
+package when the host does not supply Firefox. The former `firefox-nix`
+companion and browser launch options are covered in
+[Migration](MIGRATION.md#move-a-schema-4-profile-to-nami).
 
-Foundation uses XWayland for Ungoogled Chromium when `DISPLAY` is available.
-This works around a [clipboard format mismatch](https://github.com/1Password/arboard/pull/261).
-To try native Wayland again, set `foundation.ungoogledChromium.useXWayland = false;`
-in `customize.nix`, apply the profile, then fully quit and reopen the browser.
-Test paste with a harmless item title. An upstream library merge can precede
-the 1Password desktop release that ships the fix.
-
-## Firefox Nix alongside Dakota’s Firefox
-
-On Dakota, select **Firefox** in Foundation Configure and apply the profile to
-install **Firefox Nix** alongside the host browser. The base profile alone leaves
-Firefox to Dakota. Selecting Firefox keeps the host's MIME associations intact.
-
-To override the selection, set `foundation.firefox.enableNativeCompanion` in
-`customize.nix` to `true` to always add the launcher or `false` to skip it.
-
-Open **Firefox Nix** from GNOME or run `firefox-nix`. It uses the native Firefox
-profile directories. The system Flatpak keeps its own launcher and profile.
+Selecting 1Password through Nami supplies the app. Foundation's privileged
+browser helper requires a specific immutable Nix GUI package. Use
+`foundation.passwordManagers.onePassword.package` to select it, or supply
+a single 1Password GUI derivation through `home.packages`. Avoid selecting
+two copies. Read [Password managers](PASSWORD-MANAGERS.md) before enabling
+the integration.
 
 ## Dark GNOME appearance
 
@@ -167,13 +197,13 @@ Edit the `host` object in `profile.json`, then run the build/apply commands abov
 
 ## Pin a source checkout
 
-A personal flake can import an immutable local Git commit:
+To pin a local checkout, set the Foundation input to an immutable Git commit.
 
 ```nix
 inputs.foundation.url = "git+file:///absolute/path/to/foundation?rev=FULL_COMMIT";
 ```
 
-Replace the path and commit with real values, then update the lock from your personal configuration:
+Replace the path and commit with real values, then update the lock from your personal configuration.
 
 ```sh
 cd ~/.config/home-manager

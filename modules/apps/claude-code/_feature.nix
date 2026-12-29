@@ -1,7 +1,8 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "claude-code";
-  input = "ai";
-  pin = "claude-code";
-  attribute = "default";
-  package = {label = "Claude Code"; description = "Anthropic command-line coding agent"; order = 120;};
+  package = {
+    label = "Claude Code";
+    description = "Anthropic command-line coding agent";
+    order = 120;
+  };
 }

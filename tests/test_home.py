@@ -36,60 +36,88 @@ class MainSourceResolutionTests(unittest.TestCase):
                          **{key: INFO[key] for key in ("rev", "narHash", "lastModified")}}
         self.evidence = {"runId": 1, "runAttempt": 1}
 
-    def test_omitted_metadata_hash_and_timestamp_use_only_qualified_immutable_source(self):
-        for omitted in ((), ("narHash",), ("lastModified",), ("narHash", "lastModified")):
-            resolved = {key: value for key, value in self.resolved.items() if key not in omitted}
-            with self.subTest(omitted=omitted), patch.object(home, "capture", side_effect=[
-                    json.dumps({"locked": resolved}), json.dumps(self.selected)]) as capture, \
-                    patch.object(home, "require_main_ci", return_value=self.evidence) as ci:
-                self.assertEqual(home.main_data(), ({**INFO, "upstreamCI": self.evidence}, LOCK))
-                ci.assert_called_once_with(INFO["rev"])
-                self.assertIn("--refresh", capture.call_args_list[0].args[0])
-                expression = capture.call_args_list[1].args[0][-1]
-                self.assertIn(f'github:{home.REPOSITORY}/{INFO["rev"]}', expression)
-                self.assertNotIn(f'github:{home.REPOSITORY}/main', expression)
+    def tack_run(self, command, *, cwd, stdout, env):
+        self.assertEqual(command, ["tack", "update", "foundation"])
+        self.assertEqual(stdout, subprocess.DEVNULL)
+        self.assertEqual(Path(env["XDG_STATE_HOME"]).parent, cwd)
+        self.assertEqual((cwd / ".tack/pins.toml").read_text(),
+                         '[inputs.foundation]\nurl = "github:closure-labs/foundation/main"\nflake = false\n')
+        home.write_json(cwd / ".tack/pins.lock.json", {
+            "$declared": {"foundation": "github:closure-labs/foundation/main"},
+            "foundation": self.resolved,
+        })
 
-    def test_supplied_malformed_metadata_is_rejected_before_ci_or_evaluation(self):
+    def test_tack_pin_is_temporary_and_nix_evaluates_only_the_qualified_commit(self):
+        with (
+            patch.object(home, "run", side_effect=self.tack_run) as tack,
+            patch.object(home, "capture", return_value=json.dumps(self.selected)) as capture,
+            patch.object(home, "require_main_ci", return_value=self.evidence) as ci,
+        ):
+            self.assertEqual(home.main_data(), ({**INFO, "upstreamCI": self.evidence}, LOCK))
+        ci.assert_called_once_with(INFO["rev"])
+        tack.assert_called_once()
+        self.assertFalse(tack.call_args.kwargs["cwd"].exists())
+        capture.assert_called_once()
+        expression = capture.call_args.args[0][-1]
+        self.assertIn(f'github:{home.REPOSITORY}/{INFO["rev"]}', expression)
+        self.assertNotIn(f'github:{home.REPOSITORY}/main', expression)
+
+    def test_incomplete_or_malformed_tack_pin_is_rejected_before_ci_or_evaluation(self):
         cases = [{"narHash": value} for value in (None, "", "bad", 42)]
         cases += [{"owner": "attacker"}, {"repo": "other"}, {"type": "git"}, {"rev": "main"},
-                  {"lastModified": None}, {"lastModified": True}, {"lastModified": -1}]
+                  {"ref": "other"}, {"lastModified": None}, {"lastModified": True}, {"lastModified": -1}]
         for changes in cases:
-            with self.subTest(changes=changes), patch.object(home, "capture", return_value=json.dumps(
-                    {"locked": {**self.resolved, **changes}})) as capture, \
-                    patch.object(home, "require_main_ci") as ci:
+            with (
+                self.subTest(changes=changes),
+                patch.dict(self.resolved, changes),
+                patch.object(home, "run", side_effect=self.tack_run),
+                patch.object(home, "capture") as capture,
+                patch.object(home, "require_main_ci") as ci,
+            ):
                 with self.assertRaisesRegex(ValueError, "immutable Foundation source"):
                     home.main_data()
-                self.assertEqual(capture.call_count, 1)
+                capture.assert_not_called()
                 ci.assert_not_called()
 
-    def test_immutable_evaluation_must_match_supplied_source_identity(self):
-        for changes in ({"rev": "b" * 40}, {"narHash": "sha256-" + "B" * 43 + "="},
-                        {"lastModified": 2}):
-            with self.subTest(changes=changes), patch.object(home, "capture", side_effect=[
-                    json.dumps({"locked": self.resolved}), json.dumps({**self.selected, **changes})]), \
-                    patch.object(home, "require_main_ci", return_value=self.evidence):
-                with self.assertRaisesRegex(ValueError, "differs from the resolved main source"):
-                    home.main_data()
+    def test_tack_failure_cannot_fall_back_to_a_moving_flake(self):
+        failure = subprocess.CalledProcessError(1, ["tack", "update", "foundation"])
+        with patch.object(home, "run", side_effect=failure), patch.object(home, "capture") as capture:
+            with self.assertRaises(subprocess.CalledProcessError):
+                home.main_data()
+        capture.assert_not_called()
 
-    def test_omitted_metadata_never_allows_invalid_evaluated_source_info(self):
-        resolved = {key: value for key, value in self.resolved.items()
-                    if key not in ("narHash", "lastModified")}
-        cases = [{"narHash": value} for value in (None, "", "bad", 42)]
+    def test_tack_lock_must_describe_only_the_requested_reference(self):
+        for lock in ([], {}, {"foundation": self.resolved}, {
+            "$declared": {"foundation": "github:closure-labs/foundation/release-0.6"},
+            "foundation": self.resolved,
+        }):
+            with self.subTest(lock=lock), patch.object(home, "run"), patch.object(home, "read_json", return_value=lock):
+                with self.assertRaisesRegex(ValueError, "immutable Foundation source"):
+                    home.tack_source("main")
+
+    def test_immutable_evaluation_must_match_tack_pin(self):
+        cases = [{"rev": "b" * 40}, {"narHash": "sha256-" + "B" * 43 + "="}, {"lastModified": 2}]
+        cases += [{"narHash": value} for value in (None, "", "bad", 42)]
         cases += [{"lastModified": value} for value in (None, True, -1, "1")]
         for changes in cases:
-            with self.subTest(changes=changes), patch.object(home, "capture", side_effect=[
-                    json.dumps({"locked": resolved}), json.dumps({**self.selected, **changes})]), \
-                    patch.object(home, "require_main_ci", return_value=self.evidence):
+            with (
+                self.subTest(changes=changes),
+                patch.object(home, "tack_source", return_value=self.resolved),
+                patch.object(home, "capture", return_value=json.dumps({**self.selected, **changes})),
+                patch.object(home, "require_main_ci", return_value=self.evidence),
+            ):
                 with self.assertRaisesRegex(ValueError, "differs from the resolved main source"):
                     home.main_data()
 
     def test_unqualified_main_is_never_evaluated(self):
-        resolved = {key: value for key, value in self.resolved.items() if key != "narHash"}
-        with patch.object(home, "capture", return_value=json.dumps({"locked": resolved})) as capture, \
-                patch.object(home, "require_main_ci", side_effect=ValueError("CI pending")):
+        with (
+            patch.object(home, "run", side_effect=self.tack_run),
+            patch.object(home, "capture") as capture,
+            patch.object(home, "require_main_ci", side_effect=ValueError("CI pending")),
+        ):
             with self.assertRaisesRegex(ValueError, "CI pending"):
                 home.main_data()
-            self.assertEqual(capture.call_count, 1)
+            capture.assert_not_called()
 
 
 class ConsumerTests(unittest.TestCase):
@@ -110,6 +138,25 @@ class ConsumerTests(unittest.TestCase):
         path = patch.dict(os.environ, PATH=f"{self.base}:{os.environ['PATH']}")
         path.start()
         self.addCleanup(path.stop)
+
+    def test_preview_names_the_application_source_and_host_graphics_integration(self):
+        summary = home.preview_summary({
+            "status": "preview", "source": {"schema": 4},
+            "candidate": {"schema": 4, "roles": [], "packages": []},
+            "changes": {
+                "addedApplications": [], "removedApplications": [],
+                "providerChanges": [
+                    {"application": "tool", "before": "homebrew:formula:tool", "after": "nix:nixpkgs:tool"},
+                    {"application": "app", "before": "flatpak:flathub:org.example.App", "after": "nami:nami:app"},
+                ],
+                "graphics": {"before": "nix-system-graphics", "after": "nix-system-graphics"},
+            },
+        })
+        self.assertIn("Homebrew (tool) → Nixpkgs (tool)", summary)
+        self.assertIn("Flathub (org.example.App) → Nami (app)", summary)
+        self.assertIn("user.nami", summary)
+        self.assertIn("nix-system-graphics", summary)
+        self.assertNotIn("nixGL", summary)
 
     def test_tack_consumer_does_not_copy_foundation_pins(self):
         self.assertFalse((self.root / ".tack").exists())
@@ -419,7 +466,7 @@ class ConsumerTests(unittest.TestCase):
             def lock_update(command, **kwargs):
                 stage = Path(command[-1].removeprefix("path:"))
                 value = candidate if wrong_original else {**candidate, "rev": "c" * 40}
-                reference = candidate["rev"] if wrong_original else "main"
+                reference = "main" if wrong_original else candidate["rev"]
                 home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, value, reference=reference))
             with patch.object(home, "available", return_value=(INFO, candidate, LOCK)), patch.object(home, "run", side_effect=lock_update), patch.object(home, "build") as build, patch.object(home, "commit_stage") as commit:
                 with self.assertRaises(ValueError): home.update(self.root)
@@ -432,7 +479,7 @@ class ConsumerTests(unittest.TestCase):
         digest = home.tree_digest(self.root)
         def lock_update(command, **kwargs):
             stage = Path(command[-1].removeprefix("path:"))
-            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate))
+            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, candidate["rev"]))
         for proof in ([ValueError("changed")], [None, ValueError("changed")]):
             with patch.object(home, "available", return_value=(INFO, candidate, LOCK)), patch.object(home, "run", side_effect=lock_update), patch.object(home, "build", return_value=self.activation) as build, patch.object(home, "revalidate_candidate", side_effect=proof), patch.object(home, "prepare_generation") as prepare, patch.object(home, "commit_stage") as commit:
                 with self.assertRaisesRegex(ValueError, "changed"): home.update(self.root)
@@ -446,7 +493,7 @@ class ConsumerTests(unittest.TestCase):
         digest = home.tree_digest(self.root)
         def lock_update(command, **kwargs):
             stage = Path(command[-1].removeprefix("path:"))
-            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate))
+            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, candidate["rev"]))
         failure = subprocess.CalledProcessError(9, ["foundation-prepare"])
         with patch.object(home, "available", return_value=(INFO, candidate, LOCK)), \
                 patch.object(home, "run", side_effect=lock_update), \
@@ -476,9 +523,8 @@ class ConsumerTests(unittest.TestCase):
         before = {name: (self.root / name).read_bytes() for name in ("profile.json", "customize.nix", "modules/local.nix")}
         def lock_update(command, **kwargs):
             stage = Path(command[-1].removeprefix("path:"))
-            reference = "main" if tracking else candidate["rev"]
-            self.assertIn(reference, (stage / "flake.nix").read_text())
-            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, reference=reference))
+            self.assertIn(candidate["rev"], (stage / "flake.nix").read_text())
+            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, candidate["rev"]))
         def build(stage, *, update_foundation):
             self.assertTrue(update_foundation)
             lock = home.read_json(stage / "flake.lock")
@@ -537,7 +583,7 @@ class ConsumerTests(unittest.TestCase):
         legacy_profile.parent.mkdir(parents=True)
         legacy_profile.symlink_to(previous)
         with (
-            patch.dict(os.environ, XDG_STATE_HOME=str(state), NIX_STATE_DIR=str(nix_state)),
+            patch.dict(os.environ, XDG_STATE_HOME=str(state), NIX_STATE_DIR=str(nix_state), FOUNDATION_NAMI_UPGRADE="1"),
             patch.object(home, "NIX_STORE_DIRECTORY", store),
             patch.object(home, "run") as run,
         ):
@@ -545,6 +591,7 @@ class ConsumerTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 home.commit_stage(self.root, stage, digest, self.activation)
             self.assertEqual(run.call_args_list[-1].args[0], [str(previous / "activate")])
+            self.assertEqual(run.call_args_list[-1].kwargs["env"]["FOUNDATION_NAMI_UPGRADE"], "0")
         self.assertEqual((self.root / "flake.nix").read_text(), original)
 
     def test_previous_generation_prefers_the_completed_activation(self):
@@ -671,7 +718,7 @@ class ConsumerTests(unittest.TestCase):
         candidate = {**INFO, "version": "0.3.0", "rev": "b" * 40}
         def lock_update(command, **kwargs):
             stage = Path(command[-1].removeprefix("path:"))
-            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate))
+            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, candidate["rev"]))
         with patch.object(home, "available", return_value=(INFO, candidate, LOCK)), patch.object(home, "run", side_effect=lock_update), patch.object(home, "build", side_effect=ValueError("build failed")):
             with self.assertRaisesRegex(ValueError, "build failed"):
                 home.update(self.root)
@@ -689,7 +736,7 @@ class ConsumerTests(unittest.TestCase):
         self.assertEqual(command[command.index("--max-jobs") + 1], "1")
         self.assertEqual(command[command.index("--cores") + 1], "1")
 
-    def test_nh_update_uses_only_foundation_and_rejects_lock_drift(self):
+    def test_nh_build_preserves_the_reviewed_tack_pin_and_rejects_lock_drift(self):
         profile = home.read_json(self.root / "profile.json")
         def refresh(command):
             self.assertEqual(command[command.index("nh"):][:3], ["nh", "home", "build"])
@@ -698,8 +745,8 @@ class ConsumerTests(unittest.TestCase):
             self.assertNotIn("--no-nom", command)
             self.assertNotIn("--no-rom", command)
             self.assertNotIn("--update", command)
-            self.assertEqual(command[-5:-1], ["--update-input", "foundation", "--", "--reference-lock-file"])
-            self.assertEqual(home.read_json(command[-1]), home.read_json(self.root / "flake.lock"))
+            self.assertNotIn("--update-input", command)
+            self.assertIn("--no-update-lock-file", command)
             home.write_json(self.root / "flake.lock", {})
             Path(command[command.index("--out-link") + 1]).symlink_to(self.activation)
         with patch.object(home, "validate_staged_profile", return_value=profile), patch.object(home, "capture_build", side_effect=refresh):
@@ -741,7 +788,7 @@ class ConsumerTests(unittest.TestCase):
             self.assertFalse(root.exists())
             phases.append("prepare")
 
-        def activate(command):
+        def activate(command, **kwargs):
             self.assertEqual(activation_links[0].resolve(strict=True), self.activation)
             if command == ["nh", "home", "switch", "--no-specialisation", "--diff", "never", str(self.activation)]:
                 self.assertTrue((root / "profile.json").is_file())
@@ -791,7 +838,7 @@ class ConsumerTests(unittest.TestCase):
         candidate = {**INFO, "version": "0.3.0", "rev": "b" * 40}
         def lock_update(command, **kwargs):
             stage = Path(command[-1].removeprefix("path:"))
-            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate))
+            home.write_json(stage / "flake.lock", home.consumer_lock(LOCK, candidate, candidate["rev"]))
         failure = subprocess.CalledProcessError(-signal.SIGKILL, ["nix", "build"])
         with patch.object(home, "available", return_value=(INFO, candidate, LOCK)), patch.object(home, "run", side_effect=lock_update), patch.object(home, "validate_staged_profile", return_value=home.read_json(self.root / "profile.json")), patch.object(home, "capture_build", side_effect=failure) as capture, patch.object(home, "prepare_generation") as brew, patch.object(home, "commit_stage") as commit:
             with self.assertRaisesRegex(ValueError, "SIGKILL"):

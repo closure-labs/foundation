@@ -2,9 +2,9 @@
 
 **A reproducible Linux home, configured around the way you work.**
 
-Foundation manages your applications, shell and desktop settings with Nix Home Manager. Combine roles and capabilities, add the tools you need, and keep your choices in a small configuration you own.
+Foundation uses Den to combine roles and extra tools into one package set for [Nami](docs/NAMI.md). Home Manager configures your shell, desktop and user services. Tack pins Foundation and manages its updates.
 
-**Finite** is Foundation's reference x86_64 workstation. Foundation also provides presets for GNOME OS-based Bluefin, Bluefin Classic, Fedora Silverblue and Bazzite Desktop. It manages your home environment. The operating system owns drivers, firmware, host Nix and system services.
+**Finite** is Foundation's reference x86_64 workstation. Presets also cover GNOME OS-based Bluefin, Bluefin Classic, Fedora Silverblue and Bazzite Desktop. Each preset tells Foundation which applications the image already supplies.
 
 ## What you get
 
@@ -14,7 +14,7 @@ Foundation manages your applications, shell and desktop settings with Nix Home M
 
 ## Start here
 
-Use a regular desktop account with host-visible Nix, flakes enabled, and a graphical session. Fedora-based Finite ships its Nix runtime and first-login setup. Check the host prerequisites before using Foundation on another image, including the stock Dakota pilot. [Host prerequisites](docs/GETTING-STARTED.md#1-check-your-host)
+Start with a regular desktop account, host-visible Nix with flakes enabled and a graphical session. [Check your host](docs/GETTING-STARTED.md#1-check-your-host) and [prepare the Nami daemon and graphics](docs/NAMI.md) before the first switch. You can build and inspect profiles without activating the host.
 
 If you already have a Foundation configuration at `~/.config/home-manager`, open its selector:
 
@@ -60,9 +60,7 @@ Use `foundation home --help` to list actions. Native apps such as `#home-update`
 
 ## Make it yours
 
-When activating the 1Password desktop app, Foundation asks whether to
-[connect browser extensions](docs/PASSWORD-MANAGERS.md). **Yes** uses sudo
-to install the reviewed helper. **No** activates the app without it.
+Pick roles first, then use the grouped extras list for individual tools or bundles. Keep personal packages in `user.nami`. Foundation manages its own included file. See [password managers](docs/PASSWORD-MANAGERS.md) for browser integration.
 
 ```sh
 foundation home apply --roles developer --capabilities image-editing,recording --preview
@@ -79,13 +77,15 @@ foundation home update --check
 foundation home update
 ```
 
-Standalone installations follow `main` by default. A Finite image can select a maintenance branch such as `release-0.6`. The first command checks that branch without changing your files. The second resolves the branch again and builds and activates a revision that passed CI. Your lock keeps builds reproducible between updates. Explicit version tags stay pinned.
+Tack resolves the Foundation branch. The first command checks for an update. The second builds and activates a revision that passed CI. Standalone installations follow `main` by default. A Finite image can select a maintenance branch such as `release-0.6`. Explicit version tags stay pinned.
+
+Nami keeps existing package versions locked during normal switches. To refresh the catalog and upgrade **all** packages in the account, including personal selections, run `FOUNDATION_NAMI_UPGRADE=1 foundation home apply`.
 
 See [Activation, updates and recovery](docs/ACTIVATION.md#update-foundation) for branch checks, older Finite installations and version selection.
 
 ## Camera troubleshooting
 
-Foundation enables PipeWire camera capture for Nix Firefox, Google Chrome and Ungoogled Chromium when it detects an Intel IPU6 or IPU7. For an IPU7 camera that is missing from the desktop, run `foundation home camera`. [Camera setup and diagnosis](docs/CAMERA.md)
+For an IPU7 camera missing from the desktop, run `foundation home camera`. See [camera setup and diagnosis](docs/CAMERA.md) for PipeWire and browser settings.
 
 ## Documentation
 
@@ -93,43 +93,14 @@ Foundation enables PipeWire camera capture for Nix Firefox, Google Chrome and Un
 
 Foundation began as Finite’s Home Manager template and now owns its modules and release cycle independently. Use `foundation home <action>` to manage your configuration; a Finite checkout is not required. See [Origin](ORIGIN.md) for source provenance. Licensed under [Apache-2.0](LICENSE); bundled Zsh assets retain their MIT license. See [NOTICE](NOTICE) and the [security policy](SECURITY.md).
 
-### Updating Foundation's Tack pins
+### Inspect a checkout
 
-Foundation commits `.tack/pins.toml` and `.tack/pins.lock.json`. Stable,
-weekly, and unstable are shared Nixpkgs channels, not per-app copies. The
-`ai` group still tracks the separate upstream AI applications.
+Preview the default account's complete package declaration and review a targeted change to Foundation's host dependencies.
 
-Tack's `[all_follow]` shares common inputs throughout the dependency graph.
-Tack also locks shared `flake-utils` and `systems` from upstream lockfiles.
-See `.tack/pins.toml` for channel overrides and inputs retained for upstream
-binary caches or toolchain compatibility. Run `nix run path:.#tack -- dedup`
-to audit remaining duplicates before adding follows.
-
-In a writable Foundation checkout, try a newer Firefox without activating a
-Home Manager generation or opening your regular browser profile:
-
-```bash
-nix run path:.#tack -- update nixpkgs-unstable
-git diff -- .tack/pins.lock.json
-nix run path:.#firefox-preview
+```sh
+nix eval --raw path:.#homeConfigurations.finite.config.foundation.nami.manifest.user
+nix run path:.#tack -- update nix-system-graphics
+jj diff .tack/pins.lock.json
 ```
 
-This tries the Firefox version available in the updated Nixpkgs channel,
-which may lag Mozilla's release. The preview launches stock Firefox with a
-temporary profile, not Foundation's configured browser. Don't sign into
-Firefox Sync if you want an isolated test. The update also changes the
-checkout's other unstable packages, but installs none into your home.
-Use a disposable checkout if you don't want to keep the lock change.
-Don't run Tack updates in the Home Manager config or the Nix store.
-
-Use `python3 scripts/update-locks.py` for a coordinated update that keeps
-Den and gen paired. Pick optional 1Password, Zoom, or AI apps through the
-profile's package selection. Firefox and Element use community Nixpkgs
-unstable. Developer includes LazyGit and LazySSH. Support includes LazySSH.
-You can also select either tool individually. Optional Ungoogled Chromium
-uses a separate browser profile.
-
-Consumer flakes continue to pin Foundation with their native `flake.lock`.
-Foundation exposes its resolved dependencies through `foundation.lib.inputs`
-and the `inputs` module argument. Personal native flake inputs need their own
-pins or follows within the consumer's native input graph.
+Tack owns Foundation's source pins in `.tack/`. The consumer's native `flake.lock` records the resulting Foundation revision and any personal inputs. See [changing an input](docs/MODULES.md#change-an-input) for coordinated updates to Den and Gen.

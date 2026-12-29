@@ -1,26 +1,11 @@
-{
-  "id" = "apps/firefox";
-  "metadata" = {
-    package = {
-      name = "firefox";
-      label = "Firefox";
-      description = "Mozilla web browser";
-      category = "Browsers";
-      order = 145;
-    };
-    "application" = {
-      "attribute" = "firefox";
-      "declaration" = "nix:nixpkgs-unstable:firefox";
-      "graphical" = true;
-      "input" = "nixpkgs-unstable";
-      "provider" = "nix";
-      "recipe" = "configured-firefox";
-    };
+import ../../profiles/composition/_application.nix {
+  name = "firefox";
+  graphical = true;
+  settings = ./_home.nix;
+  package = {
+    label = "Firefox";
+    description = "Mozilla web browser";
+    category = "Browsers";
+    order = 145;
   };
-  "dependencies" = [
-    "providers/nixpkgs-unstable"
-    "providers/graphics"
-    "hosts/camera/ipu7"
-  ];
-  configuration = schema: import ./_home.nix;
 }

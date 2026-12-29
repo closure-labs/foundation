@@ -1,14 +1,11 @@
 {
   config,
   finiteHomeAssets,
-  foundationPackageSets,
   foundationComposition,
   lib,
   pkgs,
   ...
-}: let
-  deja = foundationPackageSets.nixpkgs-weekly.deja;
-in {
+}: {
   # Bluefin and the profiles that inherit it use the OS-owned Fzf.
   programs.fzf.enable =
     lib.mkIf (!(lib.any (id: builtins.elem id config.foundation.featureIds) [
@@ -17,8 +14,6 @@ in {
 
   # Terminal multiplexers inherit SHELL even when Ghostty starts Zsh directly.
   home.sessionVariables.SHELL = lib.mkDefault "${config.programs.zsh.package}/bin/zsh";
-
-  home.packages = [ deja ];
 
   programs.zsh = {
     enable = true;
@@ -52,7 +47,7 @@ in {
       (lib.mkBefore ''
         export DEJA_TOGGLE_KEY='^\'
         export DEJA_CYCLE_KEY='^X'
-        eval "$(${lib.getExe deja} init zsh)"
+        eval "$(deja init zsh)"
         # Refresh inherited login-session values in every interactive shell.
         export SHELL="${config.programs.zsh.package}/bin/zsh"
       '')

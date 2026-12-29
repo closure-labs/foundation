@@ -7,7 +7,7 @@
     };
   };
   dependencies = [
-    "apps/xinux-software-center"
+    "apps/nami-gui"
     "apps/flatseal"
     "apps/ignition"
     "apps/warehouse"

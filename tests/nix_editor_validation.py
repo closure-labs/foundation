@@ -31,6 +31,7 @@ def main():
             homeCatalog = project catalog;
             homeCatalogForSchema = schema: import ./lib/profile-catalog.nix {domainCatalog=catalog; inherit lib schema; version="fixture";};
             normalizeProfile = import ./lib/normalize-profile.nix {inherit catalog;};
+            resolveProfile = composition.resolve;
             profileCapabilities = builtins.fromJSON (builtins.readFile ./lib/profile-capabilities.json);
             profileChanges = {schema=1; preview=import ./lib/profile-changes.nix {inherit catalog;};};
           };};
@@ -47,6 +48,11 @@ def main():
             context = home.read_editor(root)
             assert context["profile"]["schema"] == 4
             assert len(context["catalog"]["roles"]) == 3
+            defaults = context["catalog"]["defaults"]
+            assert "firefox" in defaults["base"]["applicationIds"]
+            assert "jj" not in defaults["base"]["applicationIds"]
+            assert "development" in defaults["roles"]["developer"]["effectiveCapabilities"]
+            assert "lazygit" in defaults["roles"]["developer"]["applicationIds"]
             review = home.apply(root, roles="productivity,support", packages="", capabilities="recording", preview=True)
             assert review["preview"]["candidate"]["schema"] == 4
             assert review["preview"]["source"]["packages"] == ["jj", "uv"]
@@ -94,7 +100,7 @@ def main():
             assert home.tree_digest(consumer) == before
             print(f"{mode} rejects incompatible editing without writes", flush=True)
 
-        expression = 'let f = builtins.getFlake ' + home.nix_value("path:" + str(ROOT)) + '; in { schema = f.lib.profileChanges.schema; preview = f.lib.profileChanges.preview '
+        expression = 'let f = builtins.getFlake ' + home.nix_value(home.path_flake(ROOT)) + '; in { schema = f.lib.profileChanges.schema; preview = f.lib.profileChanges.preview '
         expression += home.nix_value({"profile": profile(), "roles": ["productivity"], "packages": []}) + '; }'
         data = json.loads(home.capture(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression]))
         assert data["schema"] == 1 and data["preview"]["candidate"]["schema"] == 4

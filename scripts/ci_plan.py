@@ -20,7 +20,7 @@ FULL_CHECKS = json.loads((ROOT / GRAPH_PATH).read_text())["plans"]["full"]["chec
 # Standard profile matrices use default policy/root values. Changes to their
 # shared owners must also exercise restrictive policies, invalid inputs and
 # explicit roots through the Nix contract suite, even with an unchanged graph.
-CONTRACT_OWNERS = {"providers/nixpkgs", "home/construction", "flake/exports", "hosts/os/bluefin"}
+CONTRACT_OWNERS = {"providers/nami", "providers/nixpkgs", "home/construction", "flake/exports", "hosts/os/bluefin"}
 # Standalone entry points only. The runner executes every script in this list.
 CONTRACT_SCRIPTS = (
     "tests/nix_feature_validation.py",

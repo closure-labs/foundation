@@ -12,7 +12,7 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import ci_cache
 
-GUI = "/nix/store/" + "a" * 32 + "-xinux-software-center-0.5.0"
+NAMI = "/nix/store/" + "a" * 32 + "-nami-0.50.0"
 YQ = "/nix/store/" + "b" * 32 + "-yq-go-4.53.2"
 
 
@@ -40,18 +40,18 @@ class CiCache(unittest.TestCase):
         self.assertIn("pathsToPush: ${{ steps.build.outputs.paths }}", workflow)
 
     def test_pilot_builds_only_missing_roots_and_skips_warm_upload(self):
-        pilot = ["path:.#packages.x86_64-linux.xinux-software-center.gui", "path:.#devShells.x86_64-linux.ci.yq"]
+        pilot = ["path:.#packages.x86_64-linux.nami", "path:.#devShells.x86_64-linux.ci.yq"]
         for codes in ((0, 0), (1, 0), (0, 2), (1, 1)):
             with self.subTest(codes=codes), tempfile.TemporaryDirectory() as tmp:
                 summary, output = Path(tmp) / "summary", Path(tmp) / "output"
-                paths = [path for path, code in zip((GUI, YQ), codes) if code]
+                paths = [path for path, code in zip((NAMI, YQ), codes) if code]
                 roots = [root for root, code in zip(pilot, codes) if code]
                 with patch.dict(os.environ, FOUNDATION_CACHIX_SCOPE="pilot", FOUNDATION_CACHIX_CACHE="sample",
                                 GITHUB_STEP_SUMMARY=str(summary), GITHUB_OUTPUT=str(output)), \
                         patch.object(subprocess, "run", side_effect=[subprocess.CompletedProcess([], c) for c in codes]) as probe, \
-                        patch.object(subprocess, "check_output", side_effect=[GUI, YQ, "\n".join(paths)]) as nix:
+                        patch.object(subprocess, "check_output", side_effect=[NAMI, YQ, "\n".join(paths)]) as nix:
                     ci_cache.main()
-                for i, path in enumerate((GUI, YQ)):
+                for i, path in enumerate((NAMI, YQ)):
                     self.assertEqual(nix.call_args_list[i].args[0], ["nix", "eval", "--raw", "--no-update-lock-file",
                                                                    pilot[i] + ".outPath"])
                     self.assertEqual(probe.call_args_list[i].args[0], [
@@ -70,7 +70,7 @@ class CiCache(unittest.TestCase):
 
     def test_existing_publishers_keep_all_three_roots(self):
         with tempfile.TemporaryDirectory() as tmp:
-            roots = [GUI, YQ, "/nix/store/" + "c" * 32 + "-third"]
+            roots = [NAMI, YQ, "/nix/store/" + "c" * 32 + "-third"]
             summary, output = Path(tmp) / "summary", Path(tmp) / "output"
             with patch.dict(os.environ, FOUNDATION_CACHIX_SCOPE="", FOUNDATION_CACHIX_CACHE="sample",
                             GITHUB_STEP_SUMMARY=str(summary), GITHUB_OUTPUT=str(output)), \
@@ -78,7 +78,7 @@ class CiCache(unittest.TestCase):
                 ci_cache.main()
             self.assertEqual(nix.call_args.args[0][-3:], [
                 "path:.#checks.x86_64-linux.home", "path:.#packages.x86_64-linux.role-cache",
-                "path:.#packages.x86_64-linux.xinux-software-center",
+                "path:.#packages.x86_64-linux.nami",
             ])
             self.assertEqual(output.read_text(), "paths=" + " ".join(roots) + "\n")
 
@@ -86,11 +86,11 @@ class CiCache(unittest.TestCase):
         with patch.object(subprocess, "check_output") as nix, self.assertRaises(ValueError):
             ci_cache.prepare("pilto", "sample", io.StringIO())
         nix.assert_not_called()
-        for outputs in ([GUI, YQ], [GUI, YQ, GUI], [GUI, YQ, "paths=/tmp/unexpected"]):
+        for outputs in ([NAMI, YQ], [NAMI, YQ, NAMI], [NAMI, YQ, "paths=/tmp/unexpected"]):
             with patch.object(subprocess, "check_output", return_value="\n".join(outputs)), self.assertRaises(ValueError):
                 ci_cache.prepare("full", "sample", io.StringIO())
         with patch.object(subprocess, "run", side_effect=[subprocess.CompletedProcess([], c) for c in (0, 4)]), \
-                patch.object(subprocess, "check_output", side_effect=[GUI, YQ, GUI]), self.assertRaises(ValueError):
+                patch.object(subprocess, "check_output", side_effect=[NAMI, YQ, NAMI]), self.assertRaises(ValueError):
             ci_cache.prepare("pilot", "sample", io.StringIO())
 
 

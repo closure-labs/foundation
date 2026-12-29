@@ -1,8 +1,10 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "zoom";
-  input = "nixpkgs-weekly";
   attribute = "zoom-us";
   graphical = true;
-  recipe = "zoom-gnome-media-keys";
-  package = {label = "Zoom"; description = "Video meetings"; order = 80;};
+  package = {
+    label = "Zoom";
+    description = "Video meetings";
+    order = 80;
+  };
 }

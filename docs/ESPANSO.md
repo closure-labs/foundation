@@ -1,6 +1,6 @@
 # Espanso
 
-Enable the Support role or `support-tools` capability to install `pkgs.espanso-wayland`. The Home Manager user service runs Espanso's foreground daemon for configured Wayland sessions and stops it at graphical logout.
+Enable the Support role or `support-tools` capability to select `espanso-wayland` from Nixpkgs through Nami. The Home Manager user service runs Espanso's foreground daemon for configured Wayland sessions and stops it at graphical logout.
 
 ## First-time setup
 

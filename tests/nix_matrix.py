@@ -21,9 +21,9 @@ def evaluate(projection, cases, selected=None, batch_size=2):
     items = list(selection(cases, selected).items())
     for offset in range(0, len(items), batch_size):
         batch = dict(items[offset:offset + batch_size])
-        expression = 'let foundation = builtins.getFlake ' + home.nix_value("path:" + str(ROOT)) + '; '
+        expression = 'let foundation = builtins.getFlake ' + home.nix_value("path:" + ROOT.as_uri().removeprefix("file:")) + '; '
         expression += 'profiles = builtins.fromJSON ' + home.nix_value(json.dumps(batch)) + '; '
-        expression += f'in builtins.mapAttrs (_: profile: import {ROOT}/tests/{projection} {{ inherit foundation profile; }}) profiles'
+        expression += f'in builtins.mapAttrs (_: profile: import (foundation.outPath + "/tests/{projection}") {{ inherit foundation profile; }}) profiles'
         result = subprocess.run(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression],
                                 text=True, capture_output=True)
         if result.returncode:

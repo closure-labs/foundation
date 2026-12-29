@@ -33,10 +33,10 @@ class BluefinOwnershipTests(unittest.TestCase):
           managedShell = shell (args { enable = true; enableZshIntegration = true; });
           disabledShell = shell (args { enable = false; enableZshIntegration = false; });
           preparation = module.home.extraBuilderCommands;
-        }'''.replace("ROOT", str(ROOT))
+        }'''.replace("ROOT", ".")
         actual = json.loads(subprocess.check_output([
             "nix-instantiate", "--store", "dummy://", "--eval", "--strict", "--json", "--expr", expression,
-        ], text=True))
+        ], cwd=ROOT, text=True))
         self.assertEqual(actual["packages"], [])
         self.assertEqual(actual["shell"]["order"], 910)
         self.assertIn("/home/linuxbrew/.linuxbrew/bin/fzf --zsh", actual["shell"]["content"])

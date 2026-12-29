@@ -137,13 +137,13 @@ def main():
                 print(f"Explicit {name} target capabilities rejected without fallback", flush=True)
 
             # Check the actual public export, rather than only the fixture API.
-            expression = 'let f = builtins.getFlake ' + home.nix_value("path:" + str(ROOT)) + '; in f.lib.normalizeProfile '
+            expression = 'let f = builtins.getFlake ' + home.nix_value("path:" + ROOT.as_uri().removeprefix("file:")) + '; in f.lib.normalizeProfile '
             expression += '(builtins.fromJSON ' + home.nix_value(json.dumps(profile())) + ')'
             actual = json.loads(home.capture(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression]))
             assert actual["roles"] == ["developer", "support"]
             print("Foundation public normalization export passed", flush=True)
 
-            expression = '''let f = builtins.getFlake ''' + home.nix_value("path:" + str(ROOT)) + ''';
+            expression = '''let f = builtins.getFlake ''' + home.nix_value("path:" + ROOT.as_uri().removeprefix("file:")) + ''';
               pkgs = f.lib.inputs.nixpkgs.legacyPackages.x86_64-linux;
               packages = f.packages.x86_64-linux;
               apps = f.apps.x86_64-linux;
@@ -208,11 +208,11 @@ def main():
             assert home.tree_digest(selected) == before
             print("Schema-4 normalizer without explicit capabilities rejected without writes", flush=True)
 
-            expression = 'import ' + str(ROOT / "tests/draft-providers.nix") + ' { foundation = builtins.getFlake '
-            expression += home.nix_value("path:" + str(ROOT)) + '; }'
+            expression = 'import ' + home.nix_value(str(ROOT / "tests/draft-providers.nix")) + ' { foundation = builtins.getFlake '
+            expression += home.nix_value("path:" + ROOT.as_uri().removeprefix("file:")) + '; }'
             providers = json.loads(home.capture(["nix", "eval", "--impure", "--json", "--no-update-lock-file", "--expr", expression]))
             assert providers and all(app["available"] for app in providers.values()), providers
-            print(f"All {len(providers)} draft Nix providers exist in the locked inputs (no builds)", flush=True)
+            print(f"All {len(providers)} application declarations match the Den Nami profile (no builds)", flush=True)
 
 
 if __name__ == "__main__":

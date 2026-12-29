@@ -15,11 +15,15 @@ def main():
     args = arguments(profiles)
     for name, value, actual in evaluate("schema4-composition.nix", profiles, args.selected, args.batch_size):
         assert actual["homeManagerCliInstalled"] is True, (name, "Home Manager CLI missing from installed packages")
-        assert actual["gpu"] is False and actual["nixgl"] is True and actual["vulkan"] is False
-        assert actual["launcherCoverage"], (name, "incomplete graphical app registration")
-        assert actual["firefoxWrapped"] is True
-        assert actual["firefoxRecipePreserved"] is True
-        assert all(all(checks.values()) for checks in actual["packages"].values()), (name, actual["packages"])
+        assert actual["bootstrap"] and actual["applicationPlan"] and actual["native"], name
+        assert actual["duplicateApps"] == [], (name, actual["duplicateApps"])
+        assert actual["gpu"] is False and actual["graphics"] == "nix-system-graphics"
+        assert "writeBoundary" in actual["daemonCheck"]["before"]
+        assert "writeBoundary" in actual["activation"]["after"]
+        assert "installPackages" in actual["activation"]["before"]
+        assert "flatpak-managed-install" not in actual["services"]
+        for packages in actual["sources"].values():
+            assert packages == sorted(set(packages)), (name, packages)
         assert "LD_LIBRARY_PATH" not in actual["environment"]
         assert ("espanso" in actual["services"]) == (name in ("capabilities", "all"))
         assert actual["ghosttyConfigured"] == (name in ("capabilities", "dell-mixed", "all"))
@@ -31,7 +35,7 @@ def main():
             assert actual["environment"]["FINITE_ROLE_" + role.upper()] == "1"
         if name == "capabilities":
             assert not any(key.startswith("FINITE_ROLE_") for key in actual["environment"])
-        print(f"Schema-4 {name}: actual membership, wrapping, services and backend passed", flush=True)
+        print(f"Schema-4 {name}: actual membership, Nami declarations, services and backend passed", flush=True)
 
 
 if __name__ == "__main__":

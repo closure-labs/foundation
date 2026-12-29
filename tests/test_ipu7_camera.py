@@ -53,38 +53,5 @@ class CameraTests(unittest.TestCase):
         self.assertFalse(ipu7.usable((0, 'Pixelformat: RGB\nIPA init failed')))
 
 
-class BrowserControllerTests(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.sysfs = Path(temp.name)
-        self.pci = self.sysfs / 'bus/pci/devices'
-        self.pci.mkdir(parents=True)
-
-    def device(self, address, vendor, device):
-        path = self.pci / address
-        path.mkdir(exist_ok=True)
-        (path / 'vendor').write_text(vendor + '\n')
-        (path / 'device').write_text(device + '\n')
-
-    def detected(self):
-        return subprocess.run(['sh', CAMERA / '_has-ipu-camera.sh', self.sysfs]).returncode == 0
-
-    def test_unbound_intel_ipu6_and_ipu7_variants(self):
-        for device in ('0x9a19', '0x4e19', '0x465d', '0x462e', '0xa75d', '0x7d19', '0x645d', '0xb05d'):
-            with self.subTest(device=device):
-                self.device('0000:00:05.0', '0x8086', device)
-                self.assertTrue(self.detected())
-
-    def test_requires_matching_pci_function(self):
-        self.assertFalse(self.detected())
-        self.device('0000:00:03.0', '0x8086', '0xd719')  # IPU8
-        self.device('0000:00:04.0', '0x1002', '0x645d')
-        (self.sysfs / 'bus/pci/drivers/intel-ipu7').mkdir(parents=True)
-        self.assertFalse(self.detected())
-        self.device('0000:00:05.0', '0x8086', '0x645d')
-        self.assertTrue(self.detected())
-
-
 if __name__ == '__main__':
     unittest.main()

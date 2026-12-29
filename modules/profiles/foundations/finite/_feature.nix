@@ -1,4 +1,4 @@
-{
+rec {
   id = "profiles/foundations/finite";
   metadata.foundations = {
     label = "Finite";
@@ -8,5 +8,5 @@
     osFeature = "hosts/os/finite";
     desktop = "gnome";
   };
-  dependencies = [ ];
+  dependencies = [ metadata.foundations.osFeature ];
 }

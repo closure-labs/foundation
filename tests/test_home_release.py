@@ -30,6 +30,9 @@ url = "https://flakehub.com/f/nix-community/home-manager/0.2605"
 [inputs.desktop-integration.foundation-stylix]
 url = "github:nix-community/stylix/release-26.05"
 
+[inputs.desktop-integration.system-manager]
+url = "github:numtide/system-manager/release-26.05"
+
 # personal comment
 # historical Stylix example: github:nix-community/stylix/release-26.05
 """
@@ -75,10 +78,10 @@ url = "github:nix-community/stylix/release-26.05"
         run.assert_not_called()
         self.assertEqual(self.snapshot(), self.before)
 
-    def test_advances_all_three_stable_pins_together(self):
+    def test_advances_all_four_stable_pins_together(self):
         def run(command, **kwargs):
             self.assertEqual(release.stable_series(self.root), "26.11")
-            self.assertEqual(command[-4:], ["update", "nixpkgs", "home-manager", "foundation-stylix"])
+            self.assertEqual(command[-5:], ["update", "nixpkgs", "home-manager", "foundation-stylix", "system-manager"])
             self.assertEqual(kwargs, {"cwd": self.root, "check": True})
             (self.root / release.LOCK).write_text("new lock")
 
@@ -123,6 +126,7 @@ url = "github:nix-community/stylix/release-26.05"
             ["https://github.com/NixOS/nixpkgs.git", "refs/heads/nixos-26.11"],
             ["https://github.com/nix-community/home-manager.git", "refs/heads/release-26.11"],
             ["https://github.com/nix-community/stylix.git", "refs/heads/release-26.11"],
+            ["https://github.com/numtide/system-manager.git", "refs/heads/release-26.11"],
         ])
         self.assertEqual([c.args[0] for c in fetch.call_args_list], [
             "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.11-chilled/0.1",

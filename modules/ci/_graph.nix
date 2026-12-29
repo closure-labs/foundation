@@ -14,7 +14,7 @@ let
         let
           path = "${relative}/${name}";
         in
-        if entries.${name} == "directory" then files path else [ path ]
+        if name == "__pycache__" then [] else if entries.${name} == "directory" then files path else [ path ]
       ) (builtins.attrNames entries)
     );
   selection = import ../profiles/composition/_selection.nix;

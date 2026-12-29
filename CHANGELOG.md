@@ -6,56 +6,30 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+- Use [Nami](docs/NAMI.md) for profile applications. Keep personal choices in `user.nami` alongside an included Foundation set. Nami GUI replaces Nix Software Center.
+- Combine role, capability and application dependencies in Den. Configure now shows roles and a single grouped extras list.
+- Install Tack by default and use it for Foundation update checks and revision selection. Account-wide Nami upgrades are opt-in.
+- Provide a System Manager host configuration for the Nami daemon and nix-system-graphics. Retire nixGL, custom launchers and browser startup overrides. Review [migration](docs/MIGRATION.md) before switching.
+- Require an immutable package for privileged 1Password browser integration.
+
 - Validate pushes to `main` sooner by reusing successful fixture and Nix checks from the merge queue for the exact commit. The required gate rechecks the queue result before passing.
-
-- Let maintainers publish just the Xinux GUI and patched yq closures to the signed CI cache with `FOUNDATION_CACHIX_SCOPE=pilot`.
-
-- Update the FFmpeg libraries used by the default desktop and installer dialogs. This also updates Gear Lever, Impression and Bitwarden Desktop. Rebuild yq with the fix for GO-2026-6612.
-
-- Refresh GNOME launchers after Home Manager switches so newly installed apps appear without logging out. Personal desktop entries take precedence.
-
-- Install Firefox Nix when you select Firefox on Dakota. Match Ungoogled Chromium windows to their GNOME launcher so the dock shows the correct name and icon.
-
-- Use XWayland when available for Ungoogled Chromium to work around failed pastes from 1Password. Other apps keep their existing display settings.
-
+- Update the FFmpeg libraries used by the default desktop and installer dialogs. Rebuild yq with the fix for GO-2026-6612.
 - Make matching maintenance backports available sooner by reusing full checks from `main`. Each branch still verifies its own release metadata and publishes a CI result for its exact commit.
-
 - Connect Bitwarden Desktop to Ungoogled Chromium by default and offer system authentication setup during interactive switches.
-
 - Show build and activation progress in Foundation Configure. Warn before editing a busy profile and keep choices available for a fresh review if another operation intervenes.
-
-- Offer optional 1Password browser integration before activation. Approve the exact helper with sudo or keep the desktop app without its browser integration. The installer now comes from the Foundation flake.
 - Follow the maintenance branch in Finite's delivery metadata, including `release-0.6`, for update checks and activation. Repair older generated `main` references on explicit update.
-
 - Check AppArmor status during activation on GNOME OS-based Bluefin. Image builders can reuse Dakota's boot argument and first-boot loader setup and verify the expected vendor profiles.
-
 - Include LazySSH in Developer and Support profiles and LazyGit in Developer profiles.
-
-- Use nh 4.5.2 for staged Home Manager builds, Foundation input updates and switches. Interactive builds use nh’s built-in progress monitor.
-
-- Include Nix Software Center in every base profile. Existing selections continue to work.
-- Fill in missing GNOME launchers, names and icons for graphical Nix applications using the package and Software Center catalog. Preserve existing desktop IDs and user overrides.
-
+- Use nh 4.5.2 for staged Home Manager builds and switches. Interactive builds use nh’s built-in progress monitor.
 - Switch to profile schema 4. Developer, Office and mail (`productivity`) and Support replace the previous ten roles. See [Migration](docs/MIGRATION.md#moving-from-schema-3) before updating.
-- Share default Nixpkgs imports across home configurations and include role applications and user services in the optional signed binary cache.
-
-- Fix ChatGPT Desktop plugin installation and in-app browser startup on Nix by staging bundled plugins in a writable per-user cache and linking the packaged browser runtime.
+- Share default Nixpkgs imports across home configurations and include user services in the optional signed binary cache.
 - Give laptop desktop apps and terminal sessions a shared 82% RAM ceiling, start reclaim at 75%, and enable systemd pressure monitoring while inheriting the host's swap capacity.
-
 - Replace the optional Chromium browser with Google Chrome. Existing `chromium` capability selections carry over.
-- Enable PipeWire camera capture in Foundation's Nix Firefox, Google Chrome and Ungoogled Chromium on machines with an Intel IPU6 or IPU7. The launcher detects the controller and applies the setting to each browser profile.
-
-- Fetch ChatGPT Desktop from OpenAI’s versioned package archive so the pinned download continues to build after a new release.
-
-- Add an optional **Firefox Nix** launcher alongside Dakota’s system Firefox and preserve Dakota’s stock Ghostty configuration during activation.
-
-- On GNOME OS-based Bluefin, use the system's Git, manual-page and MIME tools, stock desktop apps, and preinstalled Fzf. Software Center recognizes Dakota's providers and avoids installing duplicate Nix packages.
-
+- On GNOME OS-based Bluefin, use the system's Git, manual-page and MIME tools, stock desktop apps, and preinstalled Fzf. Skip image-provided applications when composing the Nami set.
 - Add the `bluefin-gnomeos` preset with the shared GNOME desktop integration and image-provided Ghostty. It uses the host's Nix runtime.
 - Add `podman-compose` and `uv` to the GNOME OS Developer role. Use Dakota's `just` and Chairlift's Developer Mode for the Dev Container CLI and host access.
-
-- Prefer native Wayland for nixGL-wrapped applications when a Wayland connection is available. Keep X11 fallback and explicit backend choices. ChatGPT's GNOME shortcut and Codex links use the same launcher.
-
 - Run Espanso as a Wayland session service and provide `espanso-setup` for interactive first use.
 
 ## [0.6.0] - 2026-12-08
@@ -234,7 +208,8 @@ series, minor releases may change configuration interfaces.
 - Finite must adopt a reviewed release separately; this release does not change
   the consuming Finite repository.
 
-[Unreleased]: https://github.com/closure-labs/foundation/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/closure-labs/foundation/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/closure-labs/foundation/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/closure-labs/foundation/compare/v0.5.1...v0.6.0
 [0.4.1]: https://github.com/closure-labs/foundation/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/closure-labs/foundation/compare/v0.3.3...v0.4.0

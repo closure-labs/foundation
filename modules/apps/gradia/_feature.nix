@@ -1,5 +1,4 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "gradia";
-  input = "nixpkgs";
   graphical = true;
 }

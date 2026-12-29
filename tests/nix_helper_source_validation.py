@@ -18,7 +18,7 @@ def evaluate(source, checks=True):
     expression += 'helper = toString (import (f.outPath + "/lib/helper-source.nix") f.outPath); '
     if checks:
         expression += 'checks = builtins.mapAttrs (_: d: d.drvPath) f.checks.x86_64-linux; '
-        expression += 'cacheRoots = [ f.packages.x86_64-linux.xinux-software-center.gui.outPath f.devShells.x86_64-linux.ci.yq.outPath ]; '
+        expression += 'cacheRoots = [ f.packages.x86_64-linux.nami.outPath f.devShells.x86_64-linux.ci.yq.outPath ]; '
         expression += 'metadata = f.lib.sourceInfo; narHash = f.narHash; init = f.packages.x86_64-linux.home-init.drvPath; '
         expression += 'installed = map (package: package.drvPath) installed; '
         expression += 'expected = (f.lib.mkApplications { pkgs = configured.pkgs; }).foundation.drvPath; '
@@ -51,11 +51,9 @@ def main():
         after = evaluate(source)
         assert after["helper"] == before["helper"]
         # profile-command uses the installed CLI via the installPackages entry.
-        # The software center launcher includes that same release-aware CLI.
-        provenance_checks = {"check-tack-pins", "ci-graph", "home", "profile-command", "xinux-software-center", "desktop-security"}
+        provenance_checks = {"check-tack-pins", "ci-graph", "home", "profile-command", "desktop-security"}
         assert {k:v for k,v in after["checks"].items() if k not in provenance_checks} == {k:v for k,v in before["checks"].items() if k not in provenance_checks}, (before["checks"], after["checks"])
-        assert after["checks"]["xinux-software-center"] != before["checks"]["xinux-software-center"], "Software center launcher must retain full-source provenance through its Foundation CLI"
-        assert after["cacheRoots"] == before["cacheRoots"], "The Xinux GUI and CI yq must survive source-only changes"
+        assert after["cacheRoots"] == before["cacheRoots"], "The Nami CLI and CI yq must survive source-only changes"
         assert before["metadata"]["narHash"] == before["narHash"]
         assert after["metadata"]["narHash"] == after["narHash"]
         assert before["narHash"] != after["narHash"]

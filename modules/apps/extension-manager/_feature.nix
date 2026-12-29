@@ -1,6 +1,5 @@
-import ../../profiles/composition/_nix-application-feature.nix {
+import ../../profiles/composition/_application.nix {
   name = "extension-manager";
-  input = "nixpkgs";
   attribute = "gnome-extension-manager";
   graphical = true;
 }

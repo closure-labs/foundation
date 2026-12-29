@@ -14,7 +14,6 @@ DESKTOP = "nixpkgs-desktop"
 DESKTOP_REV = "ced91d24b0b32998495cb4424f61fb42d5e04f9a"
 CHECKS = {
     "foundation-activation": ["profile-command"],
-    "foundation-chromium": ["browser-launchers", "password-managers"],
     "foundation-yq": ["desktop-security", "profile-generation", "ci-graph"],
     "foundation-ffmpeg": ["desktop-security", "check-tack-pins", "ci-graph"],
 }
@@ -86,27 +85,6 @@ def activation(lock):
     return {}
 
 
-def chromium(lock):
-    module = Path("modules/apps/ungoogled-chromium/_home.nix")
-    marker = "default = true; # 1Password/arboard#261"
-    if marker not in module.read_text() or not merged("1Password/arboard", 261):
-        return {}
-    version = pinned_version("nixpkgs", "_1password-gui")
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,3}", version):
-        raise ValueError("Unrecognized 1Password version")
-    print(f"Merge blocker: verify 1Password {version} ships the fix and test paste and cursor size on GNOME Wayland.")
-    docs = Path("docs/CONFIGURATION.md")
-    return {
-        module: replace_once(module, marker, "default = false;"),
-        docs: replace_once(docs, """Foundation uses XWayland for Ungoogled Chromium when `DISPLAY` is available.
-This works around a [clipboard format mismatch](https://github.com/1Password/arboard/pull/261).
-To try native Wayland again, set `foundation.ungoogledChromium.useXWayland = false;`""",
-                           """Ungoogled Chromium uses native Wayland in a GNOME Wayland session.
-For older 1Password releases with a [clipboard format mismatch](https://github.com/1Password/arboard/pull/261),
-set `foundation.ungoogledChromium.useXWayland = true;`"""),
-    }
-
-
 def yq(lock):
     module = Path("modules/providers/nixpkgs/_yq.nix")
     if "_yq-x-net.patch" not in module.read_text():
@@ -171,20 +149,21 @@ url = "github:NixOS/nixpkgs/{DESKTOP_REV}"
 """, ""),
         flake: replace_once(flake, "// {inherit self;};", "// {inherit self; nixpkgs-desktop = pins.nixpkgs-weekly;};"),
         tests: replace_once(tests, ', "nixpkgs-desktop"}', '}\nassert "nixpkgs-desktop" not in pins'),
-        docs: replace_once(docs, """The desktop
-snapshot temporarily supplies Zenity, Bitwarden Desktop, Gear Lever, Impression,
-Refine, Warehouse and the Software Center build dependencies. Retire that pin when
-the shared channels provide FFmpeg with both CVE-2026-135736 and CVE-2026-135743
-fixed and the desktop closure check passes.""",
-                           "The desktop\nattribute now shares the weekly Nixpkgs input."),
+        docs: replace_once(docs,
+            "The desktop snapshot supplies Zenity until the shared channels provide FFmpeg with both "
+            "CVE-2026-135736 and CVE-2026-135743 fixed and the desktop closure check passes.",
+            "The desktop attribute shares the weekly Nixpkgs input."),
     }
 
 
-RECIPES = {"foundation-chromium": chromium, "foundation-activation": activation,
-           "foundation-yq": yq, "foundation-ffmpeg": ffmpeg}
+RECIPES = {"foundation-activation": activation, "foundation-yq": yq, "foundation-ffmpeg": ffmpeg}
 
 
 def prepare(key):
+    # An older organization registry can still request this retired workaround.
+    if key == "foundation-chromium":
+        print("Foundation no longer wraps Chromium.")
+        return
     changes = RECIPES[key](json.loads(LOCK.read_text()))
     if not changes:
         print(f"{key} has no eligible change")
