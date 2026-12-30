@@ -2,20 +2,37 @@
 
 ## Browser capture
 
-The browser now starts with its upstream defaults. Foundation no longer
-adds per-process camera flags or edits new browser profiles. First check that
-the camera is available through PipeWire. In Firefox, review
-`media.webrtc.camera.allow-pipewire` in `about:config`. In Chromium-based
-browsers, check your browser's PipeWire camera support and site permissions.
-Restart the browser after changing its settings, open a WebRTC preview and
-approve the site camera prompt to verify capture.
+When Linux has bound a driver to an Intel IPU7 controller, Foundation enables
+PipeWire camera capture by default in Firefox and Google Chrome. This lets the
+browsers use the single **Built-in Front Camera** source published by WirePlumber.
+Foundation uses each browser’s own settings and preserves explicit choices.
+It leaves launchers and camera permissions unchanged.
+
+Activation and login check native and Flatpak profiles separately. For a new
+installation, Foundation prepares the first profile before you open the browser.
+If you create more Firefox profiles later, apply your configuration again or
+sign out and back in to set their defaults.
+
+If a browser is open during activation, quit it completely. A systemd user
+service applies pending defaults when the profile unlocks. Reopen the browser
+and check its setting if you still see raw devices.
+
+- In Firefox, look for `media.webrtc.camera.allow-pipewire` set to `true` in `about:config`.
+- In Google Chrome, check that `chrome://flags/#enable-webrtc-pipewire-camera` is **Enabled**.
+
+Open a video preview on a trusted site with the browser in focus. Allow the
+camera when prompted and select **Built-in Front Camera**.
+
+To stop applying browser defaults, add `foundation.ipu7.browsers.enable = false;`
+to `customize.nix` and apply again. Existing settings stay in place. You can
+change them in the browsers.
 
 ## System-wide IPU7 camera policy
 
 The OS owns the kernel drivers, libcamera and its matching IPA binaries.
-Foundation owns the shared WirePlumber policy for IPU7 cameras. It hides raw IPU7
-capture nodes and the unusable HM1092 infrared stream from desktop applications.
-It does not package or select a private IPA binary.
+The shared WirePlumber policy hides raw IPU7 capture nodes and the unusable
+HM1092 infrared stream from desktop applications. If your OS already provides
+this policy, you can leave Foundation’s system installer disabled.
 
 `host.camera = true` selects the Camera Controls application. Run the installer
 explicitly if the host requires the shared policy. To opt into recurring
@@ -70,7 +87,6 @@ systemctl --user restart wireplumber
 ```
 
 The system policy applies to each user's WirePlumber process on its next start.
-Firefox's PipeWire camera preference remains in the user-level Firefox module.
 
 ## One-time cleanup of the current Finite workstation
 

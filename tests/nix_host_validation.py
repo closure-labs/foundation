@@ -86,6 +86,15 @@ def main():
             assert "install --dry-run" in actual["dellGrubOptIn"]
         assert "wireplumber/wireplumber.conf.d/50-finite-dell-ipu7.conf" not in actual["files"]
         assert actual["ipu7Activation"] is None
+        assert "foundation-ipu7-browsers" in actual["services"]
+        assert actual["ipu7BrowserUnit"]["ConditionPathExistsGlob"] == [
+            f"|/sys/bus/pci/drivers/{driver}/????:??:??.?" for driver in ("intel-ipu7", "ipu7")
+        ]
+        assert "_browsers.py" in actual["ipu7BrowserActivation"]
+        assert "sudo" not in actual["ipu7BrowserActivation"]
+        assert ("--chrome" in actual["ipu7BrowserActivation"]) == ("google-chrome" in actual["packageNames"])
+        assert ("--firefox" in actual["ipu7BrowserActivation"]) == ("firefox" in actual["packageNames"])
+        assert not actual["ipu7BrowserOptOut"]
         assert (actual["ipu7OptIn"] is not None) == declared["camera"]
         if declared["camera"]:
             assert "install --dry-run" in actual["ipu7OptIn"]

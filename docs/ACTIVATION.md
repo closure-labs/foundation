@@ -135,7 +135,9 @@ These use the direct build and activation path. Foundation's staged commands als
 
 On GNOME, activation checks the inherited D-Bus address before applying dconf settings. If the address is missing or stale, it tries the account's live user bus. When neither is reachable, Home Manager can use its private bus. This lets a desktop user reapply settings from SSH while GNOME is running.
 
-For Intel IPU7 cameras, see [Camera diagnosis and repair](CAMERA.md).
+On Intel IPU7 machines, activation sets [PipeWire camera defaults](CAMERA.md#browser-capture)
+in Firefox and Google Chrome. If either browser is running, quit it completely
+and reopen it so the settings take effect.
 
 ## AppArmor on Dakota
 
