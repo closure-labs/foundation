@@ -149,8 +149,9 @@ desktop hasn't picked up the new launchers. Check that
 On Bluefin Classic and Fedora-based Finite, a GNOME session supplies
 `NIXOS_OZONE_WL` to programs that read it. To clear this hint, set
 `home.sessionVariables.NIXOS_OZONE_WL = "";` in `customize.nix`.
-For browser-specific changes, use the application’s own settings.
-See the [camera guide](CAMERA.md) for Intel IPU diagnostics.
+On Intel IPU7 machines, Foundation enables [PipeWire camera capture](CAMERA.md#browser-capture)
+in Firefox and Google Chrome. To manage the settings yourself, set
+`foundation.ipu7.browsers.enable = false;` in `customize.nix`.
 
 Dakota supplies Firefox as a system Flatpak. Other presets get the Nami
 package when the host does not supply Firefox. The former `firefox-nix`

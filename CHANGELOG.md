@@ -6,6 +6,7 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Enable [PipeWire camera capture](docs/CAMERA.md#browser-capture) by default in Firefox and Google Chrome on Intel IPU7 machines. Keep existing browser choices and use the browsers’ own launchers.
 - Set `foundation.defaultShell` in `customize.nix` to choose a [host-approved login shell](docs/ACTIVATION.md#choose-a-login-shell) during activation.
 
 ## [0.7.0] - 2026-12-28

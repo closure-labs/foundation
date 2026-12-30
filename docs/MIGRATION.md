@@ -42,7 +42,7 @@ equivalent choices and hides tools supplied by your roles and machine.
 | `services.flatpak.packages` | A list of IDs is forwarded to `foundation.nami.flathub`. Convert structured entries to IDs and review other `nix-flatpak` options manually. |
 | `config.lib.nixGL.wrap`, `wrapOffload` and custom Foundation launchers | Remove references to retired wrappers. Use the package’s desktop entry and the host’s shared graphics libraries. |
 | `foundation.firefox.enableNativeCompanion` and `firefox-nix` | Remove the option and update shortcuts. Dakota keeps its system Firefox Flatpak. A native browser profile and a Flatpak profile have separate data directories. |
-| `foundation.ungoogledChromium.useXWayland` and Intel IPU browser launch flags | Remove the old option. Foundation no longer rewrites browser commands for XWayland or PipeWire. Check browser settings and [camera permissions](CAMERA.md) directly. |
+| `foundation.ungoogledChromium.useXWayland` and Intel IPU browser launch flags | Remove the old option and custom launch flags. On IPU7 machines, Foundation sets [PipeWire camera defaults](CAMERA.md#browser-capture) in Firefox and Google Chrome while preserving explicit choices. |
 | 1Password browser helper | A Nami selection alone cannot supply the immutable package needed by the privileged helper. Review [browser integration](CONFIGURATION.md#graphics-and-browser-settings) before switching. |
 
 ## Replace an unsupported profile

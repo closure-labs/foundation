@@ -9,8 +9,10 @@
   adminOptIn = (foundation.lib.mkHomeConfiguration {
     inherit profile;
     modules = [ ({ lib, ... }: {
-      foundation = lib.optionalAttrs isDell { dellGrub.enable = true; }
-        // lib.optionalAttrs host.camera { ipu7.system.enable = true; };
+      foundation = lib.optionalAttrs isDell { dellGrub.enable = true; } // {
+        ipu7.browsers.enable = false;
+        ipu7.system.enable = host.camera;
+      };
     }) ];
   }).config.home.activation;
   composition = foundation.lib.resolveProfile profile;
@@ -39,6 +41,9 @@ in {
   bootloaderActivation = c.home.activation.foundationBootloader.data;
   dellGrubActivation = c.home.activation.foundationDellGrub.data or null;
   ipu7Activation = c.home.activation.foundationIpu7.data or null;
+  ipu7BrowserActivation = c.home.activation.foundationIpu7Browsers.data;
+  ipu7BrowserOptOut = adminOptIn ? foundationIpu7Browsers;
+  ipu7BrowserUnit = c.systemd.user.services.foundation-ipu7-browsers.Unit;
   dellGrubOptIn = if isDell then adminOptIn.foundationDellGrub.data else null;
   dellGrubOptInAfter = if isDell then adminOptIn.foundationDellGrub.after else [ ];
   ipu7OptIn = if host.camera then adminOptIn.foundationIpu7.data else null;
