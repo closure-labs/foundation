@@ -1,0 +1,125 @@
+name: Propose stable Nami updates
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: nami-release-0.7
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.repository == 'closure-labs/foundation' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      base: ${{ steps.target.outputs.commit }}
+      changed: ${{ steps.release.outputs.changed }}
+      version: ${{ steps.release.outputs.version }}
+      hash: ${{ steps.release.outputs.hash }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: automation
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: target
+        with:
+          ref: release-0.7
+          path: target
+          persist-credentials: false
+      - name: Verify the stable release with the resolver from main
+        id: release
+        run: |
+          set -euo pipefail
+          pin=target/modules/providers/nami/_package.nix
+          test "$(realpath "$pin")" = "$GITHUB_WORKSPACE/$pin"
+          python3 -I automation/scripts/nami_release.py "$pin" >> "$GITHUB_OUTPUT"
+
+  propose:
+    if: github.ref == 'refs/heads/main' && needs.resolve.outputs.changed == 'true'
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: automation
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: release-0.7
+          path: target
+          persist-credentials: false
+      - name: Rebuild only the pin in a clean checkout without downloading or executing Nami
+        env:
+          BASE: ${{ needs.resolve.outputs.base }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          HASH: ${{ needs.resolve.outputs.hash }}
+        run: |
+          set -euo pipefail
+          test "$(git -C target rev-parse HEAD)" = "$BASE"
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ $HASH =~ ^sha256-[A-Za-z0-9+/]{43}=$ ]]
+          pin=modules/providers/nami/_package.nix
+          test "$(realpath "target/$pin")" = "$GITHUB_WORKSPACE/target/$pin"
+          python3 -I automation/scripts/nami_release.py "target/$pin" --version "$VERSION" --hash "$HASH"
+          test "$(git -C target status --porcelain)" = " M $pin"
+          git -C target diff --check
+      - name: Require current branches and preserve any open proposal
+        id: proposal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ needs.resolve.outputs.base }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-0.7" --jq .object.sha)" = "$BASE"
+          open=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+            -f "head=$GITHUB_REPOSITORY_OWNER:automation/nami-release-0.7" --jq 'length')
+          if [[ $open == 0 ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Preserving the open Nami proposal for review.'
+          fi
+      - name: Create repository-scoped Decider token
+        if: steps.proposal.outputs.publish == 'true'
+        id: decider
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DECIDER_CLIENT }}
+          private-key: ${{ secrets.DECIDER_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Verify Decider identity
+        if: steps.proposal.outputs.publish == 'true'
+        env:
+          APP_SLUG: ${{ steps.decider.outputs.app-slug }}
+          EXPECTED_BOT: ${{ vars.DECIDER_BOT_LOGIN }}
+        run: |
+          test -n "$EXPECTED_BOT"
+          test "${APP_SLUG}[bot]" = "$EXPECTED_BOT"
+      - name: Open a reviewed Nami update
+        if: steps.proposal.outputs.publish == 'true'
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
+        with:
+          token: ${{ steps.decider.outputs.token }}
+          path: target
+          base: release-0.7
+          branch: automation/nami-release-0.7
+          add-paths: modules/providers/nami/_package.nix
+          delete-branch: true
+          title: 'chore(deps): update Nami to ${{ needs.resolve.outputs.version }}'
+          commit-message: 'chore(deps): update Nami to ${{ needs.resolve.outputs.version }}'
+          body: |
+            The stable release check verified Nami ${{ needs.resolve.outputs.version }} for x86_64 Linux.
+            This pin supplies the Foundation CLI and the daemon in a future Finite host kit.
+            Review the version and archive hash, then merge after approval and CI.

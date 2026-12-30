@@ -247,3 +247,19 @@ Missing settings fail closed, leaving the PR open for manual attention. Classic
 branch protection alone is insufficient for this helper; use an active ruleset.
 Approval plus passing required checks permits GitHub to merge; a subsequent pin
 refresh requires fresh approval. Scheduled execution can be delayed by GitHub.
+
+## Stable Nami proposals
+
+**Propose stable Nami updates** runs daily at 07:17 UTC. To check sooner,
+dispatch [nami-update.yml](../.github/workflows/nami-update.yml) from `main`.
+The resolver verifies the upstream stable release for x86_64 Linux and
+compares it with the pin on `release-0.7`. If a newer release is available,
+a fresh runner applies only its version and archive hash. Publication uses
+the same repository-scoped Decider App as the Tack proposals.
+
+Review the PR from `automation/nami-release-0.7` against `release-0.7`.
+The workflow leaves an open proposal alone, including while it awaits
+approval. If either branch moves during resolution, start a fresh run.
+Merging the pin after approval and CI updates Foundation's CLI package.
+Finite picks up the matching daemon when it builds and publishes a signed
+host kit with that Foundation revision.
