@@ -6,6 +6,7 @@ series, minor releases may change configuration interfaces.
 
 ## [Unreleased]
 
+- Update the shared Nami CLI and daemon package to 0.51.0. Finite delivers the daemon and graphics integration in its signed host kit.
 - Enable [PipeWire camera capture](docs/CAMERA.md#browser-capture) by default in Firefox and Google Chrome on Intel IPU7 machines. Keep existing browser choices and use the browsers’ own launchers.
 - Set `foundation.defaultShell` in `customize.nix` to choose a [host-approved login shell](docs/ACTIVATION.md#choose-a-login-shell) during activation.
 
