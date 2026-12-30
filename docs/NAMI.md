@@ -7,6 +7,13 @@ If your image already provides the Nami daemon, a signed catalog and compatible
 graphics drivers at `/run/opengl-driver`, skip the host switch. Home Manager
 never installs a system service or runs the Nami installer.
 
+On Finite, the signed host kit supplies the daemon and restores both
+`nix-system-graphics` links at startup. The kit takes Nami from the qualified
+Foundation revision. Let Finite update those files. Running the standalone
+installer or `nami self-update` can overwrite the managed service and add a
+conflicting graphics rule. Use `nami self-update --check` to compare versions.
+For application updates, see [Update application versions](ACTIVATION.md#update-application-versions).
+
 From a reviewed Foundation checkout, evaluate or build the host configuration
 without changing the running system.
 
