@@ -1,6 +1,9 @@
-{ api, inputs, pkgs, system, profile, ... }:
+{ api, inputs, pkgs, system, profile, home, ... }:
 let
   inherit (pkgs) lib;
+  units = home.config.systemd.user;
+  protect = units.services.foundation-nami-gcroots;
+  watch = units.paths.foundation-nami-gcroots;
   contract = api.profileDrafts.contract;
   everything = profile // {
     roles = api.catalog.roleNames;
@@ -29,6 +32,11 @@ let
     }];
   }).config.foundation.nami.manifest;
 in
+assert lib.hasSuffix "run ${lib.head protect.Service.ExecStart}\n" home.config.home.activation.foundationNami.data;
+assert builtins.elem "default.target" protect.Install.WantedBy;
+assert builtins.elem "default.target" watch.Install.WantedBy;
+assert builtins.elem "/nix/var/nami/profiles/per-user/%u" watch.Path.PathChanged;
+assert builtins.elem "/nami/profiles/per-user/%u" watch.Path.PathChanged;
 assert all == api.namiFor everything;
 assert !(steamAllowed { unfree = "deny"; });
 assert steamAllowed { unfree = "allowlist"; allowedUnfreePackages = [ "steam" ]; };

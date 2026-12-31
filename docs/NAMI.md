@@ -97,3 +97,31 @@ apply. It refuses to overwrite a modified generated set. Nami maintains
 `nami.lock` and keeps existing versions during ordinary switches. A package
 upgrade refreshes the catalog and resolves the **whole account**, including
 your personal entries. Check the command output for packages Nami skipped.
+
+## Keep apps through Nix cleanup
+
+Apply Foundation once before running `nh clean all`. Home Manager registers
+the active Nami generation's store paths as Nix garbage collection roots,
+even when `nami apply` reports no changes. This covers personal selections,
+generated packages and their runtime dependencies. Flatpaks remain under
+Flatpak's control.
+
+At login and after a Nami install, upgrade or undo, the
+`foundation-nami-gcroots` user service refreshes the roots under
+`~/.local/state/foundation/nami-gcroots`. It registers the new set before
+releasing the old one. Nami and other profiles can still retain older
+versions. Keep the host Nami daemon connected to the same Nix store.
+
+If cleanup on an older installation has already broken launchers, run
+the following as your desktop user. The locked trial fetches missing
+outputs without switching profiles or upgrading packages. This requires
+the original versions to remain available.
+
+```sh
+nami apply --user --locked --try
+systemctl --user restart foundation-nami-gcroots.service
+```
+
+Check `journalctl --user -u foundation-nami-gcroots.service -b` for errors
+before running cleanup again. If the service is unavailable, apply the
+updated Home Manager configuration first.

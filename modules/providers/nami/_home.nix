@@ -3,6 +3,7 @@ let
   cfg = config.foundation.nami;
   cli = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.nami;
   profile = "${config.home.homeDirectory}/.local/state/nami/profile";
+  protect = "${pkgs.python3}/bin/python3 -IB ${./_gcroots.py}";
   plan = import ./_plan.nix {
     resolved = foundationComposition;
     inherit (inputs.self.lib.profileDrafts) contract;
@@ -92,6 +93,31 @@ in {
       [ "installPackages" "linkGeneration" ] [ "writeBoundary" ] ''
         # The default activation PATH omits the distribution's Flatpak.
         PATH="$PATH:/usr/bin:/bin" run ${pkgs.python3}/bin/python3 -I ${./_activate.py} ${lib.getExe cli} ${setup} ${lib.escapeShellArg config.home.username}
+        # Also register unchanged packages from older installations. First
+        # login can run before systemd has started the user's units.
+        run ${protect}
       '';
+    systemd.user.services.foundation-nami-gcroots = {
+      Unit = {
+        Description = "Protect active Nami packages from Nix garbage collection";
+        ConditionPathExists = "%h/.local/state/nami/profile";
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = protect;
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+    # Nami atomically switches 'default' inside the per-user directory.
+    # The home link itself normally stays unchanged across installs and undo.
+    systemd.user.paths.foundation-nami-gcroots = {
+      Unit.Description = "Watch for Nami profile changes";
+      Path.PathChanged = [
+        "/nix/var/nami/profiles/per-user/%u"
+        "/nami/profiles/per-user/%u"
+        "/nix/var/tray/profiles/per-user/%u"
+      ];
+      Install.WantedBy = [ "default.target" ];
+    };
   };
 }
