@@ -2,10 +2,10 @@
 { stdenvNoCC, fetchurl }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "nami";
-  version = "0.51.0";
+  version = "0.53.0";
   src = fetchurl {
     url = "https://namios.dev/releases/${finalAttrs.version}/nami-${finalAttrs.version}-x86_64-linux.tar.gz";
-    hash = "sha256-SqAy15CosSAsMsk1BojiVIEKL5hZ02QRKmlOAnfyiNE=";
+    hash = "sha256-bxfAkxe3OMYJgjlMXytG8ROIW0xdHWW7QtbwLGJGfjQ=";
   };
   # The binary has embedded bundle runtimes. Never strip or patch it.
   dontFixup = true;
